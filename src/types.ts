@@ -62,6 +62,10 @@ export type KnowledgeEntity = {
 export type Relation = {
   id: string; storyId: string; fromEntityId: string; toEntityId: string; type: string;
   direction?: "directed" | "undirected"; description?: string; visibility?: "author" | "reader";
+  status?: "active" | "strained" | "ended";
+  strength?: number;
+  tags?: string[];
+  notes?: string;
   metadata?: Record<string, unknown>;
 };
 export type Universe = {
