@@ -76,3 +76,10 @@ body { font-size: 16px; line-height: 1.55; }
 .settings-actions { align-items:center; }
 @media(max-width:900px) { .assistant-workspace-chats { grid-template-columns:1fr; } .assistant-chat-list { max-height:240px; } }
 @media(max-width:600px) { .assistant-chat-top { flex-wrap:wrap; } .assistant-chat-top select { max-width:100%; width:100%; margin-left:0; } .assistant-chat-select strong { font-size:14px; } }
+
+.assistant-action-proposal { margin:0 14px 12px; padding:14px; border:1px solid #8069bb; border-radius:10px; background:#282239; color:#eee; }
+.assistant-action-proposal b { font-size:15px; }
+.assistant-action-proposal p { margin:6px 0 10px; color:#c5bfd5; font-size:13px; line-height:1.5; }
+.assistant-action-proposal pre { max-height:190px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#17151f; border:1px solid #423858; border-radius:7px; padding:10px; color:#e2d7ff; font-size:12px; line-height:1.5; }
+.assistant-action-buttons { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+@media(max-width:600px) { .assistant-action-buttons > * { flex:1; } }
