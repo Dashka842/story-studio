@@ -191,7 +191,7 @@ export default function App() {
             const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a"); a.href = url; a.download = "story-studio-backup.json"; a.click(); URL.revokeObjectURL(url);
-          }} onImport={(file) => { const reader = new FileReader(); reader.onload = () => { try { const parsed = JSON.parse(String(reader.result)); if (!parsed || !Array.isArray(parsed.stories) || !Array.isArray(parsed.characters) || !Array.isArray(parsed.notes)) throw new Error("Неверный формат"); setData(parsed); alert("Резервная копия успешно импортирована."); } catch { alert("Не удалось импортировать файл. Выбери резервную копию Story Studio в формате JSON."); } }; reader.readAsText(file); }} onReset={() => { if (confirm("Вернуть демонстрационные данные? Текущие данные будут заменены.")) setData((awaitlessInitial())); }}/>}
+          }} onImport={(file) => { const reader = new FileReader(); reader.onload = () => { try { const parsed = JSON.parse(String(reader.result)); if (!parsed || !Array.isArray(parsed.stories) || !Array.isArray(parsed.characters) || !Array.isArray(parsed.notes)) throw new Error("Неверный формат"); setData({ ...parsed, chats: Array.isArray(parsed.chats) ? parsed.chats : [], trash: Array.isArray(parsed.trash) ? parsed.trash : [], notes: parsed.notes.map((n: Note) => ({ ...n, kind: n.kind ?? (n.category === "Идея" ? "idea" : "note") })) }); alert("Резервная копия успешно импортирована."); } catch { alert("Не удалось импортировать файл. Выбери резервную копию Story Studio в формате JSON."); } }; reader.readAsText(file); }} onReset={() => { if (confirm("Вернуть демонстрационные данные? Текущие данные будут заменены.")) setData((awaitlessInitial())); }}/>}
         </div>
       </main>
 
@@ -208,7 +208,9 @@ function awaitlessInitial() {
   return {
     stories: [{ id: "story-demo", title: "Вторая жизнь злодейки", genre: "Романтическое фэнтези", status: "В разработке" as const, description: "Героиня попадает в тело персонажа, которому по оригинальному сюжету суждено погибнуть. После первой смерти история начинается заново — но мир уже изменился.", updatedAt: "Сегодня" }],
     characters: [],
-    notes: []
+    notes: [],
+    chats: [],
+    trash: []
   };
 }
 
