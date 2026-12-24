@@ -57,15 +57,29 @@ export const initialData: StudioData = {
   ]
 };
 
+function isStudioData(value: unknown): value is StudioData {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return Array.isArray(candidate.stories) &&
+    Array.isArray(candidate.characters) &&
+    Array.isArray(candidate.notes);
+}
+
 export function loadData(): StudioData {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as StudioData) : initialData;
+    if (!raw) return initialData;
+    const parsed: unknown = JSON.parse(raw);
+    return isStudioData(parsed) ? parsed : initialData;
   } catch {
     return initialData;
   }
 }
 
 export function saveData(data: StudioData) {
-  localStorage.setItem(KEY, JSON.stringify(data));
+  try {
+    localStorage.setItem(KEY, JSON.stringify(data));
+  } catch (error) {
+    console.warn("Story Studio: не удалось сохранить данные в этом браузере.", error);
+  }
 }
