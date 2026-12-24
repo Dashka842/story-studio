@@ -66,6 +66,8 @@ export type Relation = {
   strength?: number;
   tags?: string[];
   notes?: string;
+  validFrom?: string;
+  validUntil?: string;
   metadata?: Record<string, unknown>;
 };
 export type Universe = {

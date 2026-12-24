@@ -249,3 +249,6 @@ body { font-size: 16px; line-height: 1.55; }
 @media(max-width:650px) {
   .relation-filters { grid-template-columns:1fr; }
 }
+
+.relation-date-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+@media(max-width:650px) { .relation-date-fields { grid-template-columns:1fr; } }
