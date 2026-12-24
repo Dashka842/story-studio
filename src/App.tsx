@@ -316,13 +316,17 @@ function CharacterForm({ initial, stories, onSave, onCancel, onDelete }: { initi
   </form>;
 }
 function NoteForm({ initial, stories, onSave, onCancel, onDelete }: { initial: Note|null; stories: Story[]; onSave: (v: Omit<Note,"id">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
-  const [title,setTitle]=useState(initial?.title??""); const [category,setCategory]=useState(initial?.category??"Идея"); const [storyId,setStoryId]=useState(initial?.storyId??stories[0]?.id??""); const [text,setText]=useState(initial?.text??"");
-  return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),category,storyId,text});}} className="form-body">
-    <Field label="Название"><input autoFocus value={title} onChange={e=>setTitle(e.target.value)} placeholder="Краткое название идеи" required/></Field>
+  const [title,setTitle]=useState(initial?.title??"");
+  const [category,setCategory]=useState(initial?.category??"Идея");
+  const [storyId,setStoryId]=useState(initial?.storyId??stories[0]?.id??"");
+  const [text,setText]=useState(initial?.text??"");
+  const [kind,setKind]=useState<"idea"|"note">(initial?.kind ?? (initial?.category === "Идея" ? "idea" : "note"));
+  return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),category,storyId,text,kind});}} className="form-body">
+    <Field label="Название"><input autoFocus value={title} onChange={e=>setTitle(e.target.value)} placeholder="Краткое название" required/></Field>
     <Field label="Тип материала"><select value={kind} onChange={e=>setKind(e.target.value as "idea"|"note")}><option value="idea">Идея</option><option value="note">Заметка</option></select></Field>
     <Field label="Категория"><select value={category} onChange={e=>setCategory(e.target.value)}><option>Идея</option><option>Механика</option><option>Сцена</option><option>Диалог</option><option>Вопрос</option><option>Референс</option></select></Field>
-    <Field label="История"><select value={storyId} onChange={e=>setStoryId(e.target.value)}><option value="">Общая заметка</option>{stories.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></Field>
+    <Field label="История"><select value={storyId} onChange={e=>setStoryId(e.target.value)}><option value="">Общий материал</option>{stories.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></Field>
     <Field label="Содержание"><textarea value={text} onChange={e=>setText(e.target.value)} rows={6} placeholder="Запиши задумку, пока она не потерялась..."/></Field>
-    <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
+    <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> В корзину</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
 }
