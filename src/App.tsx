@@ -107,7 +107,7 @@ export default function App() {
     setModal("story");
   }
   function openCharacter(character?: Character) {
-    setEditingCharacter(character ?? { id: "", name: "", role: "", storyId: selectedStoryId ?? data.stories[0]?.id ?? "", traits: "", notes: "" });
+    setEditingCharacter(character ?? { id: "", name: "", role: "", storyId: selectedStoryId ?? data.stories[0]?.id ?? "", traits: "", notes: "", appearance: "", biography: "", goals: "", fears: "", secrets: "" });
     setModal("character");
   }
   function openNote(note?: Note) {
@@ -390,7 +390,7 @@ function BookWorkspace({ story, characters, notes, entities, onBack, onEditStory
 
 function Characters({ characters, stories, onNew, onEdit }: { characters: Character[]; stories: Story[]; onNew: () => void; onEdit: (c: Character) => void }) {
   return <><PageHeading eyebrow="БАЗА ПЕРСОНАЖЕЙ" title="Персонажи" description="Создавай многогранных героев, раскрывай их мотивы и связывай с историями." action={<button className="primary-button" onClick={onNew}><Plus size={16}/> Новый персонаж</button>}/>
-    {characters.length ? <div className="character-grid">{characters.map((c,i)=><button className="character-card" key={c.id} onClick={()=>onEdit(c)}><div className={`character-monogram mono-${i%4}`}>{c.name.split(" ").map(x=>x[0]).slice(0,2).join("")}</div><div className="character-body"><span className="character-role">{c.role}</span><h3>{c.name}</h3><p>{c.traits}</p><div className="character-story"><BookOpen size={12}/>{stories.find(s=>s.id===c.storyId)?.title ?? "Без привязки к истории"}</div></div><ArrowUpRight className="character-arrow" size={16}/></button>)}</div> : <EmptyState title="Пока нет персонажей" text="Добавь первого героя и начни собирать его биографию, характер и секреты."/>}
+    {characters.length ? <div className="character-grid">{characters.map((c,i)=><button className="character-card" key={c.id} onClick={()=>onEdit(c)}><div className={`character-monogram mono-${i%4}`}>{c.name.split(" ").map(x=>x[0]).slice(0,2).join("")}</div><div className="character-body"><span className="character-role">{c.role}</span><h3>{c.name}</h3><p>{c.traits || "Черты характера пока не заполнены"}</p>{(c.biography || c.notes) && <p className="character-bio-preview">{c.biography || c.notes}</p>}<div className="character-story"><BookOpen size={12}/>{stories.find(s=>s.id===c.storyId)?.title ?? "Без привязки к истории"}</div></div><ArrowUpRight className="character-arrow" size={16}/></button>)}</div> : <EmptyState title="Пока нет персонажей" text="Добавь первого героя и начни собирать его биографию, характер и секреты."/>}
   </>;
 }
 
@@ -456,13 +456,32 @@ function StoryForm({ initial, onSave, onCancel, onDelete }: { initial: Story|nul
   </form>;
 }
 function CharacterForm({ initial, stories, onSave, onCancel, onDelete }: { initial: Character|null; stories: Story[]; onSave: (v: Omit<Character,"id">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
-  const [name,setName]=useState(initial?.name??""); const [role,setRole]=useState(initial?.role??""); const [storyId,setStoryId]=useState(initial?.storyId??stories[0]?.id??""); const [traits,setTraits]=useState(initial?.traits??""); const [notes,setNotes]=useState(initial?.notes??"");
-  return <form onSubmit={e=>{e.preventDefault();if(name.trim())onSave({name:name.trim(),role,storyId,traits,notes});}} className="form-body">
+  const [name,setName]=useState(initial?.name??"");
+  const [role,setRole]=useState(initial?.role??"");
+  const [storyId,setStoryId]=useState(initial?.storyId??stories[0]?.id??"");
+  const [traits,setTraits]=useState(initial?.traits??"");
+  // Older cards stored biography, goals, fears and secrets together in notes.
+  // Use that text as the initial biography so no existing author data disappears.
+  const [appearance,setAppearance]=useState(initial?.appearance??"");
+  const [biography,setBiography]=useState(initial?.biography??initial?.notes??"");
+  const [goals,setGoals]=useState(initial?.goals??"");
+  const [fears,setFears]=useState(initial?.fears??"");
+  const [secrets,setSecrets]=useState(initial?.secrets??"");
+  return <form onSubmit={e=>{e.preventDefault();if(name.trim())onSave({
+    name:name.trim(),role,storyId,traits,
+    notes:biography,
+    appearance,biography,goals,fears,secrets
+  });}} className="form-body character-form">
+    <div className="character-form-intro">Заполни только то, что уже известно. Остальные детали можно добавить позже.</div>
     <Field label="Имя персонажа"><input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="Имя и фамилия" required/></Field>
     <Field label="Роль в истории"><input value={role} onChange={e=>setRole(e.target.value)} placeholder="Главная героиня, антагонист..."/></Field>
     <Field label="История"><select value={storyId} onChange={e=>setStoryId(e.target.value)}><option value="">Без привязки</option>{stories.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></Field>
-    <Field label="Черты характера"><textarea value={traits} onChange={e=>setTraits(e.target.value)} rows={2} placeholder="Например: решительная, скрытная, сострадательная"/></Field>
-    <Field label="Биография, цели, страхи и секреты"><textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={4} placeholder="Что движет персонажем? Чего он боится? Что скрывает?"/></Field>
+    <Field label="Внешность"><textarea value={appearance} onChange={e=>setAppearance(e.target.value)} rows={3} placeholder="Возраст, телосложение, черты лица, одежда, особые приметы..."/></Field>
+    <Field label="Характер и личность"><textarea value={traits} onChange={e=>setTraits(e.target.value)} rows={3} placeholder="Темперамент, привычки, сильные и слабые стороны..."/></Field>
+    <Field label="Биография"><textarea value={biography} onChange={e=>setBiography(e.target.value)} rows={4} placeholder="Прошлое персонажа и события, которые его сформировали..."/></Field>
+    <Field label="Цели и мотивация"><textarea value={goals} onChange={e=>setGoals(e.target.value)} rows={3} placeholder="Чего персонаж добивается и почему?"/></Field>
+    <Field label="Страхи и уязвимости"><textarea value={fears} onChange={e=>setFears(e.target.value)} rows={3} placeholder="Чего он боится, что может его сломать?"/></Field>
+    <Field label="Секреты"><textarea value={secrets} onChange={e=>setSecrets(e.target.value)} rows={3} placeholder="Что скрывает от других? Кто об этом знает?"/></Field>
     <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
 }
