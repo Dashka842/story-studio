@@ -526,6 +526,21 @@ function BookWorkspace({ story, characters, notes, timelineEvents, calendars, on
 }
 
 
+function calendarDateOrdinal(calendar: CalendarDefinition, date: { year: number; month: number; day: number }): number | null {
+  const yearLength = calendar.monthLengths.reduce((sum, length) => sum + length, 0);
+  if (!yearLength || date.month < 1 || date.month > calendar.monthLengths.length) return null;
+  const monthLength = calendar.monthLengths[date.month - 1];
+  if (!Number.isInteger(date.day) || date.day < 1 || date.day > monthLength || !Number.isInteger(date.year) || (!calendar.hasYearZero && date.year === 0)) return null;
+  const yearIndex = calendar.hasYearZero ? date.year : date.year > 0 ? date.year - 1 : date.year;
+  return yearIndex * yearLength + calendar.monthLengths.slice(0, date.month - 1).reduce((sum, length) => sum + length, 0) + date.day - 1;
+}
+
+function formatCalendarDate(calendar: CalendarDefinition, date: { year: number; month: number; day: number }): string {
+  const month = calendar.monthNames[date.month - 1] ?? String(date.month);
+  const year = date.year < 0 ? `${Math.abs(date.year)} год до эпохи` : date.year === 0 ? "нулевой год" : `${date.year} год`;
+  return `${date.day} ${month}, ${year}`;
+}
+
 function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit, onNewCalendar, onEditCalendar }: {
   events: TimelineEvent[]; characters: Character[]; entities: KnowledgeEntity[]; calendars: CalendarDefinition[];
   onNew: () => void; onEdit: (event: TimelineEvent) => void; onNewCalendar: () => void; onEditCalendar: (calendar: CalendarDefinition) => void;
@@ -535,9 +550,21 @@ function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit,
   const [calendarFilter, setCalendarFilter] = useState("all");
   const names = new Map([...characters.map(item => [item.id, item.name] as const), ...entities.map(item => [item.id, item.title] as const)]);
   const sorted = [...events].filter(event => (precisionFilter === "all" || (event.datePrecision ?? "exact") === precisionFilter) && (calendarFilter === "all" || (event.calendarId ?? "none") === calendarFilter) && (personFilter === "all" || event.participantEntityIds.includes(personFilter)))
-    .sort((a, b) => (a.dateValue || "9999").localeCompare(b.dateValue || "9999"));
+    .sort((a, b) => {
+      if (a.calendarId && a.calendarId === b.calendarId) {
+        const calendar = calendars.find(item => item.id === a.calendarId);
+        if (calendar && a.calendarDate && b.calendarDate) return (calendarDateOrdinal(calendar, a.calendarDate) ?? 0) - (calendarDateOrdinal(calendar, b.calendarDate) ?? 0);
+      }
+      return (a.dateValue || "9999").localeCompare(b.dateValue || "9999");
+    });
   function dateLabel(event: TimelineEvent) {
     if (event.datePrecision === "unknown") return "Дата неизвестна";
+    const eventCalendar = calendars.find(item => item.id === event.calendarId);
+    if (eventCalendar && event.calendarDate) {
+      const start = formatCalendarDate(eventCalendar, event.calendarDate);
+      if (event.datePrecision === "range" && event.endCalendarDate) return start + " — " + formatCalendarDate(eventCalendar, event.endCalendarDate);
+      return (event.datePrecision === "approximate" ? "Около " : "") + start;
+    }
     if (!event.dateValue) return "Дата не указана";
     const date = new Date(event.dateValue + "T00:00:00");
     const formatted = Number.isNaN(date.getTime()) ? event.dateValue : date.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
@@ -774,20 +801,42 @@ function TimelineEventForm({ initial, storyId, calendars, participants, onSave, 
   const [participantEntityIds, setParticipantEntityIds] = useState<string[]>(initial.participantEntityIds ?? []);
   const [locationEntityId, setLocationEntityId] = useState(initial.locationEntityId ?? "");
   const [calendarId, setCalendarId] = useState(initial.calendarId ?? "");
+  const [customYear, setCustomYear] = useState(String(initial.calendarDate?.year ?? 1));
+  const [customMonth, setCustomMonth] = useState(String(initial.calendarDate?.month ?? 1));
+  const [customDay, setCustomDay] = useState(String(initial.calendarDate?.day ?? 1));
+  const [customEndYear, setCustomEndYear] = useState(String(initial.endCalendarDate?.year ?? initial.calendarDate?.year ?? 1));
+  const [customEndMonth, setCustomEndMonth] = useState(String(initial.endCalendarDate?.month ?? initial.calendarDate?.month ?? 1));
+  const [customEndDay, setCustomEndDay] = useState(String(initial.endCalendarDate?.day ?? initial.calendarDate?.day ?? 1));
+  const [dateError, setDateError] = useState("");
+  const selectedCalendar = calendars.find(item => item.id === calendarId);
   function toggleParticipant(id: string) {
     setParticipantEntityIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
   return <form className="form-body timeline-event-form" onSubmit={event => {
     event.preventDefault();
     if (!title.trim()) return;
+    if (selectedCalendar && datePrecision !== "unknown") {
+      const start = { year: Number(customYear), month: Number(customMonth), day: Number(customDay) };
+      const end = { year: Number(customEndYear), month: Number(customEndMonth), day: Number(customEndDay) };
+      const startOrdinal = calendarDateOrdinal(selectedCalendar, start);
+      const endOrdinal = datePrecision === "range" ? calendarDateOrdinal(selectedCalendar, end) : null;
+      if (startOrdinal === null || (datePrecision === "range" && endOrdinal === null)) { setDateError("Проверь год, месяц и день: дата должна существовать в выбранном календаре."); return; }
+      if (datePrecision === "range" && endOrdinal !== null && endOrdinal < startOrdinal) { setDateError("Конец периода не может быть раньше его начала."); return; }
+      onSave({ storyId, title: title.trim(), description, calendarId, calendarDate: start, endCalendarDate: datePrecision === "range" ? end : undefined, datePrecision, dateValue: undefined, endDateValue: undefined, participantEntityIds, locationEntityId: locationEntityId || undefined });
+      return;
+    }
     if (datePrecision === "range" && dateValue && endDateValue && endDateValue < dateValue) return;
-    onSave({ storyId, title: title.trim(), description, calendarId: calendarId || undefined, datePrecision, dateValue: datePrecision === "unknown" ? undefined : dateValue || undefined, endDateValue: datePrecision === "range" ? endDateValue || undefined : undefined, participantEntityIds, locationEntityId: locationEntityId || undefined });
+    onSave({ storyId, title: title.trim(), description, calendarId: calendarId || undefined, calendarDate: undefined, endCalendarDate: undefined, datePrecision, dateValue: datePrecision === "unknown" ? undefined : dateValue || undefined, endDateValue: datePrecision === "range" ? endDateValue || undefined : undefined, participantEntityIds, locationEntityId: locationEntityId || undefined });
   }}>
     <Field label="Название события"><input value={title} onChange={event => setTitle(event.target.value)} placeholder="Например, коронация наследника" required/></Field>
     <Field label="Описание"><textarea rows={3} value={description} onChange={event => setDescription(event.target.value)} placeholder="Что произошло и почему это важно для истории?"/></Field>
-    <Field label="Календарь"><select value={calendarId} onChange={event => setCalendarId(event.target.value)}><option value="">Без привязки</option>{calendars.map(calendar => <option key={calendar.id} value={calendar.id}>{calendar.name}</option>)}</select></Field>
+    <Field label="Календарь"><select value={calendarId} onChange={event => { setCalendarId(event.target.value); setDateError(""); }}><option value="">Стандартный календарь</option>{calendars.map(calendar => <option key={calendar.id} value={calendar.id}>{calendar.name}</option>)}</select></Field>
     <Field label="Точность даты"><select value={datePrecision} onChange={event => setDatePrecision(event.target.value as NonNullable<TimelineEvent["datePrecision"]>)}><option value="exact">Точная дата</option><option value="approximate">Примерная дата</option><option value="range">Период</option><option value="unknown">Неизвестна</option></select></Field>
-    {datePrecision !== "unknown" && <div className="timeline-date-fields"><Field label={datePrecision === "approximate" ? "Примерная дата" : "Дата"}><input type="date" value={dateValue} onChange={event => setDateValue(event.target.value)} required={datePrecision !== "unknown"}/></Field>{datePrecision === "range" && <Field label="По дату"><input type="date" value={endDateValue} min={dateValue || undefined} onChange={event => setEndDateValue(event.target.value)}/></Field>}</div>}
+    {datePrecision !== "unknown" && (selectedCalendar ? <div className="timeline-date-fields custom-calendar-date-fields">
+      <div className="custom-date-group"><b>{datePrecision === "approximate" ? "Примерная дата" : "Дата события"}</b><Field label="Год"><input type="number" step="1" value={customYear} onChange={event => setCustomYear(event.target.value)}/></Field><Field label="Месяц"><select value={customMonth} onChange={event => setCustomMonth(event.target.value)}>{selectedCalendar.monthNames.map((month, index) => <option key={index} value={index + 1}>{index + 1}. {month}</option>)}</select></Field><Field label="День"><input type="number" min="1" max={selectedCalendar.monthLengths[Number(customMonth) - 1] ?? 999} step="1" value={customDay} onChange={event => setCustomDay(event.target.value}/></Field></div>
+      {datePrecision === "range" && <div className="custom-date-group"><b>Конец периода</b><Field label="Год"><input type="number" step="1" value={customEndYear} onChange={event => setCustomEndYear(event.target.value)}/></Field><Field label="Месяц"><select value={customEndMonth} onChange={event => setCustomEndMonth(event.target.value)}>{selectedCalendar.monthNames.map((month, index) => <option key={index} value={index + 1}>{index + 1}. {month}</option>)}</select></Field><Field label="День"><input type="number" min="1" max={selectedCalendar.monthLengths[Number(customEndMonth) - 1] ?? 999} step="1" value={customEndDay} onChange={event => setCustomEndDay(event.target.value)}/></Field></div>}
+      <p className="character-form-intro">В году {selectedCalendar.monthLengths.reduce((sum, days) => sum + days, 0)} дней. {selectedCalendar.hasYearZero ? "Нулевой год разрешён." : "Нулевого года нет: после −1 идёт 1."}</p>
+    </div> : <div className="timeline-date-fields"><Field label={datePrecision === "approximate" ? "Примерная дата" : "Дата"}><input type="date" value={dateValue} onChange={event => setDateValue(event.target.value)} required={datePrecision !== "unknown"}/></Field>{datePrecision === "range" && <Field label="По дату"><input type="date" value={endDateValue} min={dateValue || undefined} onChange={event => setEndDateValue(event.target.value)}/></Field>}</div>)}{dateError && <p className="form-error">{dateError}</p>}
     <div className="timeline-participants"><b>Участники события</b>{participants.length ? <div>{participants.map(item => <label key={item.id}><input type="checkbox" checked={participantEntityIds.includes(item.id)} onChange={() => toggleParticipant(item.id)}/><span>{item.label}</span><small>{item.kind}</small></label>)}</div> : <p>Сначала добавь персонажей или материалы мира, чтобы связать их с событием.</p>}</div>
     <Field label="Место события"><select value={locationEntityId} onChange={event => setLocationEntityId(event.target.value)}><option value="">Не указано</option>{participants.map(item => <option key={item.id} value={item.id}>{item.label} · {item.kind}</option>)}</select></Field>
     <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить событие</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить событие</button></div>
