@@ -71,6 +71,22 @@ export default function App() {
     setMobileOpen(false);
   }
 
+  function openBookAssistant() {
+    if (!selectedStory) return;
+    const id = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setData(prev => ({
+      ...prev,
+      chats: [{
+        id,
+        title: `Обсуждение: ${selectedStory.title}`,
+        storyId: selectedStory.id,
+        updatedAt: new Date().toISOString(),
+        messages: [{ role: "assistant", content: `Это диалог по книге «${selectedStory.title}». Я буду учитывать материалы именно этой истории.` }]
+      }, ...prev.chats]
+    }));
+    setSection("assistant");
+  }
+
   function openStory(story?: Story) {
     setEditingStory(story ?? null);
     setModal("story");
@@ -187,7 +203,7 @@ export default function App() {
         <div className="content">
           {section === "overview" && <Overview data={data} onNavigate={setSection} onNewStory={() => openStory()} onNewCharacter={() => openCharacter()} onNewNote={() => openNote()} onOpenStory={openBook}/>}
           {section === "stories" && <Stories stories={filteredStories} onNew={() => openStory()} onEdit={openBook}/>}
-          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} onBack={() => setSection("stories")} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onOpenAssistant={() => setSection("assistant")}/>}
+          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} onBack={() => setSection("stories")} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onOpenAssistant={openBookAssistant}/>}
           {section === "book" && !selectedStory && <EmptyState title="Книга не найдена" text="Вернись в библиотеку и выбери другую историю."/>}
           {section === "characters" && <Characters characters={data.characters} stories={data.stories} onNew={() => openCharacter()} onEdit={openCharacter}/>}
           {section === "ideas" && <Ideas notes={data.notes} stories={data.stories} onNew={() => openNote()} onEdit={openNote}/>}
