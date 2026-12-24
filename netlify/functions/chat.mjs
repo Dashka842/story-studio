@@ -12,6 +12,7 @@ export const handler = async (event) => {
   const origin = event.headers?.origin;
   const host = event.headers?.host;
   // The browser app calls this function on the same Netlify host only.
+  if (!origin || !host) return json(403, { error: "Для обращения к помощнику открой Story Studio на его сайте." });
   if (origin && host) {
     try {
       if (new URL(origin).host !== host) return json(403, { error: "Запрос с этого сайта не разрешён." });
