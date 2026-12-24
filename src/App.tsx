@@ -75,6 +75,9 @@ export default function App() {
 
   const activeStory = data.stories[0];
   const selectedStory = data.stories.find(story => story.id === selectedStoryId) ?? null;
+  const selectedStoryUniverses = (data.universes ?? []).filter(item => item.storyId === selectedStory?.id);
+  const canonUniverseId = selectedStoryUniverses.find(item => item.kind === "canon")?.id ?? "";
+  const activeUniverseId = selectedStory?.activeUniverseId ?? canonUniverseId;
   const filteredStories = useMemo(
     () => data.stories.filter(s => `${s.title} ${s.genre} ${s.description}`.toLowerCase().includes(query.toLowerCase())),
     [data.stories, query]
@@ -220,7 +223,8 @@ export default function App() {
     setData(prev => {
       const now = new Date().toISOString();
       const scenes = prev.scenes ?? [];
-      return { ...prev, scenes: editingScene?.id ? scenes.map(item => item.id === editingScene.id ? { ...item, ...form, updatedAt: now } : item) : [{ ...form, id: uid(), createdAt: now, updatedAt: now }, ...scenes] };
+      const universeId = selectedStory?.activeUniverseId ?? (prev.universes ?? []).find(item => item.storyId === (selectedStoryId ?? "") && item.kind === "canon")?.id;
+      return { ...prev, scenes: editingScene?.id ? scenes.map(item => item.id === editingScene.id ? { ...item, ...form, universeId, updatedAt: now } : item) : [{ ...form, universeId, id: uid(), createdAt: now, updatedAt: now }, ...scenes] };
     });
     closeModal();
   }
@@ -228,9 +232,10 @@ export default function App() {
   function saveTimelineEvent(form: Omit<TimelineEvent, "id">) {
     setData(prev => {
       const events = prev.timelineEvents ?? [];
+      const universeId = selectedStory?.activeUniverseId ?? (prev.universes ?? []).find(item => item.storyId === (selectedStoryId ?? "") && item.kind === "canon")?.id;
       return { ...prev, timelineEvents: editingTimelineEvent?.id
-        ? events.map(item => item.id === editingTimelineEvent.id ? { ...item, ...form } : item)
-        : [{ ...form, id: uid() }, ...events] };
+        ? events.map(item => item.id === editingTimelineEvent.id ? { ...item, ...form, universeId } : item)
+        : [{ ...form, universeId, id: uid() }, ...events] };
     });
     closeModal();
   }
@@ -354,7 +359,7 @@ export default function App() {
         <div className="content">
           {section === "overview" && <Overview data={data} onNavigate={setSection} onNewStory={() => openStory()} onNewCharacter={() => openCharacter()} onNewNote={() => openNote()} onOpenStory={openBook}/>}
           {section === "stories" && <Stories stories={filteredStories} onNew={() => openStory()} onEdit={openBook}/>}
-          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} universes={(data.universes ?? []).filter(item => item.storyId === selectedStory.id)} onCreateUniverse={(kind, name, description) => setData(prev => { const existing = (prev.universes ?? []).filter(item => item.storyId === selectedStory.id); if (kind === "canon" && existing.some(item => item.kind === "canon")) return prev; const now = new Date().toISOString(); const canon = existing.find(item => item.kind === "canon"); const universe: Universe = { id: uid(), storyId: selectedStory.id, name, kind, parentUniverseId: kind === "alternate" ? canon?.id : undefined, description, createdAt: now, updatedAt: now, version: 1 }; return { ...prev, universes: [...(prev.universes ?? []), universe] }; })} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} timelineEvents={(data.timelineEvents ?? []).filter(item => item.storyId === selectedStory.id)} calendars={(data.calendars ?? []).filter(item => item.storyId === selectedStory.id)} onNewCalendar={() => openCalendar()} onEditCalendar={openCalendar} onNewTimelineEvent={() => openTimelineEvent()} onEditTimelineEvent={openTimelineEvent} scenes={(data.scenes ?? []).filter(item => item.storyId === selectedStory.id && item.status !== "archived")} onNewScene={() => openScene()} onEditScene={openScene} entities={(data.entities ?? []).filter(item => item.storyId === selectedStory.id && !item.archived)} relations={(data.relations ?? []).filter(item => item.storyId === selectedStory.id)} mapLayout={(data.mapLayouts ?? []).find(item => item.storyId === selectedStory.id)} onSaveMapLayout={layout => setData(prev => ({ ...prev, mapLayouts: [...(prev.mapLayouts ?? []).filter(item => item.storyId !== selectedStory.id), layout] }))} onNewRelation={() => openRelation()} onEditRelation={openRelation} onBack={() => setSection("stories")} entityTypes={(data.entityTypes ?? []).filter(item => !item.archived && (!item.storyId || item.storyId === selectedStory.id))} onCreateEntityType={name => setData(prev => ({ ...prev, entityTypes: [...(prev.entityTypes ?? []), { id: uid(), name, storyId: selectedStory.id, description: "", schemaVersion: 1, fields: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] }))} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
+          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} activeUniverseId={activeUniverseId} onSelectUniverse={universeId => setData(prev => ({ ...prev, stories: prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: universeId } : item) }))} universes={selectedStoryUniverses} onCreateUniverse={(kind, name, description) => setData(prev => { const existing = (prev.universes ?? []).filter(item => item.storyId === selectedStory.id); if (kind === "canon" && existing.some(item => item.kind === "canon")) return prev; const now = new Date().toISOString(); const canon = existing.find(item => item.kind === "canon"); const universe: Universe = { id: uid(), storyId: selectedStory.id, name, kind, parentUniverseId: kind === "alternate" ? canon?.id : undefined, description, createdAt: now, updatedAt: now, version: 1 }; return { ...prev, universes: [...(prev.universes ?? []), universe], stories: kind === "canon" && !selectedStory.activeUniverseId ? prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: universe.id } : item) : prev.stories }; })} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} timelineEvents={(data.timelineEvents ?? []).filter(item => item.storyId === selectedStory.id && (item.universeId === activeUniverseId || (!item.universeId && activeUniverseId === canonUniverseId)))} calendars={(data.calendars ?? []).filter(item => item.storyId === selectedStory.id)} onNewCalendar={() => openCalendar()} onEditCalendar={openCalendar} onNewTimelineEvent={() => openTimelineEvent()} onEditTimelineEvent={openTimelineEvent} scenes={(data.scenes ?? []).filter(item => item.storyId === selectedStory.id && item.status !== "archived" && (item.universeId === activeUniverseId || (!item.universeId && activeUniverseId === canonUniverseId)))} onNewScene={() => openScene()} onEditScene={openScene} entities={(data.entities ?? []).filter(item => item.storyId === selectedStory.id && !item.archived)} relations={(data.relations ?? []).filter(item => item.storyId === selectedStory.id)} mapLayout={(data.mapLayouts ?? []).find(item => item.storyId === selectedStory.id)} onSaveMapLayout={layout => setData(prev => ({ ...prev, mapLayouts: [...(prev.mapLayouts ?? []).filter(item => item.storyId !== selectedStory.id), layout] }))} onNewRelation={() => openRelation()} onEditRelation={openRelation} onBack={() => setSection("stories")} entityTypes={(data.entityTypes ?? []).filter(item => !item.archived && (!item.storyId || item.storyId === selectedStory.id))} onCreateEntityType={name => setData(prev => ({ ...prev, entityTypes: [...(prev.entityTypes ?? []), { id: uid(), name, storyId: selectedStory.id, description: "", schemaVersion: 1, fields: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] }))} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
           {section === "book" && !selectedStory && <EmptyState title="Книга не найдена" text="Вернись в библиотеку и выбери другую историю."/>}
           {section === "characters" && <Characters characters={data.characters} stories={data.stories} onNew={() => openCharacter()} onEdit={openCharacter}/>}
           {section === "ideas" && <Ideas notes={data.notes} stories={data.stories} onNew={() => openNote()} onEdit={openNote}/>}
@@ -443,8 +448,8 @@ function Stories({ stories, onNew, onEdit }: { stories: Story[]; onNew: () => vo
   </>;
 }
 
-function BookWorkspace({ story, characters, notes, timelineEvents, calendars, onNewCalendar, onEditCalendar, onNewTimelineEvent, onEditTimelineEvent, scenes, onNewScene, onEditScene, entities, entityTypes, onCreateEntityType, relations, mapLayout, onSaveMapLayout, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant, universes, onCreateUniverse }: {
-  story: Story; characters: Character[]; notes: Note[]; timelineEvents: TimelineEvent[]; calendars: CalendarDefinition[]; universes: Universe[]; onCreateUniverse: (kind: Universe["kind"], name: string, description: string) => void; onNewCalendar: () => void; onEditCalendar: (calendar: CalendarDefinition) => void; onNewTimelineEvent: () => void; onEditTimelineEvent: (event: TimelineEvent) => void; scenes: PlotScene[]; onNewScene: () => void; onEditScene: (scene: PlotScene) => void; entities: KnowledgeEntity[]; relations: Relation[];
+function BookWorkspace({ story, activeUniverseId, onSelectUniverse, characters, notes, timelineEvents, calendars, onNewCalendar, onEditCalendar, onNewTimelineEvent, onEditTimelineEvent, scenes, onNewScene, onEditScene, entities, entityTypes, onCreateEntityType, relations, mapLayout, onSaveMapLayout, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant, universes, onCreateUniverse }: {
+  story: Story; activeUniverseId: string; onSelectUniverse: (universeId: string) => void; characters: Character[]; notes: Note[]; timelineEvents: TimelineEvent[]; calendars: CalendarDefinition[]; universes: Universe[]; onCreateUniverse: (kind: Universe["kind"], name: string, description: string) => void; onNewCalendar: () => void; onEditCalendar: (calendar: CalendarDefinition) => void; onNewTimelineEvent: () => void; onEditTimelineEvent: (event: TimelineEvent) => void; scenes: PlotScene[]; onNewScene: () => void; onEditScene: (scene: PlotScene) => void; entities: KnowledgeEntity[]; relations: Relation[];
   entityTypes: EntityTypeDefinition[]; onCreateEntityType: (name: string) => void;
   mapLayout?: RelationshipMapLayout; onSaveMapLayout: (layout: RelationshipMapLayout) => void;
   onNewRelation: () => void; onEditRelation: (relation: Relation) => void;
@@ -516,7 +521,7 @@ function BookWorkspace({ story, characters, notes, timelineEvents, calendars, on
     </section>}
 
     {tab === "timeline" && <TimelinePanel events={timelineEvents} characters={characters} entities={entities} calendars={calendars} onNew={onNewTimelineEvent} onEdit={onEditTimelineEvent} onNewCalendar={onNewCalendar} onEditCalendar={onEditCalendar}/>}
-    {tab === "universes" && <UniversePanel universes={universes} onCreate={onCreateUniverse}/>}
+    {tab === "universes" && <UniversePanel universes={universes} activeUniverseId={activeUniverseId} onSelect={onSelectUniverse} onCreate={onCreateUniverse}/>}
     {tab === "relations" && <RelationsPanel relations={relations} characters={characters} entities={entities} onNewRelation={onNewRelation} onEditRelation={onEditRelation}/>}
     {tab === "map" && <RelationshipMap storyId={story.id} characters={characters} entities={entities} relations={relations} layout={mapLayout} onSaveLayout={onSaveMapLayout}/>}
     {tab === "world" && <section className="book-tab-content">
@@ -644,7 +649,7 @@ function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit,
   </section>;
 }
 
-function UniversePanel({ universes, onCreate }: { universes: Universe[]; onCreate: (kind: Universe["kind"], name: string, description: string) => void }) {
+function UniversePanel({ universes, activeUniverseId, onSelect, onCreate }: { universes: Universe[]; activeUniverseId: string; onSelect: (universeId: string) => void; onCreate: (kind: Universe["kind"], name: string, description: string) => void }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const canon = universes.find(item => item.kind === "canon");
@@ -656,14 +661,15 @@ function UniversePanel({ universes, onCreate }: { universes: Universe[]; onCreat
     setDescription("");
   };
   return <section className="book-tab-content">
-    <div className="section-title-row"><div><h2>Канон и альтернативные вселенные</h2><p>Создавай отдельные версии истории. Сейчас настраивается структура версий; разделение содержимого и наследование канона подключим следующим шагом.</p></div></div>
+    <div className="section-title-row"><div><h2>Канон и альтернативные вселенные</h2><p>Выбери рабочую версию. Сцены и события хронологии будут показываться отдельно для каждой вселенной.</p></div></div>
+    {universes.length > 0 && <div className="panel book-panel"><Field label="Активная вселенная"><select value={activeUniverseId} onChange={event => onSelect(event.target.value)}>{universes.map(item => <option key={item.id} value={item.id}>{item.kind === "canon" ? "Канон" : "Альтернатива"} · {item.name}</option>)}</select></Field><p className="form-hint">Материалы без явной привязки считаются частью канона. При переключении альтернативы они не копируются в неё.</p></div>}
     <div className="panel book-panel">
       <div className="panel-heading"><div><h3>Основной канон</h3><p>Главная версия событий этой истории</p></div></div>
-      {canon ? <div className="book-list-row"><span className="book-note-icon"><BookOpen size={16}/></span><span><b>{canon.name}</b><small>{canon.description || "Описание не добавлено"} · версия {canon.version}</small></span></div> : <p className="book-empty">Канон ещё не создан. Создай его, прежде чем добавлять альтернативы.</p>}
+      {canon ? <div className="book-list-row"><span className="book-note-icon"><BookOpen size={16}/></span><span><b>{canon.name}</b><small>{canon.description || "Описание не добавлено"} · версия {canon.version}</small></span>{activeUniverseId === canon.id && <span className="status-pill">Активна</span>}</div> : <p className="book-empty">Канон ещё не создан. Создай его, прежде чем добавлять альтернативы.</p>}
     </div>
     <div className="panel book-panel">
       <div className="panel-heading"><div><h3>Альтернативные версии</h3><p>{alternates.length} {alternates.length === 1 ? "альтернатива" : "альтернатив"}</p></div></div>
-      {alternates.map(item => <div className="book-list-row" key={item.id}><span className="book-note-icon"><GitBranch size={16}/></span><span><b>{item.name}</b><small>{item.description || "Описание не добавлено"} · версия {item.version}</small></span></div>)}
+      {alternates.map(item => <div className="book-list-row" key={item.id}><span className="book-note-icon"><GitBranch size={16}/></span><span><b>{item.name}</b><small>{item.description || "Описание не добавлено"} · версия {item.version}</small></span>{activeUniverseId === item.id && <span className="status-pill">Активна</span>}</div>)}
       {!alternates.length && <p className="book-empty">Альтернатив пока нет.</p>}
     </div>
     <div className="panel book-panel">
