@@ -37,7 +37,7 @@ export type RuleExpression =
   | { op: "and" | "or"; args: RuleExpression[] }
   | { op: "not"; arg: RuleExpression }
   | { op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "contains" | "exists"; path: string; value?: unknown }
-  | { op: "literal"; value: boolean };
+  | { op: "literal"; value: string | number | boolean };
 
 export type EntityFieldDefinition = {
   id: string; name: string; type: EntityFieldType; required?: boolean;
