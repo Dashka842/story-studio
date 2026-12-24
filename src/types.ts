@@ -137,6 +137,12 @@ export type AuditEntry = {
   action: string; targetType?: string; targetId?: string; summary: string; createdAt: string;
 };
 
+export type RelationshipMapLayout = {
+  storyId: string;
+  positions: Record<string, { x: number; y: number }>;
+  updatedAt: string;
+};
+
 export type StudioData = {
   schemaVersion?: number;
   stories: Story[];
@@ -161,6 +167,7 @@ export type StudioData = {
   betaParticipants?: BetaParticipant[];
   betaFeedback?: BetaFeedback[];
   layouts?: LayoutPreset[];
+  mapLayouts?: RelationshipMapLayout[];
   automationRules?: AutomationRule[];
   auditLog?: AuditEntry[];
 };
