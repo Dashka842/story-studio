@@ -100,7 +100,7 @@ export type StateEffect = {
   value: string | number | boolean;
 };
 export type TimelineEvent = {
-  id: string; storyId: string; universeId?: string; title: string; description?: string;
+  id: string; storyId: string; universeId?: string; /** Canonical event this alternate version overrides. */ baseEventId?: string; title: string; description?: string;
   calendarId?: string; dateValue?: string; datePrecision?: "exact" | "approximate" | "unknown" | "range";
   calendarDate?: { year: number; month: number; day: number }; endCalendarDate?: { year: number; month: number; day: number };
   endDateValue?: string; participantEntityIds: string[]; locationEntityId?: string;
