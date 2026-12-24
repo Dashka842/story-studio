@@ -115,8 +115,6 @@ export default function App() {
       ...prev,
       trash: [{ id: uid(), type: "story", title: item.title, deletedAt: new Date().toISOString(), payload: item }, ...prev.trash],
       stories: prev.stories.filter(x => x.id !== id),
-      characters: prev.characters.map(x => x.storyId === id ? { ...x, storyId: "" } : x),
-      notes: prev.notes.map(x => x.storyId === id ? { ...x, storyId: "" } : x),
     }; });
     closeModal();
   }
@@ -184,7 +182,7 @@ export default function App() {
           {section === "ideas" && <Ideas notes={data.notes} stories={data.stories} onNew={() => openNote()} onEdit={openNote}/>}
           {section === "commonIdeas" && <Ideas notes={data.notes.filter(n => !n.storyId && n.kind === "idea")} stories={data.stories} onNew={() => { setEditingNote({ id: "", title: "", text: "", category: "Идея", storyId: "", kind: "idea" }); setModal("note"); }} onEdit={openNote}/>}
           {section === "commonNotes" && <Ideas notes={data.notes.filter(n => !n.storyId && n.kind !== "idea")} stories={data.stories} onNew={() => { setEditingNote({ id: "", title: "", text: "", category: "Заметка", storyId: "", kind: "note" }); setModal("note"); }} onEdit={openNote}/>}
-          {section === "trash" && <TrashPage entries={data.trash} onRestore={entry => setData(prev => { const payload = entry.payload as any; const next = { ...prev, trash: prev.trash.filter(x => x.id !== entry.id) }; if (entry.type === "story") next.stories = [payload, ...prev.stories]; else if (entry.type === "character") next.characters = [payload, ...prev.characters]; else next.notes = [payload, ...prev.notes]; return next; })} onPermanentDelete={id => setData(prev => ({ ...prev, trash: prev.trash.filter(x => x.id !== id) }))}/>}
+          {section === "trash" && <TrashPage entries={data.trash} onRestore={entry => setData(prev => { const payload = entry.payload as any; const next = { ...prev, trash: prev.trash.filter(x => x.id !== entry.id) }; if (entry.type === "story") next.stories = [payload, ...prev.stories]; else if (entry.type === "character") next.characters = [payload, ...prev.characters]; else next.notes = [payload, ...prev.notes]; return next; })} onPermanentDelete={id => setData(prev => { const entry = prev.trash.find(x => x.id === id); return { ...prev, trash: prev.trash.filter(x => x.id !== id), ...(entry?.type === "story" ? { characters: prev.characters.map(x => x.storyId === (entry.payload as Story).id ? { ...x, storyId: "" } : x), notes: prev.notes.map(x => x.storyId === (entry.payload as Story).id ? { ...x, storyId: "" } : x) } : {}) }; })}/>}
           {section === "plot" && <Placeholder icon={GitBranch} title="Сюжетный редактор" description="Здесь появится визуальная карта сцен, выборов, условий и концовок." detail="На следующем этапе добавим редактор ветвлений на основе React Flow."/>}
           {section === "world" && <Placeholder icon={Globe2} title="Энциклопедия мира" description="Собирай в одном месте страны, города, правила магии, исторические события и локации." detail="Раздел будет связан с историями и персонажами."/>}
           {section === "assets" && <Placeholder icon={Image} title="Библиотека иллюстраций" description="Портреты героев, фоны сцен, предметы и визуальные референсы." detail="Позже добавим загрузку изображений и привязку к персонажам и сценам."/>}
