@@ -162,3 +162,18 @@ body { font-size: 16px; line-height: 1.55; }
 .character-form .form-field textarea { min-height: 76px; }
 .character-bio-preview { margin-top: 6px !important; color: #aaa4bb !important; font-size: 12px !important; line-height: 1.5 !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media(max-width:600px) { .character-form { gap: 13px; } .character-form-intro { font-size: 13px; } }
+
+
+/* First practical entity relationship editor and list. */
+.relation-list { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.relation-card { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:10px; padding:15px; border:1px solid #363541; border-radius:12px; background:#20202a; color:#e7e4ee; text-align:left; cursor:pointer; }
+.relation-card:hover { border-color:#806bb0; }
+.relation-endpoint { min-width:0; overflow-wrap:anywhere; font-size:14px; font-weight:600; }
+.relation-middle { display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center; }
+.relation-middle b { color:#c9b7ef; font-size:12px; }
+.relation-middle small { color:#9d99aa; font-size:10px; }
+.relation-arrow { color:#b9a5e8; font-size:20px; text-align:center; }
+.relation-description { grid-column:1/-1; color:#aaa8b6; font-size:12px; line-height:1.5; }
+.relation-form { gap:14px; }
+@media(max-width:760px) { .relation-list { grid-template-columns:1fr; } }
+@media(max-width:480px) { .relation-card { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:6px; padding:12px; } .relation-endpoint { font-size:12px; } }
