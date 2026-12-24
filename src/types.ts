@@ -80,7 +80,7 @@ export type UniverseOverride = {
 };
 export type PlotScene = {
   id: string; storyId: string; universeId?: string; title: string; body: string;
-  format: "prose" | "script" | "interactive"; order: number;
+  format: "prose" | "script" | "interactive"; order: number; chapter?: string; isEnding?: boolean;
   status: "draft" | "ready" | "archived"; tags: string[]; createdAt: string; updatedAt: string;
 };
 export type PlotChoice = {
