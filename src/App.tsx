@@ -529,10 +529,16 @@ function BookWorkspace({ story, characters, notes, timelineEvents, calendars, on
 function calendarDateOrdinal(calendar: CalendarDefinition, date: { year: number; month: number; day: number }): number | null {
   const yearLength = calendar.monthLengths.reduce((sum, length) => sum + length, 0);
   if (!yearLength || date.month < 1 || date.month > calendar.monthLengths.length) return null;
-  const monthLength = calendar.monthLengths[date.month - 1];
-  if (!Number.isInteger(date.day) || date.day < 1 || date.day > monthLength || !Number.isInteger(date.year) || (!calendar.hasYearZero && date.year === 0)) return null;
+  if (!Number.isInteger(date.year) || (!calendar.hasYearZero && date.year === 0)) return null;
   const yearIndex = calendar.hasYearZero ? date.year : date.year > 0 ? date.year - 1 : date.year;
-  return yearIndex * yearLength + calendar.monthLengths.slice(0, date.month - 1).reduce((sum, length) => sum + length, 0) + date.day - 1;
+  const leap = calendar.rules?.leapYear;
+  const validLeapRule = leap && Number.isInteger(leap.every) && leap.every >= 2 && Number.isInteger(leap.month) && leap.month >= 1 && leap.month <= calendar.monthLengths.length && Number.isInteger(leap.extraDays) && leap.extraDays > 0;
+  const isLeapYear = Boolean(validLeapRule && ((yearIndex % leap!.every) + leap!.every) % leap!.every === 0);
+  const monthLength = calendar.monthLengths[date.month - 1] + (isLeapYear && leap?.month === date.month ? leap.extraDays : 0);
+  if (!Number.isInteger(date.day) || date.day < 1 || date.day > monthLength) return null;
+  const leapDaysBefore = validLeapRule ? (Math.floor((yearIndex - 1) / leap!.every) + 1) * leap!.extraDays : 0;
+  const leapDaysInEarlierMonths = isLeapYear && leap && date.month > leap.month ? leap.extraDays : 0;
+  return yearIndex * yearLength + leapDaysBefore + calendar.monthLengths.slice(0, date.month - 1).reduce((sum, length) => sum + length, 0) + leapDaysInEarlierMonths + date.day - 1;
 }
 
 function formatCalendarDate(calendar: CalendarDefinition, date: { year: number; month: number; day: number }): string {
@@ -771,6 +777,9 @@ function CalendarForm({ initial, storyId, onSave, onCancel, onDelete }: {
   const [lengths, setLengths] = useState(initial.monthLengths.join(", "));
   const [dayNames, setDayNames] = useState((initial.dayNames ?? []).join(", "));
   const [hasYearZero, setHasYearZero] = useState(Boolean(initial.hasYearZero));
+  const [leapEvery, setLeapEvery] = useState(String(initial.rules?.leapYear?.every ?? ""));
+  const [leapMonth, setLeapMonth] = useState(String(initial.rules?.leapYear?.month ?? 1));
+  const [leapExtraDays, setLeapExtraDays] = useState(String(initial.rules?.leapYear?.extraDays ?? 1));
   const [epochDescription, setEpochDescription] = useState(initial.epochDescription ?? "");
   const [error, setError] = useState("");
   return <form className="form-body timeline-event-form" onSubmit={event => {
@@ -782,12 +791,27 @@ function CalendarForm({ initial, storyId, onSave, onCancel, onDelete }: {
       return;
     }
     const parsedDayNames = dayNames.split(",").map(item => item.trim()).filter(Boolean);
-    onSave({ storyId, name: name.trim(), monthNames, monthLengths, dayNames: parsedDayNames, hasYearZero, epochDescription });
+    const every = leapEvery.trim() ? Number(leapEvery) : null;
+    const month = Number(leapMonth);
+    const extraDays = Number(leapExtraDays);
+    if (every !== null && (!Number.isInteger(every) || every < 2 || !Number.isInteger(month) || month < 1 || month > monthLengths.length || !Number.isInteger(extraDays) || extraDays < 1 || extraDays > 999)) {
+      setError("Для високосного правила укажи период от 2 лет, существующий месяц и положительное количество дополнительных дней.");
+      return;
+    }
+    const rules = every === null ? undefined : { leapYear: { every, month, extraDays } };
+    onSave({ storyId, name: name.trim(), monthNames, monthLengths, dayNames: parsedDayNames, hasYearZero, epochDescription, rules });
   }}>
     <Field label="Название календаря"><input value={name} onChange={event => setName(event.target.value)} placeholder="Например, Имперское летоисчисление" required/></Field>
     <Field label="Названия месяцев (через запятую)"><textarea rows={3} value={months} onChange={event => setMonths(event.target.value)}/></Field>
     <Field label="Длительность месяцев в днях (через запятую)"><input value={lengths} onChange={event => setLengths(event.target.value)} placeholder="30, 30, 30, 30"/></Field>
     <Field label="Названия дней недели (через запятую)"><input value={dayNames} onChange={event => setDayNames(event.target.value)} placeholder="Первый день, Второй день, Третий день"/></Field>
+    <div className="form-section-heading"><h3>Високосные годы</h3><p>Необязательно: добавляй дни по регулярному циклу.</p></div>
+    <Field label="Период високосного цикла в годах (пусто — без правила)"><input type="number" min="2" step="1" value={leapEvery} onChange={event => setLeapEvery(event.target.value)} placeholder="Например, 4"/></Field>
+    {leapEvery.trim() && <>
+      <Field label="Номер месяца, в который добавляются дни"><input type="number" min="1" max={lengths.split(",").filter(item => item.trim()).length || 1} step="1" value={leapMonth} onChange={event => setLeapMonth(event.target.value)}/></Field>
+      <Field label="Сколько дней добавить"><input type="number" min="1" max="999" step="1" value={leapExtraDays} onChange={event => setLeapExtraDays(event.target.value)}/></Field>
+      <p className="character-form-intro">Первый год календаря считается високосным; затем високосный год повторяется через заданное число лет. Дополнительные дни добавляются в выбранный месяц.</p>
+    </>}
     <Field label="Начало летоисчисления / эпоха"><textarea rows={2} value={epochDescription} onChange={event => setEpochDescription(event.target.value)} placeholder="Например, годы считаются от основания столицы."/></Field>
     <label className="plot-ending-toggle"><input type="checkbox" checked={hasYearZero} onChange={event => setHasYearZero(event.target.checked)}/> В календаре существует нулевой год</label>
     {error && <p className="form-error">{error}</p>}

@@ -104,7 +104,8 @@ export type TimelineEvent = {
 export type CalendarDefinition = {
   id: string; storyId: string; name: string; yearLength?: number;
   monthNames: string[]; monthLengths: number[]; dayNames?: string[];
-  hasYearZero?: boolean; epochDescription?: string; rules?: Record<string, unknown>;
+  hasYearZero?: boolean; epochDescription?: string;
+  rules?: { leapYear?: { every: number; month: number; extraDays: number } };
 };
 export type KnowledgeClaim = {
   id: string; storyId: string; subjectEntityId?: string; claim: string;
