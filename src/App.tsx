@@ -9,7 +9,7 @@ import Assistant from "./Assistant";
 import type { Character, Note, Story } from "./types";
 import { loadData, saveData } from "./storage";
 
-type Section = "overview" | "stories" | "characters" | "ideas" | "world" | "plot" | "assets" | "assistant" | "settings";
+type Section = "overview" | "stories" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
 
 const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Обзор", icon: LayoutDashboard },
@@ -18,6 +18,9 @@ const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: "plot", label: "Сюжет и ветвления", icon: GitBranch },
   { id: "world", label: "Энциклопедия мира", icon: Globe2 },
   { id: "ideas", label: "Идеи и заметки", icon: Lightbulb },
+  { id: "commonIdeas", label: "Общие идеи", icon: Sparkles },
+  { id: "commonNotes", label: "Общие заметки", icon: FileText },
+  { id: "trash", label: "Корзина", icon: Trash2 },
   { id: "assets", label: "Иллюстрации", icon: Image },
   { id: "assistant", label: "ИИ-помощник", icon: Bot },
 ];
@@ -29,6 +32,9 @@ const sectionTitles: Record<Section, string> = {
   plot: "Сюжет и ветвления",
   world: "Энциклопедия мира",
   ideas: "Идеи и заметки",
+  commonIdeas: "Общие идеи",
+  commonNotes: "Общие заметки",
+  trash: "Корзина",
   assets: "Иллюстрации",
   assistant: "ИИ-помощник",
   settings: "Настройки",
@@ -96,7 +102,7 @@ export default function App() {
   function saveNote(form: Omit<Note, "id">) {
     setData(prev => ({
       ...prev,
-      notes: editingNote
+      notes: editingNote?.id
         ? prev.notes.map(n => n.id === editingNote.id ? { ...n, ...form } : n)
         : [{ ...form, id: uid() }, ...prev.notes]
     }));
@@ -104,23 +110,22 @@ export default function App() {
   }
 
   function deleteStory(id: string) {
-    if (!confirm("Удалить историю? Связанные персонажи и заметки останутся в студии без привязки.")) return;
-    setData(prev => ({
+    if (!confirm("Переместить историю в корзину? Связанные персонажи и заметки останутся без привязки.")) return;
+    setData(prev => { const item = prev.stories.find(x => x.id === id); if (!item) return prev; return {
       ...prev,
-      stories: prev.stories.filter(item => item.id !== id),
-      characters: prev.characters.map(item => item.storyId === id ? { ...item, storyId: "" } : item),
-      notes: prev.notes.map(item => item.storyId === id ? { ...item, storyId: "" } : item),
-    }));
+      trash: [{ id: uid(), type: "story", title: item.title, deletedAt: new Date().toISOString(), payload: item }, ...prev.trash],
+      stories: prev.stories.filter(x => x.id !== id),
+    }; });
     closeModal();
   }
   function deleteCharacter(id: string) {
-    if (!confirm("Удалить этого персонажа?")) return;
-    setData(prev => ({ ...prev, characters: prev.characters.filter(item => item.id !== id) }));
+    if (!confirm("Переместить персонажа в корзину?")) return;
+    setData(prev => { const item = prev.characters.find(x => x.id === id); if (!item) return prev; return { ...prev, trash: [{ id: uid(), type: "character", title: item.name, deletedAt: new Date().toISOString(), payload: item }, ...prev.trash], characters: prev.characters.filter(x => x.id !== id) }; });
     closeModal();
   }
   function deleteNote(id: string) {
-    if (!confirm("Удалить эту заметку?")) return;
-    setData(prev => ({ ...prev, notes: prev.notes.filter(item => item.id !== id) }));
+    if (!confirm("Переместить заметку в корзину?")) return;
+    setData(prev => { const item = prev.notes.find(x => x.id === id); if (!item) return prev; return { ...prev, trash: [{ id: uid(), type: "note", title: item.title, deletedAt: new Date().toISOString(), payload: item }, ...prev.trash], notes: prev.notes.filter(x => x.id !== id) }; });
     closeModal();
   }
 
@@ -175,10 +180,13 @@ export default function App() {
           {section === "stories" && <Stories stories={filteredStories} onNew={() => openStory()} onEdit={openStory}/>}
           {section === "characters" && <Characters characters={data.characters} stories={data.stories} onNew={() => openCharacter()} onEdit={openCharacter}/>}
           {section === "ideas" && <Ideas notes={data.notes} stories={data.stories} onNew={() => openNote()} onEdit={openNote}/>}
+          {section === "commonIdeas" && <Ideas notes={data.notes.filter(n => !n.storyId && n.kind === "idea")} stories={data.stories} onNew={() => { setEditingNote({ id: "", title: "", text: "", category: "Идея", storyId: "", kind: "idea" }); setModal("note"); }} onEdit={openNote}/>}
+          {section === "commonNotes" && <Ideas notes={data.notes.filter(n => !n.storyId && n.kind !== "idea")} stories={data.stories} onNew={() => { setEditingNote({ id: "", title: "", text: "", category: "Заметка", storyId: "", kind: "note" }); setModal("note"); }} onEdit={openNote}/>}
+          {section === "trash" && <TrashPage entries={data.trash} onRestore={entry => setData(prev => { const payload = entry.payload as any; const next = { ...prev, trash: prev.trash.filter(x => x.id !== entry.id) }; if (entry.type === "story") next.stories = [payload, ...prev.stories]; else if (entry.type === "character") next.characters = [payload, ...prev.characters]; else next.notes = [payload, ...prev.notes]; return next; })} onPermanentDelete={id => setData(prev => { const entry = prev.trash.find(x => x.id === id); return { ...prev, trash: prev.trash.filter(x => x.id !== id), ...(entry?.type === "story" ? { characters: prev.characters.map(x => x.storyId === (entry.payload as Story).id ? { ...x, storyId: "" } : x), notes: prev.notes.map(x => x.storyId === (entry.payload as Story).id ? { ...x, storyId: "" } : x) } : {}) }; })}/>}
           {section === "plot" && <Placeholder icon={GitBranch} title="Сюжетный редактор" description="Здесь появится визуальная карта сцен, выборов, условий и концовок." detail="На следующем этапе добавим редактор ветвлений на основе React Flow."/>}
           {section === "world" && <Placeholder icon={Globe2} title="Энциклопедия мира" description="Собирай в одном месте страны, города, правила магии, исторические события и локации." detail="Раздел будет связан с историями и персонажами."/>}
           {section === "assets" && <Placeholder icon={Image} title="Библиотека иллюстраций" description="Портреты героев, фоны сцен, предметы и визуальные референсы." detail="Позже добавим загрузку изображений и привязку к персонажам и сценам."/>}
-          {section === "assistant" && <Assistant data={data}/> }
+          {section === "assistant" && <Assistant data={data} onDataChange={setData}/> }
           {section === "settings" && <SettingsPage onExport={() => {
             const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
@@ -187,10 +195,10 @@ export default function App() {
         </div>
       </main>
 
-      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter ? "Редактировать персонажа" : "Новый персонаж") : (editingNote ? "Редактировать заметку" : "Новая заметка")} onClose={closeModal}>
+      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter ? "Редактировать персонажа" : "Новый персонаж") : (editingNote?.id ? "Редактировать заметку" : "Новая заметка")} onClose={closeModal}>
         {modal === "story" && <StoryForm initial={editingStory} onSave={saveStory} onCancel={closeModal} onDelete={editingStory ? () => deleteStory(editingStory.id) : undefined}/>}
         {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} onSave={saveCharacter} onCancel={closeModal} onDelete={editingCharacter ? () => deleteCharacter(editingCharacter.id) : undefined}/>}
-        {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote ? () => deleteNote(editingNote.id) : undefined}/>}
+        {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote?.id ? () => deleteNote(editingNote.id) : undefined}/>}
       </Modal>}
     </div>
   );
@@ -260,6 +268,13 @@ function Ideas({ notes, stories, onNew, onEdit }: { notes: Note[]; stories: Stor
   </>;
 }
 
+
+function TrashPage({ entries, onRestore, onPermanentDelete }: { entries: import("./types").TrashEntry[]; onRestore: (entry: import("./types").TrashEntry) => void; onPermanentDelete: (id: string) => void }) {
+  return <><PageHeading eyebrow="УПРАВЛЕНИЕ МАТЕРИАЛАМИ" title="Корзина" description="Удалённые материалы можно восстановить или удалить навсегда."/>
+    {entries.length ? <div className="notes-grid">{entries.map(entry => <div className="note-card" key={entry.id}><div className="note-meta"><span>{entry.type === "story" ? "Книга" : entry.type === "character" ? "Персонаж" : "Заметка"}</span><Trash2 size={16}/></div><h3>{entry.title}</h3><p>Удалено: {new Date(entry.deletedAt).toLocaleString("ru-RU")}</p><div className="settings-actions"><button className="secondary-button" onClick={() => onRestore(entry)}>Восстановить</button><button className="secondary-button danger-button" onClick={() => { if (confirm("Удалить навсегда? Это действие нельзя отменить.")) onPermanentDelete(entry.id); }}>Удалить навсегда</button></div></div>)}</div> : <EmptyState title="Корзина пуста" text="Удалённые книги, персонажи и заметки будут появляться здесь."/>}
+  </>;
+}
+
 function Placeholder({ icon: Icon, title, description, detail }: { icon: typeof BookOpen; title: string; description: string; detail: string }) {
   return <div className="placeholder-wrap"><div className="placeholder-card"><div className="placeholder-icon"><Icon size={25}/></div><div className="eyebrow">РАЗДЕЛ В РАЗРАБОТКЕ</div><h1>{title}</h1><p>{description}</p><div className="placeholder-detail"><Sparkles size={15}/>{detail}</div></div></div>;
 }
@@ -299,12 +314,17 @@ function CharacterForm({ initial, stories, onSave, onCancel, onDelete }: { initi
   </form>;
 }
 function NoteForm({ initial, stories, onSave, onCancel, onDelete }: { initial: Note|null; stories: Story[]; onSave: (v: Omit<Note,"id">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
-  const [title,setTitle]=useState(initial?.title??""); const [category,setCategory]=useState(initial?.category??"Идея"); const [storyId,setStoryId]=useState(initial?.storyId??stories[0]?.id??""); const [text,setText]=useState(initial?.text??"");
-  return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),category,storyId,text});}} className="form-body">
-    <Field label="Название"><input autoFocus value={title} onChange={e=>setTitle(e.target.value)} placeholder="Краткое название идеи" required/></Field>
+  const [title,setTitle]=useState(initial?.title??"");
+  const [category,setCategory]=useState(initial?.category??"Идея");
+  const [storyId,setStoryId]=useState(initial?.storyId??stories[0]?.id??"");
+  const [text,setText]=useState(initial?.text??"");
+  const [kind,setKind]=useState<"idea"|"note">(initial?.kind ?? (initial?.category === "Идея" ? "idea" : "note"));
+  return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),category,storyId,text,kind});}} className="form-body">
+    <Field label="Название"><input autoFocus value={title} onChange={e=>setTitle(e.target.value)} placeholder="Краткое название" required/></Field>
+    <Field label="Тип материала"><select value={kind} onChange={e=>setKind(e.target.value as "idea"|"note")}><option value="idea">Идея</option><option value="note">Заметка</option></select></Field>
     <Field label="Категория"><select value={category} onChange={e=>setCategory(e.target.value)}><option>Идея</option><option>Механика</option><option>Сцена</option><option>Диалог</option><option>Вопрос</option><option>Референс</option></select></Field>
-    <Field label="История"><select value={storyId} onChange={e=>setStoryId(e.target.value)}><option value="">Общая заметка</option>{stories.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></Field>
+    <Field label="История"><select value={storyId} onChange={e=>setStoryId(e.target.value)}><option value="">Общий материал</option>{stories.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></Field>
     <Field label="Содержание"><textarea value={text} onChange={e=>setText(e.target.value)} rows={6} placeholder="Запиши задумку, пока она не потерялась..."/></Field>
-    <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
+    <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> В корзину</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
 }
