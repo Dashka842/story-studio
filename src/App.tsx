@@ -464,7 +464,8 @@ function RelationshipMap({ storyId, characters, entities, relations, layout, onS
       return [node.id, { x: centerX + Math.cos(angle) * radiusX, y: centerY + Math.sin(angle) * radiusY }] as const;
     }));
   }, [connectedIds.join("|")]);
-  const [nodePositions, setNodePositions] = useState<Record<string, { x: number; y: number }>>(layout?.positions ?? {});\n  useEffect(() => { setNodePositions(layout?.positions ?? {}); setZoom(layout?.zoom ?? 1); }, [storyId, layout?.updatedAt]);
+  const [nodePositions, setNodePositions] = useState<Record<string, { x: number; y: number }>>(layout?.positions ?? {});
+  useEffect(() => { setNodePositions(layout?.positions ?? {}); setZoom(layout?.zoom ?? 1); }, [storyId, layout?.updatedAt]);
   const [zoom, setZoom] = useState(layout?.zoom ?? 1);
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
   const positions = useMemo(() => new Map(nodes.map(node => [node.id, nodePositions[node.id] ?? defaultPositions.get(node.id)!] as const)), [nodes, defaultPositions, nodePositions]);
