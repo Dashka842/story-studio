@@ -252,3 +252,32 @@ body { font-size: 16px; line-height: 1.55; }
 
 .relation-date-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 @media(max-width:650px) { .relation-date-fields { grid-template-columns:1fr; } }
+
+
+/* First functional plot editor: chapters, scenes, endings and choice transitions. */
+.plot-editor { display:grid; gap:18px; }
+.plot-toolbar { display:flex; align-items:end; justify-content:space-between; gap:14px; flex-wrap:wrap; padding:14px 16px; border:1px solid #393344; border-radius:12px; background:#211e2a; }
+.plot-toolbar label { display:grid; gap:6px; color:#bdb4ce; font-size:12px; }
+.plot-toolbar select { min-width:230px; max-width:100%; padding:10px 12px; border:1px solid #444151; border-radius:8px; background:#121319; color:#eee; font:inherit; }
+.plot-toolbar>span,.plot-chapter-heading>span { color:#aaa5b6; font-size:12px; }
+.plot-chapter { display:grid; gap:10px; }
+.plot-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 3px; }
+.plot-chapter-heading h2 { margin:0; color:#e9e3f4; font-size:18px; }
+.plot-scene-list { display:grid; gap:12px; }
+.plot-scene-card { overflow:hidden; border:1px solid #383541; border-radius:13px; background:#1d1e27; }
+.plot-scene-main { display:flex; align-items:flex-start; gap:13px; width:100%; padding:16px; border:0; background:transparent; color:#eee; text-align:left; cursor:pointer; }
+.plot-scene-number { display:grid; place-items:center; flex:none; width:31px; height:31px; border-radius:9px; background:#393047; color:#d8c7fa; font-weight:800; }
+.plot-scene-copy { display:grid; gap:5px; flex:1; min-width:0; }
+.plot-scene-copy strong { font-size:15px; }
+.plot-scene-copy small { color:#b8a6db; font-size:11px; }
+.plot-scene-copy>span { color:#aaa8b6; font-size:13px; line-height:1.5; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.plot-scene-main>em { flex:none; padding:4px 8px; border-radius:20px; background:#3b3428; color:#e7c98e; font-size:11px; font-style:normal; }
+.plot-choice-area { padding:12px 16px 15px 60px; border-top:1px solid #30313b; background:#191a21; }
+.plot-choice-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.plot-choice-heading b { color:#d5c8ee; font-size:12px; }
+.plot-choice-row { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; margin-top:7px; padding:9px 11px; border:1px solid #383344; border-radius:8px; background:#24212e; color:#e5dff0; text-align:left; cursor:pointer; }
+.plot-choice-row small { color:#b5a4d6; text-align:right; }
+.plot-choice-empty { margin:8px 0 0; color:#8f8d9d; font-size:12px; }
+.plot-ending-toggle { display:flex; align-items:center; gap:9px; color:#d8cde9; font-size:13px; }
+.plot-ending-toggle input { accent-color:#a78be0; width:17px; height:17px; }
+@media(max-width:600px) { .plot-toolbar select { min-width:0; width:100%; }.plot-choice-area { padding:12px; }.plot-choice-row { align-items:flex-start; flex-direction:column; gap:4px; }.plot-scene-main { padding:13px; } }
