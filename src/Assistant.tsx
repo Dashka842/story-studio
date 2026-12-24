@@ -84,91 +84,109 @@ function FormattedMessage({ content }: { content: string }) {
   return <div className="message-markdown">{blocks}</div>;
 }
 
-export default function Assistant({ data }: { data: StudioData }) {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: "assistant", content: "Привет! Я твой творческий помощник. Могу помочь с сюжетом, персонажами, диалогами, атмосферой и редактурой. Я также могу учитывать материалы твоей студии, которые ты добавляешь в контекст запроса." },
-  ]);
+export default function Assistant({ data, onDataChange }: { data: StudioData; onDataChange: (next: StudioData | ((prev: StudioData) => StudioData)) => void }) {
+  const [activeId, setActiveId] = useState(data.chats[0]?.id ?? "");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    if (!data.chats.length) {
+      const id = `chat-${Date.now()}`;
+      onDataChange(prev => ({ ...prev, chats: [{ id, title: "Новый диалог", storyId: "", updatedAt: new Date().toISOString(), messages: [{ role: "assistant", content: "Привет! Я твой творческий помощник. Создай диалог и выбери книгу, чтобы обсуждать её материалы отдельно." }] }] }));
+      setActiveId(id);
+    } else if (!data.chats.some(chat => chat.id === activeId)) setActiveId(data.chats[0].id);
+  }, [data.chats, activeId, onDataChange]);
+
+  const activeChat = data.chats.find(chat => chat.id === activeId);
+  const messages = activeChat?.messages ?? [];
+
+  function createChat() {
+    const id = `chat-${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
+    onDataChange(prev => ({ ...prev, chats: [{ id, title: "Новый диалог", storyId: "", updatedAt: new Date().toISOString(), messages: [{ role: "assistant", content: "Новый диалог создан. Выбери книгу или оставь общий режим." }] }, ...prev.chats] }));
+    setActiveId(id); setDraft(""); setError("");
+  }
+
+  function updateMessages(chatId: string, nextMessages: ChatMessage[], title?: string) {
+    onDataChange(prev => ({ ...prev, chats: prev.chats.map(chat => chat.id === chatId ? { ...chat, messages: nextMessages, title: title || chat.title, updatedAt: new Date().toISOString() } : chat) }));
+  }
+
   async function sendMessage(text = draft) {
     const prompt = text.trim();
-    if (!prompt || busy) return;
+    if (!prompt || busy || !activeChat) return;
     const next = [...messages, { role: "user" as const, content: prompt }];
-    setMessages(next);
-    setDraft("");
-    setError("");
-    setBusy(true);
+    updateMessages(activeChat.id, next, activeChat.title === "Новый диалог" ? prompt.slice(0, 42) : undefined);
+    setDraft(""); setError(""); setBusy(true);
 
+    const story = data.stories.find(item => item.id === activeChat.storyId);
     const studioContext = {
-      stories: data.stories.map(({ title, genre, status, description }) => ({ title, genre, status, description })),
-      characters: data.characters.map(({ name, role, traits, notes, storyId }) => ({
-        name, role, traits, notes,
-        story: data.stories.find((story) => story.id === storyId)?.title ?? "Без истории",
-      })),
-      notes: data.notes.map(({ title, text, category, storyId }) => ({
-        title, text, category,
-        story: data.stories.find((story) => story.id === storyId)?.title ?? "Общая заметка",
-      })),
+      selectedStory: story ? { title: story.title, genre: story.genre, description: story.description } : null,
+      stories: activeChat.storyId ? data.stories.filter(item => item.id === activeChat.storyId) : data.stories,
+      characters: data.characters.filter(item => !activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId),
+      notes: data.notes.filter(item => !activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId),
     };
 
     try {
       const response = await fetch("/.netlify/functions/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: next.slice(-16).map(({ role, content }) => ({ role, content })), studioContext }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Не удалось получить ответ. Попробуй ещё раз.");
-      if (typeof payload.reply !== "string" || !payload.reply.trim()) throw new Error("Помощник вернул пустой ответ. Попробуй переформулировать запрос.");
-      setMessages((current) => [...current, { role: "assistant", content: payload.reply }]);
+      if (typeof payload.reply !== "string" || !payload.reply.trim()) throw new Error("Помощник вернул пустой ответ.");
+      updateMessages(activeChat.id, [...next, { role: "assistant", content: payload.reply }], activeChat.title === "Новый диалог" ? prompt.slice(0, 42) : undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Неизвестная ошибка соединения.");
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   }
 
-  function resetChat() {
-    setMessages([{ role: "assistant", content: "Начнём новый разговор! Что будем придумывать?" }]);
-    setError("");
+  function renameChat(id: string) {
+    const chat = data.chats.find(item => item.id === id);
+    const title = prompt("Название диалога", chat?.title ?? "");
+    if (title?.trim()) onDataChange(prev => ({ ...prev, chats: prev.chats.map(item => item.id === id ? { ...item, title: title.trim() } : item) }));
+  }
+  function deleteChat(id: string) {
+    if (!confirm("Удалить этот диалог без возможности восстановления?")) return;
+    onDataChange(prev => ({ ...prev, chats: prev.chats.filter(item => item.id !== id) }));
+    if (activeId === id) setActiveId(data.chats.find(item => item.id !== id)?.id ?? "");
   }
 
   return (
     <section className="assistant-page">
       <div className="assistant-heading">
-        <div><div className="eyebrow">ТВОЙ ТВОРЧЕСКИЙ СОАВТОР</div><h1>ИИ-помощник</h1><p>Обсуждай идеи, развивай персонажей и находи неожиданные повороты.</p></div>
-        <button className="secondary-button assistant-reset" onClick={resetChat} disabled={busy}><RotateCcw size={14} /> Новый диалог</button>
+        <div><div className="eyebrow">ТВОЙ ТВОРЧЕСКИЙ СОАВТОР</div><h1>ИИ-помощник</h1><p>Отдельные диалоги для разных книг и задач. Переписки сохраняются при переходе между разделами.</p></div>
+        <button className="primary-button" onClick={createChat}><Sparkles size={15}/> Новый диалог</button>
       </div>
-      <div className="assistant-workspace">
+      <div className="assistant-workspace assistant-workspace-chats">
+        <aside className="assistant-chat-list">
+          <b>Мои диалоги</b>
+          {data.chats.map(chat => <div className={`assistant-chat-entry ${chat.id === activeId ? "selected" : ""}`} key={chat.id}>
+            <button className="assistant-chat-select" onClick={() => { setActiveId(chat.id); setError(""); }}>
+              <strong>{chat.title}</strong><small>{data.stories.find(s => s.id === chat.storyId)?.title ?? "Общий диалог"}</small>
+            </button>
+            <div className="assistant-chat-actions"><button title="Переименовать" onClick={() => renameChat(chat.id)}>✎</button><button title="Удалить" onClick={() => deleteChat(chat.id)}>×</button></div>
+          </div>)}
+          {!data.chats.length && <p>Создай первый диалог.</p>}
+        </aside>
         <div className="assistant-chat">
-          <div className="assistant-chat-top"><div className="assistant-avatar"><Sparkles size={17} /></div><div><b>Story Studio AI</b><span><i /> Gemini · творческий режим</span></div></div>
+          <div className="assistant-chat-top"><div className="assistant-avatar"><Sparkles size={17}/></div><div><b>{activeChat?.title ?? "Диалог"}</b><span><i/> Gemini · творческий режим</span></div>
+            <select aria-label="Книга для контекста" value={activeChat?.storyId ?? ""} onChange={e => activeChat && onDataChange(prev => ({ ...prev, chats: prev.chats.map(chat => chat.id === activeChat.id ? { ...chat, storyId: e.target.value } : chat) }))}>
+              <option value="">Все книги / общий контекст</option>{data.stories.map(story => <option key={story.id} value={story.id}>{story.title}</option>)}
+            </select>
+          </div>
           <div className="assistant-messages" aria-live="polite">
-            {messages.map((message, index) => (
-              <div className={`assistant-message ${message.role === "user" ? "from-user" : "from-ai"}`} key={index}>
-                <div className="message-avatar">{message.role === "user" ? <User size={15} /> : <Bot size={16} />}</div>
-                <div className="message-bubble"><span>{message.role === "user" ? "Ты" : "Помощник"}</span>
-                  {message.role === "assistant" ? <FormattedMessage content={message.content}/> : <p>{message.content}</p>}
-                </div>
-              </div>
-            ))}
-            {busy && <div className="assistant-message from-ai"><div className="message-avatar"><Bot size={16}/></div><div className="message-bubble"><span>Помощник</span><p className="typing-dots">Думаю над ответом…</p></div></div>}
+            {messages.map((message, index) => <div className={`assistant-message ${message.role === "user" ? "from-user" : "from-ai"}`} key={index}>
+              <div className="message-avatar">{message.role === "user" ? <User size={15}/> : <Bot size={16}/>}</div>
+              <div className="message-bubble"><span>{message.role === "user" ? "Ты" : "Помощник"}</span>{message.role === "assistant" ? <FormattedMessage content={message.content}/> : <p>{message.content}</p>}</div>
+            </div>)}
+            {busy && <div className="assistant-message from-ai"><div className="message-avatar"><Bot size={16}/></div><div className="message-bubble"><span>Помощник</span><p>Думаю над ответом…</p></div></div>}
           </div>
           {error && <div className="assistant-error"><AlertCircle size={16}/><span>{error}</span></div>}
-          <form className="assistant-composer" onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
-            <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Напиши, над чем будем работать…" rows={2} disabled={busy}/>
-            <div className="composer-footer"><span>Enter — отправить · Shift + Enter — новая строка</span><button className="primary-button" type="submit" disabled={busy || !draft.trim()}><Send size={14}/> Отправить</button></div>
+          <form className="assistant-composer" onSubmit={e => { e.preventDefault(); void sendMessage(); }}>
+            <textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }} placeholder="Напиши, над чем будем работать…" rows={2} disabled={busy || !activeChat}/>
+            <div className="composer-footer"><span>Enter — отправить · Shift + Enter — новая строка</span><button className="primary-button" type="submit" disabled={busy || !draft.trim() || !activeChat}><Send size={14}/> Отправить</button></div>
           </form>
         </div>
-        <aside className="assistant-side">
-          <div className="assistant-side-card"><div className="assistant-side-icon"><Sparkles size={17}/></div><h3>Чем я могу помочь?</h3><p>Выбери направление, чтобы начать разговор.</p>
-            <div className="assistant-starters">{starters.map((starter) => <button key={starter} onClick={() => void sendMessage(starter)} disabled={busy}>{starter}<span>↗</span></button>)}</div>
-          </div>
-          <div className="assistant-context-card"><b>Контекст твоей студии</b><p>Помощник получает краткую информацию о материалах и может опираться на них в ответах.</p>
-            <div><span>Истории</span><strong>{data.stories.length}</strong></div><div><span>Персонажи</span><strong>{data.characters.length}</strong></div><div><span>Заметки</span><strong>{data.notes.length}</strong></div>
-          </div>
-        </aside>
       </div>
     </section>
   );
