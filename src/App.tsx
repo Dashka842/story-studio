@@ -806,11 +806,11 @@ function CalendarForm({ initial, storyId, onSave, onCancel, onDelete }: {
     <Field label="Длительность месяцев в днях (через запятую)"><input value={lengths} onChange={event => setLengths(event.target.value)} placeholder="30, 30, 30, 30"/></Field>
     <Field label="Названия дней недели (через запятую)"><input value={dayNames} onChange={event => setDayNames(event.target.value)} placeholder="Первый день, Второй день, Третий день"/></Field>
     <div className="form-section-heading"><h3>Високосные годы</h3><p>Необязательно: добавляй дни по регулярному циклу.</p></div>
-    <Field label="Каждый N-й год (пусто — без правила)"><input type="number" min="2" step="1" value={leapEvery} onChange={event => setLeapEvery(event.target.value)} placeholder="Например, 4"/></Field>
+    <Field label="Период високосного цикла в годах (пусто — без правила)"><input type="number" min="2" step="1" value={leapEvery} onChange={event => setLeapEvery(event.target.value)} placeholder="Например, 4"/></Field>
     {leapEvery.trim() && <>
-      <Field label="Номер месяца, в который добавляются дни"><input type="number" min="1" max={monthNames.length || 1} step="1" value={leapMonth} onChange={event => setLeapMonth(event.target.value)}/></Field>
+      <Field label="Номер месяца, в который добавляются дни"><input type="number" min="1" max={lengths.split(",").filter(item => item.trim()).length || 1} step="1" value={leapMonth} onChange={event => setLeapMonth(event.target.value)}/></Field>
       <Field label="Сколько дней добавить"><input type="number" min="1" max="999" step="1" value={leapExtraDays} onChange={event => setLeapExtraDays(event.target.value)}/></Field>
-      <p className="character-form-intro">Первый год календаря считается високосным, затем правило повторяется через заданное число лет. Дополнительные дни добавляются в выбранный месяц.</p>
+      <p className="character-form-intro">Первый год календаря считается високосным; затем високосный год повторяется через заданное число лет. Дополнительные дни добавляются в выбранный месяц.</p>
     </>}
     <Field label="Начало летоисчисления / эпоха"><textarea rows={2} value={epochDescription} onChange={event => setEpochDescription(event.target.value)} placeholder="Например, годы считаются от основания столицы."/></Field>
     <label className="plot-ending-toggle"><input type="checkbox" checked={hasYearZero} onChange={event => setHasYearZero(event.target.checked)}/> В календаре существует нулевой год</label>
