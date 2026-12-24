@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Bot, Send, Sparkles, User, RotateCcw, AlertCircle } from "lucide-react";
 import type { StudioData } from "./types";
 
