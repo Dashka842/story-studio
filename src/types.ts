@@ -5,6 +5,8 @@ export type Story = {
   status: "В разработке" | "Идея" | "Завершена";
   description: string;
   updatedAt: string;
+  /** Currently selected canon or alternate universe for this story. */
+  activeUniverseId?: string;
   /** Optional per-story model for how changes to the past affect the timeline. */
   timeModel?: "immutablePast" | "mutableFuture" | "branching" | "mixed";
 };
