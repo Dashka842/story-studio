@@ -329,6 +329,8 @@ function BookWorkspace({ story, characters, notes, entities, onBack, onEditStory
   onNewNote: () => void; onEditNote: (note: Note) => void; onNewEntity: () => void; onEditEntity: (entity: KnowledgeEntity) => void; onOpenAssistant: () => void;
 }) {
   const [tab, setTab] = useState<"overview" | "characters" | "notes" | "world">("overview");
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const visibleEntities = typeFilter === "all" ? entities : entities.filter(entity => entity.typeId === typeFilter);
   return <section className="book-workspace">
     <div className="book-workspace-top">
       <button className="text-button" onClick={onBack}>← Все истории</button>
@@ -380,8 +382,8 @@ function BookWorkspace({ story, characters, notes, entities, onBack, onEditStory
 
     {tab === "world" && <section className="book-tab-content">
       <div className="section-title-row"><div><h2>Энциклопедия мира</h2><p>Локации, организации, предметы и другие элементы вселенной этой книги.</p></div><button className="primary-button" onClick={onNewEntity}><Plus size={15}/> Новый материал</button></div>
-      <div className="world-type-strip">{WORLD_ENTITY_TYPES.map(type => <button key={type.id} onClick={onNewEntity}><span>{type.label}</span><small>{entities.filter(entity => entity.typeId === type.id).length}</small></button>)}</div>
-      {entities.length ? <div className="world-entity-grid">{entities.map(entity => <button className="world-entity-card" key={entity.id} onClick={() => onEditEntity(entity)}><div className="world-entity-kind">{WORLD_ENTITY_TYPES.find(type => type.id === entity.typeId)?.label ?? "Пользовательский тип"}</div><h3>{entity.title}</h3><p>{typeof entity.fields.description === "string" ? entity.fields.description : "Описание пока не добавлено."}</p>{entity.tags.length > 0 && <div className="world-entity-tags">{entity.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}<span className="world-entity-open">Открыть карточку <ArrowUpRight size={13}/></span></button>)}</div> : <EmptyState title="Энциклопедия пока пуста" text="Добавь первую локацию, организацию, предмет или событие — и собери собственную базу знаний."/>}
+      <div className="world-type-strip"><button className={typeFilter === "all" ? "active" : ""} onClick={() => setTypeFilter("all")}><span>Все материалы</span><small>{entities.length}</small></button>{WORLD_ENTITY_TYPES.map(type => <button className={typeFilter === type.id ? "active" : ""} key={type.id} onClick={() => setTypeFilter(type.id)}><span>{type.label}</span><small>{entities.filter(entity => entity.typeId === type.id).length}</small></button>)}</div>
+      {visibleEntities.length ? <div className="world-entity-grid">{visibleEntities.map(entity => <button className="world-entity-card" key={entity.id} onClick={() => onEditEntity(entity)}><div className="world-entity-kind">{WORLD_ENTITY_TYPES.find(type => type.id === entity.typeId)?.label ?? "Пользовательский тип"}</div><h3>{entity.title}</h3><p>{typeof entity.fields.description === "string" ? entity.fields.description : "Описание пока не добавлено."}</p>{entity.tags.length > 0 && <div className="world-entity-tags">{entity.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}<span className="world-entity-open">Открыть карточку <ArrowUpRight size={13}/></span></button>)}</div> : <EmptyState title={entities.length ? "В этой категории пока пусто" : "Энциклопедия пока пуста"} text={entities.length ? "Выбери другую категорию или добавь новый материал." : "Добавь первую локацию, организацию, предмет или событие — и собери собственную базу знаний."}/>}
     </section>}
   </section>;
 }
