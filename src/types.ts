@@ -83,6 +83,10 @@ export type PlotScene = {
   format: "prose" | "script" | "interactive"; order: number; chapter?: string; isEnding?: boolean;
   status: "draft" | "ready" | "archived"; tags: string[]; createdAt: string; updatedAt: string;
 };
+export type PlotVariable = {
+  id: string; storyId: string; key: string; label: string;
+  valueType: "number" | "text" | "boolean"; initialValue: string | number | boolean;
+};
 export type PlotChoice = {
   id: string; sceneId: string; label: string; targetSceneId?: string;
   conditions: RuleExpression[]; effects: StateEffect[];
@@ -173,6 +177,7 @@ export type StudioData = {
   universeOverrides?: UniverseOverride[];
   scenes?: PlotScene[];
   choices?: PlotChoice[];
+  plotVariables?: PlotVariable[];
   calendars?: CalendarDefinition[];
   timelineEvents?: TimelineEvent[];
   knowledgeClaims?: KnowledgeClaim[];
