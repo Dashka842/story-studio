@@ -6,7 +6,20 @@ export type Story = {
   description: string;
   updatedAt: string;
 };
-export type Character = { id: string; name: string; role: string; storyId: string; traits: string; notes: string };
+export type Character = {
+  id: string;
+  name: string;
+  role: string;
+  storyId: string;
+  traits: string;
+  notes: string;
+  /** Extended profile fields are optional to keep existing browser data compatible. */
+  appearance?: string;
+  biography?: string;
+  goals?: string;
+  fears?: string;
+  secrets?: string;
+};
 export type Note = { id: string; title: string; text: string; category: string; storyId: string; kind?: "idea" | "note" };
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type AssistantChat = { id: string; title: string; storyId: string; messages: ChatMessage[]; updatedAt: string };
