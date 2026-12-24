@@ -468,11 +468,14 @@ function RelationshipMap({ characters, entities, relations }: {
   const positions = useMemo(() => new Map(nodes.map(node => [node.id, nodePositions[node.id] ?? defaultPositions.get(node.id)!] as const)), [nodes, defaultPositions, nodePositions]);
   const moveNodeToPointer = (event: React.PointerEvent<SVGSVGElement>) => {
     if (!draggingNodeId) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const rawX = ((event.clientX - bounds.left) / bounds.width) * 800;
-    const rawY = ((event.clientY - bounds.top) / bounds.height) * 440;
-    const x = 400 + (rawX - 400) / zoom;
-    const y = 220 + (rawY - 220) / zoom;
+    const svgPoint = event.currentTarget.createSVGPoint();
+    svgPoint.x = event.clientX;
+    svgPoint.y = event.clientY;
+    const screenMatrix = event.currentTarget.getScreenCTM();
+    if (!screenMatrix) return;
+    const localPoint = svgPoint.matrixTransform(screenMatrix.inverse());
+    const x = 400 + (localPoint.x - 400) / zoom;
+    const y = 220 + (localPoint.y - 220) / zoom;
     setNodePositions(current => ({ ...current, [draggingNodeId]: { x: Math.max(38, Math.min(762, x)), y: Math.max(38, Math.min(402, y)) } }));
   };
   const startNodeDrag = (event: React.PointerEvent<SVGGElement>, nodeId: string) => {
