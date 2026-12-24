@@ -17,10 +17,137 @@ export type TrashEntry = {
   deletedAt: string;
   payload: Story | Character | Note;
 };
+
+/** Extensible domain model. New collections stay optional during migration. */
+export type EntityFieldType = "text" | "longText" | "number" | "date" | "datetime" | "select" | "multiSelect" | "entityLink" | "image" | "gallery" | "file" | "boolean" | "repeatable" | "table" | "formula";
+export type RuleExpression =
+  | { op: "and" | "or"; args: RuleExpression[] }
+  | { op: "not"; arg: RuleExpression }
+  | { op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "contains" | "exists"; path: string; value?: unknown }
+  | { op: "literal"; value: boolean };
+
+export type EntityFieldDefinition = {
+  id: string; name: string; type: EntityFieldType; required?: boolean;
+  options?: string[]; targetEntityTypeId?: string; visibleWhen?: RuleExpression; helpText?: string;
+};
+export type EntityTypeDefinition = {
+  id: string; name: string; description?: string; icon?: string; schemaVersion: number;
+  fields: EntityFieldDefinition[]; createdAt: string; updatedAt: string; archived?: boolean;
+};
+export type KnowledgeEntity = {
+  id: string; storyId: string; universeId?: string; typeId: string; title: string;
+  fields: Record<string, unknown>; tags: string[]; createdAt: string; updatedAt: string; archived?: boolean;
+};
+export type Relation = {
+  id: string; storyId: string; fromEntityId: string; toEntityId: string; type: string;
+  direction?: "directed" | "undirected"; description?: string; visibility?: "author" | "reader";
+  metadata?: Record<string, unknown>;
+};
+export type Universe = {
+  id: string; storyId: string; name: string; kind: "canon" | "alternate";
+  parentUniverseId?: string; description?: string; createdAt: string; updatedAt: string; version: number;
+};
+export type UniverseOverride = {
+  id: string; universeId: string; entityId: string; baseVersion: number;
+  patch: Record<string, unknown>; conflictStatus?: "clear" | "conflict" | "resolved";
+};
+export type PlotScene = {
+  id: string; storyId: string; universeId?: string; title: string; body: string;
+  format: "prose" | "script" | "interactive"; order: number;
+  status: "draft" | "ready" | "archived"; tags: string[]; createdAt: string; updatedAt: string;
+};
+export type PlotChoice = {
+  id: string; sceneId: string; label: string; targetSceneId?: string;
+  conditions: RuleExpression[]; effects: StateEffect[];
+};
+export type StateEffect = {
+  variable: string; operation: "set" | "add" | "subtract" | "toggle" | "append" | "remove";
+  value: string | number | boolean;
+};
+export type TimelineEvent = {
+  id: string; storyId: string; universeId?: string; title: string; description?: string;
+  calendarId?: string; dateValue?: string; datePrecision?: "exact" | "approximate" | "unknown" | "range";
+  endDateValue?: string; participantEntityIds: string[]; locationEntityId?: string;
+};
+export type CalendarDefinition = {
+  id: string; storyId: string; name: string; yearLength?: number;
+  monthNames: string[]; monthLengths: number[]; dayNames?: string[];
+  hasYearZero?: boolean; epochDescription?: string; rules?: Record<string, unknown>;
+};
+export type KnowledgeClaim = {
+  id: string; storyId: string; subjectEntityId?: string; claim: string;
+  truthStatus: "authorTruth" | "belief" | "false" | "suspected" | "unknown";
+  confidence?: number; sourceDescription?: string; validFromEventId?: string;
+  validUntilEventId?: string; readerDisclosure?: "hidden" | "hinted" | "revealed";
+};
+export type MemoryEntry = {
+  id: string; storyId?: string; chatId?: string; content: string;
+  kind: "canonFact" | "authorRule" | "chatMemory" | "workingHypothesis";
+  status: "proposed" | "confirmed" | "rejected" | "superseded";
+  sourceDescription?: string; entityIds: string[]; universeId?: string;
+  createdAt: string; updatedAt: string;
+};
+export type TextComment = {
+  id: string; storyId: string; sceneId?: string; anchorText?: string;
+  startOffset?: number; endOffset?: number; body: string;
+  status: "open" | "resolved" | "rejected"; visibility: "private" | "shared";
+  parentId?: string; authorLabel?: string; createdAt: string;
+};
+export type PublicationSnapshot = {
+  id: string; storyId: string; universeId?: string; name: string;
+  channel: "local" | "hosted" | "external"; status: "draft" | "published" | "unpublished";
+  version: number; snapshot: Record<string, unknown>; createdAt: string; publishedAt?: string;
+};
+export type BetaTest = {
+  id: string; storyId: string; publicationId: string; name: string;
+  status: "draft" | "active" | "closed"; accessMode: "invite" | "link";
+  anonymousFeedback: boolean; collectAnalytics: boolean; createdAt: string;
+};
+export type BetaParticipant = {
+  id: string; betaTestId: string; displayName?: string;
+  role: "reader" | "reviewer" | "tester"; accessStatus: "invited" | "active" | "revoked";
+};
+export type BetaFeedback = {
+  id: string; betaTestId: string; participantId?: string; sceneId?: string;
+  kind: "comment" | "issue" | "rating" | "survey"; body: string; createdAt: string;
+};
+export type LayoutPreset = {
+  id: string; storyId?: string; name: string;
+  panels: Record<string, { visible: boolean; width?: number; position?: string }>;
+};
+export type AutomationRule = {
+  id: string; storyId: string; name: string; enabled: boolean; trigger: RuleExpression;
+  actions: Array<{ type: string; targetId?: string; values: Record<string, unknown> }>;
+};
+export type AuditEntry = {
+  id: string; storyId?: string; actor: "author" | "assistant" | "system";
+  action: string; targetType?: string; targetId?: string; summary: string; createdAt: string;
+};
+
 export type StudioData = {
+  schemaVersion?: number;
   stories: Story[];
   characters: Character[];
   notes: Note[];
   chats: AssistantChat[];
   trash: TrashEntry[];
+  entityTypes?: EntityTypeDefinition[];
+  entities?: KnowledgeEntity[];
+  relations?: Relation[];
+  universes?: Universe[];
+  universeOverrides?: UniverseOverride[];
+  scenes?: PlotScene[];
+  choices?: PlotChoice[];
+  calendars?: CalendarDefinition[];
+  timelineEvents?: TimelineEvent[];
+  knowledgeClaims?: KnowledgeClaim[];
+  memories?: MemoryEntry[];
+  comments?: TextComment[];
+  publications?: PublicationSnapshot[];
+  betaTests?: BetaTest[];
+  betaParticipants?: BetaParticipant[];
+  betaFeedback?: BetaFeedback[];
+  layouts?: LayoutPreset[];
+  automationRules?: AutomationRule[];
+  auditLog?: AuditEntry[];
 };
