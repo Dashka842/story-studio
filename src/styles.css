@@ -298,3 +298,22 @@ body { font-size: 16px; line-height: 1.55; }
 .plot-rule-row input,.plot-rule-row select { width:100%; min-width:0; padding:9px; border:1px solid #444151; border-radius:7px; background:#121319; color:#eee; font:inherit; font-size:12px; }
 .plot-rule-row .text-button { white-space:nowrap; }
 @media(max-width:650px) { .plot-variable-form { grid-template-columns:1fr; }.plot-rule-row { grid-template-columns:1fr 1fr; }.plot-rule-row .text-button { justify-self:start; }.plot-variable-row { flex-wrap:wrap; }.plot-variable-row>span { flex-basis:100%; } }
+
+
+.plot-test-panel { display:grid; gap:12px; padding:15px; border:1px solid #51436b; border-radius:12px; background:linear-gradient(145deg,#262132,#1c1d25); }
+.plot-test-panel .plot-choice-heading p { margin:5px 0 0; color:#aaa5b6; font-size:12px; }
+.plot-test-current { display:grid; gap:9px; padding:13px; border:1px solid #3d3749; border-radius:9px; background:#191820; }
+.plot-test-current>small { color:#b9a5e8; font-size:10px; letter-spacing:.08em; }
+.plot-test-current h3 { margin:0; color:#f0eaff; font-size:17px; }
+.plot-test-current p { margin:0; color:#b7b2c1; font-size:13px; line-height:1.55; }
+.plot-test-current>b { margin-top:4px; color:#d9cdef; font-size:12px; }
+.plot-test-choice { display:flex; justify-content:space-between; gap:10px; padding:10px 12px; border:1px solid #51436b; border-radius:8px; background:#2a2436; color:#eee7fa; text-align:left; cursor:pointer; }
+.plot-test-choice span { color:#bca8e4; font-size:12px; }
+.plot-test-state { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.plot-test-state>b { width:100%; color:#d9cdef; font-size:12px; }
+.plot-test-state span { padding:6px 9px; border:1px solid #393541; border-radius:7px; background:#191a21; color:#b7b2c1; font-size:11px; }
+.plot-test-state strong { color:#eee7fa; }
+.plot-test-log { color:#b7b2c1; font-size:12px; }
+.plot-test-log summary { cursor:pointer; color:#cdbce9; }
+.plot-test-log p { margin:6px 0; }
+.plot-variable-form input:disabled,.plot-variable-form select:disabled { opacity:.65; cursor:not-allowed; }
