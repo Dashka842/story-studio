@@ -233,3 +233,7 @@ body { font-size: 16px; line-height: 1.55; }
   .map-controls { width:100%; flex-wrap:wrap; }
   .map-controls input[type="range"] { flex:1; min-width:90px; }
 }
+
+
+.map-controls .map-save-button { width:auto; padding:0 11px; font-size:11px; border-color:#7964a4; background:#39304b; color:#f0e8ff; }
+.map-controls .map-save-button:hover { background:#4a3b61; }

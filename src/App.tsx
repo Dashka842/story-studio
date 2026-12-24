@@ -6,7 +6,7 @@ import {
   LayoutDashboard, FileText, Bot
 } from "lucide-react";
 import Assistant from "./Assistant";
-import type { Character, KnowledgeEntity, Note, Relation, Story } from "./types";
+import type { Character, KnowledgeEntity, Note, Relation, RelationshipMapLayout, Story } from "./types";
 import { loadData, saveData } from "./storage";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
@@ -269,7 +269,7 @@ export default function App() {
         <div className="content">
           {section === "overview" && <Overview data={data} onNavigate={setSection} onNewStory={() => openStory()} onNewCharacter={() => openCharacter()} onNewNote={() => openNote()} onOpenStory={openBook}/>}
           {section === "stories" && <Stories stories={filteredStories} onNew={() => openStory()} onEdit={openBook}/>}
-          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} entities={(data.entities ?? []).filter(item => item.storyId === selectedStory.id && !item.archived)} relations={(data.relations ?? []).filter(item => item.storyId === selectedStory.id)} onNewRelation={() => openRelation()} onEditRelation={openRelation} onBack={() => setSection("stories")} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
+          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} entities={(data.entities ?? []).filter(item => item.storyId === selectedStory.id && !item.archived)} relations={(data.relations ?? []).filter(item => item.storyId === selectedStory.id)} mapLayout={(data.mapLayouts ?? []).find(item => item.storyId === selectedStory.id)} onSaveMapLayout={layout => setData(prev => ({ ...prev, mapLayouts: [...(prev.mapLayouts ?? []).filter(item => item.storyId !== selectedStory.id), layout] }))} onNewRelation={() => openRelation()} onEditRelation={openRelation} onBack={() => setSection("stories")} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
           {section === "book" && !selectedStory && <EmptyState title="Книга не найдена" text="Вернись в библиотеку и выбери другую историю."/>}
           {section === "characters" && <Characters characters={data.characters} stories={data.stories} onNew={() => openCharacter()} onEdit={openCharacter}/>}
           {section === "ideas" && <Ideas notes={data.notes} stories={data.stories} onNew={() => openNote()} onEdit={openNote}/>}
@@ -353,8 +353,9 @@ function Stories({ stories, onNew, onEdit }: { stories: Story[]; onNew: () => vo
   </>;
 }
 
-function BookWorkspace({ story, characters, notes, entities, relations, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant }: {
+function BookWorkspace({ story, characters, notes, entities, relations, mapLayout, onSaveMapLayout, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant }: {
   story: Story; characters: Character[]; notes: Note[]; entities: KnowledgeEntity[]; relations: Relation[];
+  mapLayout?: RelationshipMapLayout; onSaveMapLayout: (layout: RelationshipMapLayout) => void;
   onNewRelation: () => void; onEditRelation: (relation: Relation) => void;
   onBack: () => void; onEditStory: () => void;
   onNewCharacter: () => void; onEditCharacter: (character: Character) => void;
@@ -429,7 +430,7 @@ function BookWorkspace({ story, characters, notes, entities, relations, onNewRel
         </button>;
       })}</div> : <EmptyState title="Связей пока нет" text="Создай первую связь между персонажами или объектами мира."/>}
     </section>}
-    {tab === "map" && <RelationshipMap characters={characters} entities={entities} relations={relations}/>}
+    {tab === "map" && <RelationshipMap storyId={story.id} characters={characters} entities={entities} relations={relations} layout={mapLayout} onSaveLayout={onSaveMapLayout}/>}
     {tab === "world" && <section className="book-tab-content">
       <div className="section-title-row"><div><h2>Энциклопедия мира</h2><p>Локации, организации, предметы и другие элементы вселенной этой книги.</p></div><button className="primary-button" onClick={onNewEntity}><Plus size={15}/> Новый материал</button></div>
       <div className="world-type-strip"><button className={typeFilter === "all" ? "active" : ""} onClick={() => setTypeFilter("all")}><span>Все материалы</span><small>{entities.length}</small></button>{WORLD_ENTITY_TYPES.map(type => <button className={typeFilter === type.id ? "active" : ""} key={type.id} onClick={() => setTypeFilter(type.id)}><span>{type.label}</span><small>{entities.filter(entity => entity.typeId === type.id).length}</small></button>)}</div>
@@ -438,8 +439,9 @@ function BookWorkspace({ story, characters, notes, entities, relations, onNewRel
   </section>;
 }
 
-function RelationshipMap({ characters, entities, relations }: {
-  characters: Character[]; entities: KnowledgeEntity[]; relations: Relation[];
+function RelationshipMap({ storyId, characters, entities, relations, layout, onSaveLayout }: {
+  storyId: string; characters: Character[]; entities: KnowledgeEntity[]; relations: Relation[];
+  layout?: RelationshipMapLayout; onSaveLayout: (layout: RelationshipMapLayout) => void;
 }) {
   const endpoints = useMemo(() => [
     ...characters.map(item => ({ id: item.id, label: item.name, kind: "Персонаж" })),
@@ -462,7 +464,7 @@ function RelationshipMap({ characters, entities, relations }: {
       return [node.id, { x: centerX + Math.cos(angle) * radiusX, y: centerY + Math.sin(angle) * radiusY }] as const;
     }));
   }, [connectedIds.join("|")]);
-  const [nodePositions, setNodePositions] = useState<Record<string, { x: number; y: number }>>({});
+  const [nodePositions, setNodePositions] = useState<Record<string, { x: number; y: number }>>(layout?.positions ?? {});\n  useEffect(() => { setNodePositions(layout?.positions ?? {}); }, [storyId]);
   const [zoom, setZoom] = useState(1);
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
   const positions = useMemo(() => new Map(nodes.map(node => [node.id, nodePositions[node.id] ?? defaultPositions.get(node.id)!] as const)), [nodes, defaultPositions, nodePositions]);
@@ -492,7 +494,7 @@ function RelationshipMap({ characters, entities, relations }: {
   return <section className="book-tab-content relationship-map-section">
     <div className="section-title-row"><div><h2>Карта отношений</h2><p>Визуальная схема связей между персонажами и элементами мира.</p></div><span className="map-counter">{filteredRelations.length} связей · {nodes.length} узлов</span></div>
     {relations.length === 0 ? <EmptyState title="Пока нечего отображать" text="Добавь связи в разделе «Связи» — они автоматически появятся на карте."/> : <>
-      <div className="map-toolbar"><label>Показывать связи<select value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setSelectedRelationId(null); }}><option value="all">Все типы</option>{relationTypes.map(type => <option key={type} value={type}>{type}</option>)}</select></label><div className="map-controls"><span>Масштаб</span><button type="button" onClick={() => setZoom(value => Math.max(0.7, Number((value - 0.1).toFixed(1))))} aria-label="Уменьшить масштаб">−</button><input type="range" min="0.7" max="1.8" step="0.1" value={zoom} onChange={event => setZoom(Number(event.target.value))} aria-label="Масштаб карты"/><button type="button" onClick={() => setZoom(value => Math.min(1.8, Number((value + 0.1).toFixed(1))))} aria-label="Увеличить масштаб">+</button><button type="button" className="map-reset-button" onClick={() => { setZoom(1); setNodePositions({}); }} title="Вернуть исходную раскладку">Сбросить</button></div><span>Перетаскивай узлы мышью или пальцем. Нажми на узел или связь для подробностей.</span></div>
+      <div className="map-toolbar"><label>Показывать связи<select value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setSelectedRelationId(null); }}><option value="all">Все типы</option>{relationTypes.map(type => <option key={type} value={type}>{type}</option>)}</select></label><div className="map-controls"><span>Масштаб</span><button type="button" onClick={() => setZoom(value => Math.max(0.7, Number((value - 0.1).toFixed(1))))} aria-label="Уменьшить масштаб">−</button><input type="range" min="0.7" max="1.8" step="0.1" value={zoom} onChange={event => setZoom(Number(event.target.value))} aria-label="Масштаб карты"/><button type="button" onClick={() => setZoom(value => Math.min(1.8, Number((value + 0.1).toFixed(1))))} aria-label="Увеличить масштаб">+</button><button type="button" className="map-save-button" onClick={() => onSaveLayout({ storyId, positions: nodePositions, updatedAt: new Date().toISOString() })}>Сохранить раскладку</button><button type="button" className="map-reset-button" onClick={() => { setZoom(1); setNodePositions({}); onSaveLayout({ storyId, positions: {}, updatedAt: new Date().toISOString() }); }} title="Вернуть исходную раскладку">Сбросить</button></div><span>Перетаскивай узлы мышью или пальцем. Нажми на узел или связь для подробностей.</span></div>
       {filteredRelations.length === 0 ? <EmptyState title="Нет связей этого типа" text="Выбери другой тип в фильтре или верни отображение всех связей."/> : <>
         <div className="relationship-canvas">
           <svg viewBox="0 0 800 440" role="img" aria-label="Граф отношений персонажей и объектов мира" onPointerMove={moveNodeToPointer} onPointerUp={event => { setDraggingNodeId(null); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onPointerCancel={() => setDraggingNodeId(null)}>

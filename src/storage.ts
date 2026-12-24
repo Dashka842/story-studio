@@ -36,6 +36,7 @@ export const initialData: StudioData = {
   betaParticipants: [],
   betaFeedback: [],
   layouts: [],
+  mapLayouts: [],
   automationRules: [],
   auditLog: []
 };
@@ -77,6 +78,7 @@ function normalize(value: unknown): StudioData | null {
     betaParticipants: asArray(v.betaParticipants),
     betaFeedback: asArray(v.betaFeedback),
     layouts: asArray(v.layouts),
+    mapLayouts: asArray(v.mapLayouts),
     automationRules: asArray(v.automationRules),
     auditLog: asArray(v.auditLog)
   } as StudioData;
