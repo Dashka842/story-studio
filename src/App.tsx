@@ -295,7 +295,7 @@ function CharacterForm({ initial, stories, onSave, onCancel, onDelete }: { initi
     <Field label="История"><select value={storyId} onChange={e=>setStoryId(e.target.value)}><option value="">Без привязки</option>{stories.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></Field>
     <Field label="Черты характера"><textarea value={traits} onChange={e=>setTraits(e.target.value)} rows={2} placeholder="Например: решительная, скрытная, сострадательная"/></Field>
     <Field label="Биография, цели, страхи и секреты"><textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={4} placeholder="Что движет персонажем? Чего он боится? Что скрывает?"/></Field>
-    <div className="form-actions"><button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
+    <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
 }
 function NoteForm({ initial, stories, onSave, onCancel, onDelete }: { initial: Note|null; stories: Story[]; onSave: (v: Omit<Note,"id">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
@@ -305,6 +305,6 @@ function NoteForm({ initial, stories, onSave, onCancel, onDelete }: { initial: N
     <Field label="Категория"><select value={category} onChange={e=>setCategory(e.target.value)}><option>Идея</option><option>Механика</option><option>Сцена</option><option>Диалог</option><option>Вопрос</option><option>Референс</option></select></Field>
     <Field label="История"><select value={storyId} onChange={e=>setStoryId(e.target.value)}><option value="">Общая заметка</option>{stories.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></Field>
     <Field label="Содержание"><textarea value={text} onChange={e=>setText(e.target.value)} rows={6} placeholder="Запиши задумку, пока она не потерялась..."/></Field>
-    <div className="form-actions"><button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
+    <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
 }
