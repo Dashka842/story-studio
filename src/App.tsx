@@ -1169,10 +1169,13 @@ function WorldEntityForm({ initial, storyId, entityTypes, fieldTemplates, onSave
 }
 function StoryForm({ initial, onSave, onCancel, onDelete }: { initial: Story|null; onSave: (v: Omit<Story,"id"|"updatedAt">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
   const [title,setTitle]=useState(initial?.title??""); const [genre,setGenre]=useState(initial?.genre??""); const [status,setStatus]=useState<Story["status"]>(initial?.status??"Идея"); const [description,setDescription]=useState(initial?.description??"");
-  return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),genre,status,description});}} className="form-body">
+  const [timeModel,setTimeModel]=useState<NonNullable<Story["timeModel"]> | "">(initial?.timeModel ?? "");
+  return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),genre,status,description,timeModel:timeModel || undefined});}} className="form-body">
     <Field label="Название истории"><input autoFocus value={title} onChange={e=>setTitle(e.target.value)} placeholder="Например, Вторая жизнь злодейки" required/></Field>
     <Field label="Жанр"><input value={genre} onChange={e=>setGenre(e.target.value)} placeholder="Романтическое фэнтези"/></Field>
     <Field label="Статус"><select value={status} onChange={e=>setStatus(e.target.value as Story["status"])}><option>Идея</option><option>В разработке</option><option>Завершена</option></select></Field>
+    <Field label="Модель времени"><select value={timeModel} onChange={e=>setTimeModel(e.target.value as typeof timeModel)}><option value="">Не задана</option><option value="immutablePast">Прошлое неизменно</option><option value="mutableFuture">Будущее можно переписывать</option><option value="branching">Изменение прошлого создаёт ветвь</option><option value="mixed">Смешанная модель</option></select></Field>
+    <p className="form-hint">Это авторское правило для хронологии. Пока оно фиксирует выбранную модель; автоматическую проверку временных парадоксов подключим отдельным этапом.</p>
     <Field label="Краткое описание"><textarea value={description} onChange={e=>setDescription(e.target.value)} rows={4} placeholder="О чём эта история?"/></Field>
     <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;

@@ -5,6 +5,8 @@ export type Story = {
   status: "В разработке" | "Идея" | "Завершена";
   description: string;
   updatedAt: string;
+  /** Optional per-story model for how changes to the past affect the timeline. */
+  timeModel?: "immutablePast" | "mutableFuture" | "branching" | "mixed";
 };
 export type Character = {
   id: string;
