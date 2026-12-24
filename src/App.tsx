@@ -606,15 +606,30 @@ function WorldEntityForm({ initial, storyId, onSave, onCancel, onArchive }: {
   const [typeId, setTypeId] = useState(initial.typeId || "location");
   const [description, setDescription] = useState(typeof initial.fields.description === "string" ? initial.fields.description : "");
   const [tags, setTags] = useState(initial.tags.join(", "));
+  const [customFields, setCustomFields] = useState<NonNullable<KnowledgeEntity["customFields"]>>(initial.customFields ?? []);
   return <form className="form-body" onSubmit={event => {
     event.preventDefault();
     if (!title.trim()) return;
-    onSave({ storyId, typeId, title: title.trim(), fields: { ...initial.fields, description }, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean) });
+    onSave({ storyId, typeId, title: title.trim(), fields: { ...initial.fields, description }, customFields: customFields.filter(field => field.name.trim()).map(field => ({ ...field, name: field.name.trim() })), tags: tags.split(",").map(tag => tag.trim()).filter(Boolean) });
   }}>
     <Field label="Название"><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Например, Серебряный порт" required/></Field>
     <Field label="Тип материала"><select value={typeId} onChange={event => setTypeId(event.target.value)}>{WORLD_ENTITY_TYPES.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}</select></Field>
     <Field label="Описание"><textarea rows={5} value={description} onChange={event => setDescription(event.target.value)} placeholder="Что важно знать об этом элементе мира?"/></Field>
     <Field label="Теги"><input value={tags} onChange={event => setTags(event.target.value)} placeholder="север, столица, магия — через запятую"/></Field>
+    <section className="custom-fields-editor">
+      <div className="section-title-row">
+        <div><h3>Дополнительные поля</h3><p>Добавь характеристики, которые нужны именно этой карточке.</p></div>
+        <button type="button" className="secondary-button" onClick={() => setCustomFields(current => [...current, { id: uid(), name: "", type: "text", value: "" }])}><Plus size={14}/> Добавить поле</button>
+      </div>
+      {customFields.map(field => <div className="custom-field-row" key={field.id}>
+        <Field label="Название поля"><input value={field.name} onChange={event => setCustomFields(current => current.map(item => item.id === field.id ? { ...item, name: event.target.value } : item))} placeholder="Например, Население"/></Field>
+        <Field label="Тип данных"><select value={field.type} onChange={event => setCustomFields(current => current.map(item => item.id === field.id ? { ...item, type: event.target.value as typeof field.type, value: event.target.value === "boolean" ? false : "" } : item))}><option value="text">Текст</option><option value="number">Число</option><option value="date">Дата</option><option value="boolean">Да / нет</option></select></Field>
+        <Field label="Значение">{field.type === "boolean"
+          ? <label><input type="checkbox" checked={Boolean(field.value)} onChange={event => setCustomFields(current => current.map(item => item.id === field.id ? { ...item, value: event.target.checked } : item))}/> Да</label>
+          : <input type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"} value={String(field.value ?? "")} onChange={event => setCustomFields(current => current.map(item => item.id === field.id ? { ...item, value: field.type === "number" && event.target.value !== "" ? Number(event.target.value) : event.target.value } : item))} />}</Field>
+        <button type="button" className="text-button danger-button" onClick={() => setCustomFields(current => current.filter(item => item.id !== field.id))}>Удалить поле</button>
+      </div>)}
+    </section>
     <div className="form-actions">{onArchive && <button type="button" className="secondary-button danger-button" onClick={onArchive}>В архив</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
 }
