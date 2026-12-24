@@ -6,7 +6,7 @@ import {
   LayoutDashboard, FileText, Bot
 } from "lucide-react";
 import Assistant from "./Assistant";
-import type { Character, KnowledgeEntity, Note, Story } from "./types";
+import type { Character, KnowledgeEntity, Note, Relation, Story } from "./types";
 import { loadData, saveData } from "./storage";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
@@ -60,11 +60,12 @@ export default function App() {
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [modal, setModal] = useState<"story" | "character" | "note" | "entity" | null>(null);
+  const [modal, setModal] = useState<"story" | "character" | "note" | "entity" | "relation" | null>(null);
   const [editingStory, setEditingStory] = useState<Story | null>(null);
   const [editingCharacter, setEditingCharacter] = useState<Character | null>(null);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [editingEntity, setEditingEntity] = useState<KnowledgeEntity | null>(null);
+  const [editingRelation, setEditingRelation] = useState<Relation | null>(null);
 
   useEffect(() => saveData(data), [data]);
 
@@ -78,6 +79,15 @@ export default function App() {
   function openEntity(entity?: KnowledgeEntity) {
     setEditingEntity(entity ?? { id: "", storyId: selectedStoryId ?? data.stories[0]?.id ?? "", typeId: "location", title: "", fields: { description: "" }, tags: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
     setModal("entity");
+  }
+
+  function openRelation(relation?: Relation) {
+    setEditingRelation(relation ?? {
+      id: "", storyId: selectedStoryId ?? data.stories[0]?.id ?? "",
+      fromEntityId: "", toEntityId: "", type: "Знакомы",
+      direction: "directed", description: "", visibility: "author"
+    });
+    setModal("relation");
   }
 
   function openBook(story: Story) {
@@ -120,6 +130,7 @@ export default function App() {
     setEditingCharacter(null);
     setEditingNote(null);
     setEditingEntity(null);
+    setEditingRelation(null);
   }
 
   function saveStory(form: Omit<Story, "id" | "updatedAt">) {
@@ -167,6 +178,25 @@ export default function App() {
   function archiveEntity(id: string) {
     if (!confirm("Переместить материал в архив? Его можно будет восстановить позже.")) return;
     setData(prev => ({ ...prev, entities: (prev.entities ?? []).map(entity => entity.id === id ? { ...entity, archived: true, updatedAt: new Date().toISOString() } : entity) }));
+    closeModal();
+  }
+
+  function saveRelation(form: Omit<Relation, "id">) {
+    setData(prev => {
+      const relations = prev.relations ?? [];
+      return {
+        ...prev,
+        relations: editingRelation?.id
+          ? relations.map(item => item.id === editingRelation.id ? { ...item, ...form } : item)
+          : [{ ...form, id: uid() }, ...relations]
+      };
+    });
+    closeModal();
+  }
+
+  function deleteRelation(id: string) {
+    if (!confirm("Удалить эту связь?")) return;
+    setData(prev => ({ ...prev, relations: (prev.relations ?? []).filter(item => item.id !== id) }));
     closeModal();
   }
 
@@ -239,7 +269,7 @@ export default function App() {
         <div className="content">
           {section === "overview" && <Overview data={data} onNavigate={setSection} onNewStory={() => openStory()} onNewCharacter={() => openCharacter()} onNewNote={() => openNote()} onOpenStory={openBook}/>}
           {section === "stories" && <Stories stories={filteredStories} onNew={() => openStory()} onEdit={openBook}/>}
-          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} entities={(data.entities ?? []).filter(item => item.storyId === selectedStory.id && !item.archived)} onBack={() => setSection("stories")} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
+          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} entities={(data.entities ?? []).filter(item => item.storyId === selectedStory.id && !item.archived)} relations={(data.relations ?? []).filter(item => item.storyId === selectedStory.id)} onNewRelation={() => openRelation()} onEditRelation={openRelation} onBack={() => setSection("stories")} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
           {section === "book" && !selectedStory && <EmptyState title="Книга не найдена" text="Вернись в библиотеку и выбери другую историю."/>}
           {section === "characters" && <Characters characters={data.characters} stories={data.stories} onNew={() => openCharacter()} onEdit={openCharacter}/>}
           {section === "ideas" && <Ideas notes={data.notes} stories={data.stories} onNew={() => openNote()} onEdit={openNote}/>}
@@ -258,11 +288,12 @@ export default function App() {
         </div>
       </main>
 
-      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter?.id ? "Редактировать персонажа" : "Новый персонаж") : modal === "note" ? (editingNote?.id ? "Редактировать заметку" : "Новая заметка") : (editingEntity?.id ? "Редактировать материал мира" : "Новый материал мира")} onClose={closeModal}>
+      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter?.id ? "Редактировать персонажа" : "Новый персонаж") : modal === "note" ? (editingNote?.id ? "Редактировать заметку" : "Новая заметка") : modal === "entity" ? (editingEntity?.id ? "Редактировать материал мира" : "Новый материал мира") : (editingRelation?.id ? "Редактировать связь" : "Новая связь")} onClose={closeModal}>
         {modal === "story" && <StoryForm initial={editingStory} onSave={saveStory} onCancel={closeModal} onDelete={editingStory ? () => deleteStory(editingStory.id) : undefined}/>}
         {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} onSave={saveCharacter} onCancel={closeModal} onDelete={editingCharacter ? () => deleteCharacter(editingCharacter.id) : undefined}/>}
         {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote?.id ? () => deleteNote(editingNote.id) : undefined}/>}
         {modal === "entity" && editingEntity && <WorldEntityForm initial={editingEntity} storyId={selectedStoryId ?? editingEntity.storyId} onSave={saveEntity} onCancel={closeModal} onArchive={editingEntity.id ? () => archiveEntity(editingEntity.id) : undefined}/>}
+        {modal === "relation" && editingRelation && <RelationForm initial={editingRelation} storyId={selectedStoryId ?? editingRelation.storyId} endpoints={[...data.characters.filter(item => item.storyId === (selectedStoryId ?? editingRelation.storyId)).map(item => ({ id: item.id, label: item.name })), ...(data.entities ?? []).filter(item => item.storyId === (selectedStoryId ?? editingRelation.storyId) && !item.archived).map(item => ({ id: item.id, label: item.title }))]} onSave={saveRelation} onCancel={closeModal} onDelete={editingRelation.id ? () => deleteRelation(editingRelation.id) : undefined}/>}
       </Modal>}
     </div>
   );
@@ -322,13 +353,14 @@ function Stories({ stories, onNew, onEdit }: { stories: Story[]; onNew: () => vo
   </>;
 }
 
-function BookWorkspace({ story, characters, notes, entities, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant }: {
-  story: Story; characters: Character[]; notes: Note[]; entities: KnowledgeEntity[];
+function BookWorkspace({ story, characters, notes, entities, relations, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant }: {
+  story: Story; characters: Character[]; notes: Note[]; entities: KnowledgeEntity[]; relations: Relation[];
+  onNewRelation: () => void; onEditRelation: (relation: Relation) => void;
   onBack: () => void; onEditStory: () => void;
   onNewCharacter: () => void; onEditCharacter: (character: Character) => void;
   onNewNote: () => void; onEditNote: (note: Note) => void; onNewEntity: () => void; onEditEntity: (entity: KnowledgeEntity) => void; onOpenAssistant: () => void;
 }) {
-  const [tab, setTab] = useState<"overview" | "characters" | "notes" | "world">("overview");
+  const [tab, setTab] = useState<"overview" | "characters" | "notes" | "world" | "relations">("overview");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const visibleEntities = typeFilter === "all" ? entities : entities.filter(entity => entity.typeId === typeFilter);
   return <section className="book-workspace">
@@ -350,12 +382,14 @@ function BookWorkspace({ story, characters, notes, entities, onBack, onEditStory
       <button className={tab === "characters" ? "active" : ""} onClick={() => setTab("characters")}>Персонажи <span>{characters.length}</span></button>
       <button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}>Заметки и идеи <span>{notes.length}</span></button>
       <button className={tab === "world" ? "active" : ""} onClick={() => setTab("world")}>Энциклопедия <span>{entities.length}</span></button>
+      <button className={tab === "relations" ? "active" : ""} onClick={() => setTab("relations")}>Связи <span>{relations.length}</span></button>
     </div>
     {tab === "overview" && <>
       <div className="book-stat-grid">
         <button onClick={() => setTab("characters")}><Users size={19}/><strong>{characters.length}</strong><span>Персонажей</span></button>
         <button onClick={() => setTab("notes")}><FileText size={19}/><strong>{notes.length}</strong><span>Заметок и идей</span></button>
         <button onClick={() => setTab("world")}><Globe2 size={19}/><strong>{entities.length}</strong><span>Материалов мира</span></button>
+        <button onClick={() => setTab("relations")}><GitBranch size={19}/><strong>{relations.length}</strong><span>Связей</span></button>
         <button onClick={onOpenAssistant}><Bot size={19}/><strong>ИИ</strong><span>Открыть помощника</span></button>
       </div>
       <div className="book-columns">
@@ -380,6 +414,20 @@ function BookWorkspace({ story, characters, notes, entities, onBack, onEditStory
       {notes.length ? <div className="notes-grid">{notes.map((item,index) => <button className={`note-card note-${index%3}`} key={item.id} onClick={() => onEditNote(item)}><div className="note-meta"><span>{item.category}</span><FileText size={16}/></div><h3>{item.title}</h3><p>{item.text || "Нет текста"}</p></button>)}</div> : <EmptyState title="Пока нет заметок" text="Добавь идею, вопрос или черновик для этой книги."/>}
     </section>}
 
+    {tab === "relations" && <section className="book-tab-content">
+      <div className="section-title-row"><div><h2>Связи мира</h2><p>Отношения персонажей и связи героев с объектами вселенной.</p></div><button className="primary-button" onClick={onNewRelation}><Plus size={15}/> Новая связь</button></div>
+      {relations.length ? <div className="relation-list">{relations.map(relation => {
+        const from = [...characters.map(item => ({ id: item.id, label: item.name })), ...entities.map(item => ({ id: item.id, label: item.title }))].find(item => item.id === relation.fromEntityId);
+        const to = [...characters.map(item => ({ id: item.id, label: item.name })), ...entities.map(item => ({ id: item.id, label: item.title }))].find(item => item.id === relation.toEntityId);
+        return <button className="relation-card" key={relation.id} onClick={() => onEditRelation(relation)}>
+          <span className="relation-endpoint">{from?.label ?? "Неизвестный объект"}</span>
+          <span className="relation-middle"><b>{relation.type}</b><small>{relation.direction === "undirected" ? "взаимная связь" : "направленная связь"}</small></span>
+          <span className="relation-arrow">{relation.direction === "undirected" ? "↔" : "→"}</span>
+          <span className="relation-endpoint">{to?.label ?? "Неизвестный объект"}</span>
+          {relation.description && <span className="relation-description">{relation.description}</span>}
+        </button>;
+      })}</div> : <EmptyState title="Связей пока нет" text="Создай первую связь между персонажами или объектами мира."/>}
+    </section>}
     {tab === "world" && <section className="book-tab-content">
       <div className="section-title-row"><div><h2>Энциклопедия мира</h2><p>Локации, организации, предметы и другие элементы вселенной этой книги.</p></div><button className="primary-button" onClick={onNewEntity}><Plus size={15}/> Новый материал</button></div>
       <div className="world-type-strip"><button className={typeFilter === "all" ? "active" : ""} onClick={() => setTypeFilter("all")}><span>Все материалы</span><small>{entities.length}</small></button>{WORLD_ENTITY_TYPES.map(type => <button className={typeFilter === type.id ? "active" : ""} key={type.id} onClick={() => setTypeFilter(type.id)}><span>{type.label}</span><small>{entities.filter(entity => entity.typeId === type.id).length}</small></button>)}</div>
@@ -423,6 +471,35 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="form-field"><span>{label}</span>{children}</label>;
+}
+
+function RelationForm({ initial, storyId, endpoints, onSave, onCancel, onDelete }: {
+  initial: Relation; storyId: string; endpoints: Array<{ id: string; label: string }>;
+  onSave: (value: Omit<Relation, "id">) => void; onCancel: () => void; onDelete?: () => void;
+}) {
+  const [fromEntityId, setFromEntityId] = useState(initial.fromEntityId);
+  const [toEntityId, setToEntityId] = useState(initial.toEntityId);
+  const [type, setType] = useState(initial.type || "Знакомы");
+  const [direction, setDirection] = useState<Relation["direction"]>(initial.direction ?? "directed");
+  const [description, setDescription] = useState(initial.description ?? "");
+  const [visibility, setVisibility] = useState<Relation["visibility"]>(initial.visibility ?? "author");
+  const presetTypes = ["Родственники", "Друзья", "Влюблены", "Враги", "Союзники", "Учитель и ученик", "Работают вместе", "Принадлежит организации", "Находится в локации", "Владеет предметом", "Знакомы"];
+  const [customType, setCustomType] = useState(presetTypes.includes(initial.type) ? "" : initial.type);
+  const chosenType = presetTypes.includes(type) ? type : "custom";
+  return <form className="form-body relation-form" onSubmit={event => {
+    event.preventDefault();
+    if (!fromEntityId || !toEntityId || fromEntityId === toEntityId) return;
+    onSave({ storyId, fromEntityId, toEntityId, type: chosenType === "custom" ? customType.trim() : type, direction, description, visibility });
+  }}>
+    <Field label="От кого / от чего"><select value={fromEntityId} onChange={event => setFromEntityId(event.target.value)} required><option value="">Выбери персонажа или объект</option>{endpoints.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
+    <Field label="К кому / к чему"><select value={toEntityId} onChange={event => setToEntityId(event.target.value)} required><option value="">Выбери персонажа или объект</option>{endpoints.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
+    <Field label="Тип связи"><select value={chosenType} onChange={event => { if(event.target.value !== "custom") setType(event.target.value); else setType("custom"); }}><option value="Родственники">Родственники</option><option value="Друзья">Друзья</option><option value="Влюблены">Влюблены</option><option value="Враги">Враги</option><option value="Союзники">Союзники</option><option value="Учитель и ученик">Учитель и ученик</option><option value="Работают вместе">Работают вместе</option><option value="Принадлежит организации">Принадлежит организации</option><option value="Находится в локации">Находится в локации</option><option value="Владеет предметом">Владеет предметом</option><option value="Знакомы">Знакомы</option><option value="custom">Свой тип…</option></select></Field>
+    {chosenType === "custom" && <Field label="Название своей связи"><input value={customType} onChange={event => setCustomType(event.target.value)} placeholder="Например, тайно покровительствует" required/></Field>}
+    <Field label="Направление"><select value={direction} onChange={event => setDirection(event.target.value as Relation["direction"])}><option value="directed">Направленная (А → Б)</option><option value="undirected">Взаимная (А ↔ Б)</option></select></Field>
+    <Field label="Описание"><textarea rows={3} value={description} onChange={event => setDescription(event.target.value)} placeholder="Как проявляется эта связь? Что о ней важно знать?"/></Field>
+    <Field label="Кто может видеть"><select value={visibility} onChange={event => setVisibility(event.target.value as Relation["visibility"])}><option value="author">Только автор</option><option value="reader">Можно показывать читателю</option></select></Field>
+    <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить связь</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
+  </form>;
 }
 
 function WorldEntityForm({ initial, storyId, onSave, onCancel, onArchive }: {
