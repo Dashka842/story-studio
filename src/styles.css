@@ -219,3 +219,17 @@ body { font-size: 16px; line-height: 1.55; }
   .map-relation-list { grid-template-columns:1fr; }
   .map-counter { white-space:normal; }
 }
+
+
+/* Pan-free graph controls: zoom and direct node positioning. */
+.map-controls { display:flex; align-items:center; gap:7px; color:#b9b6c6; font-size:12px; }
+.map-controls button { width:30px; height:30px; border:1px solid #4b435b; border-radius:7px; background:#292536; color:#eee7ff; font-size:18px; cursor:pointer; }
+.map-controls input[type="range"] { width:112px; accent-color:#aa91df; }
+.map-controls .map-reset-button { width:auto; padding:0 9px; font-size:11px; }
+.relationship-canvas svg { touch-action:none; user-select:none; }
+.map-node { cursor:grab; }
+.map-node:active { cursor:grabbing; }
+@media(max-width:650px) {
+  .map-controls { width:100%; flex-wrap:wrap; }
+  .map-controls input[type="range"] { flex:1; min-width:90px; }
+}
