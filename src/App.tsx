@@ -6,7 +6,7 @@ import {
   LayoutDashboard, FileText, Bot
 } from "lucide-react";
 import Assistant from "./Assistant";
-import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, Relation, RelationshipMapLayout, Story } from "./types";
+import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story } from "./types";
 import { loadData, saveData } from "./storage";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
@@ -318,7 +318,7 @@ export default function App() {
           {section === "commonIdeas" && <Ideas notes={data.notes.filter(n => !n.storyId && n.kind === "idea")} stories={data.stories} onNew={() => { setEditingNote({ id: "", title: "", text: "", category: "Идея", storyId: "", kind: "idea" }); setModal("note"); }} onEdit={openNote}/>}
           {section === "commonNotes" && <Ideas notes={data.notes.filter(n => !n.storyId && n.kind !== "idea")} stories={data.stories} onNew={() => { setEditingNote({ id: "", title: "", text: "", category: "Заметка", storyId: "", kind: "note" }); setModal("note"); }} onEdit={openNote}/>}
           {section === "trash" && <TrashPage entries={data.trash} onRestore={entry => setData(prev => { const payload = entry.payload as any; const next = { ...prev, trash: prev.trash.filter(x => x.id !== entry.id) }; if (entry.type === "story") next.stories = [payload, ...prev.stories]; else if (entry.type === "character") next.characters = [payload, ...prev.characters]; else next.notes = [payload, ...prev.notes]; return next; })} onPermanentDelete={id => setData(prev => { const entry = prev.trash.find(x => x.id === id); return { ...prev, trash: prev.trash.filter(x => x.id !== id), ...(entry?.type === "story" ? { characters: prev.characters.map(x => x.storyId === (entry.payload as Story).id ? { ...x, storyId: "" } : x), notes: prev.notes.map(x => x.storyId === (entry.payload as Story).id ? { ...x, storyId: "" } : x) } : {}) }; })}/>}
-          {section === "plot" && <PlotEditor stories={data.stories} scenes={data.scenes ?? []} choices={data.choices ?? []} selectedStoryId={selectedStoryId} onStoryChange={setSelectedStoryId} onNewScene={() => { if (selectedStoryId) openScene(); }} onEditScene={openScene} onDeleteScene={deleteScene} onNewChoice={sceneId => openChoice(sceneId)} onEditChoice={(sceneId, choice) => openChoice(sceneId, choice)}/>}
+          {section === "plot" && <PlotEditor stories={data.stories} scenes={data.scenes ?? []} choices={data.choices ?? []} selectedStoryId={selectedStoryId} onStoryChange={setSelectedStoryId} onNewScene={() => { if (selectedStoryId) openScene(); }} onEditScene={openScene} onDeleteScene={deleteScene} onNewChoice={sceneId => openChoice(sceneId)} onEditChoice={(sceneId, choice) => openChoice(sceneId, choice)} variables={(data.plotVariables ?? []).filter(variable => variable.storyId === selectedStoryId)} onSaveVariables={variables => setData(prev => ({ ...prev, plotVariables: [...(prev.plotVariables ?? []).filter(variable => variable.storyId !== selectedStoryId), ...variables] }))}/>}
           {section === "world" && <Placeholder icon={Globe2} title="Энциклопедия мира" description="Собирай в одном месте страны, города, правила магии, исторические события и локации." detail="Раздел будет связан с историями и персонажами."/>}
           {section === "assets" && <Placeholder icon={Image} title="Библиотека иллюстраций" description="Портреты героев, фоны сцен, предметы и визуальные референсы." detail="Позже добавим загрузку изображений и привязку к персонажам и сценам."/>}
           {section === "assistant" && <Assistant data={data} onDataChange={setData}/> }
@@ -336,7 +336,7 @@ export default function App() {
         {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote?.id ? () => deleteNote(editingNote.id) : undefined}/>}
         {modal === "entity" && editingEntity && <WorldEntityForm initial={editingEntity} storyId={selectedStoryId ?? editingEntity.storyId} entityTypes={[...WORLD_ENTITY_TYPES, ...(data.entityTypes ?? []).filter(item => !item.archived && (!item.storyId || item.storyId === (selectedStoryId ?? editingEntity.storyId))).map(item => ({ id: item.id, label: item.name }))]} fieldTemplates={(data.entityFieldTemplates ?? []).filter(template => template.storyId === (selectedStoryId ?? editingEntity.storyId))} onSave={saveEntity} onSaveTemplate={saveEntityFieldTemplate} onCancel={closeModal} onArchive={editingEntity.id ? () => archiveEntity(editingEntity.id) : undefined}/>}
         {modal === "scene" && editingScene && <PlotSceneForm initial={editingScene} storyId={selectedStoryId ?? editingScene.storyId} onSave={saveScene} onCancel={closeModal} onDelete={editingScene.id ? () => deleteScene(editingScene.id) : undefined}/>}
-        {modal === "choice" && editingChoice && <PlotChoiceForm initial={editingChoice} scenes={(data.scenes ?? []).filter(item => item.storyId === ((data.scenes ?? []).find(scene => scene.id === editingChoice.sceneId)?.storyId ?? selectedStoryId ?? ""))} onSave={saveChoice} onCancel={closeModal}/>}
+        {modal === "choice" && editingChoice && <PlotChoiceForm initial={editingChoice} scenes={(data.scenes ?? []).filter(item => item.storyId === ((data.scenes ?? []).find(scene => scene.id === editingChoice.sceneId)?.storyId ?? selectedStoryId ?? ""))} variables={(data.plotVariables ?? []).filter(variable => variable.storyId === ((data.scenes ?? []).find(scene => scene.id === editingChoice.sceneId)?.storyId ?? selectedStoryId ?? ""))} onSave={saveChoice} onCancel={closeModal}/>}
         {modal === "relation" && editingRelation && <RelationForm initial={editingRelation} storyId={selectedStoryId ?? editingRelation.storyId} endpoints={[...data.characters.filter(item => item.storyId === (selectedStoryId ?? editingRelation.storyId)).map(item => ({ id: item.id, label: item.name })), ...(data.entities ?? []).filter(item => item.storyId === (selectedStoryId ?? editingRelation.storyId) && !item.archived).map(item => ({ id: item.id, label: item.title }))]} onSave={saveRelation} onCancel={closeModal} onDelete={editingRelation.id ? () => deleteRelation(editingRelation.id) : undefined}/>}
       </Modal>}
     </div>
@@ -696,23 +696,38 @@ function RelationForm({ initial, storyId, endpoints, onSave, onCancel, onDelete 
   </form>;
 }
 
-function PlotEditor({ stories, scenes, choices, selectedStoryId, onStoryChange, onNewScene, onEditScene, onDeleteScene, onNewChoice, onEditChoice }: {
+function PlotEditor({ stories, scenes, choices, selectedStoryId, onStoryChange, onNewScene, onEditScene, onDeleteScene, onNewChoice, onEditChoice, variables, onSaveVariables }: {
   stories: Story[]; scenes: PlotScene[]; choices: PlotChoice[]; selectedStoryId: string | null;
   onStoryChange: (id: string) => void; onNewScene: () => void; onEditScene: (scene: PlotScene) => void;
   onDeleteScene: (id: string) => void; onNewChoice: (sceneId: string) => void; onEditChoice: (sceneId: string, choice: PlotChoice) => void;
+  variables: PlotVariable[]; onSaveVariables: (variables: PlotVariable[]) => void;
 }) {
   const story = stories.find(item => item.id === selectedStoryId) ?? stories[0];
   const storyScenes = scenes.filter(item => item.storyId === story?.id && item.status !== "archived").sort((a,b) => a.order-b.order);
-  const grouped = storyScenes.reduce<Record<string, PlotScene[]>>((result, scene) => {
-    const key = scene.chapter?.trim() || "Без названия главы";
-    (result[key] ??= []).push(scene);
-    return result;
-  }, {});
+  const grouped = storyScenes.reduce<Record<string, PlotScene[]>>((result, scene) => { const key = scene.chapter?.trim() || "Без названия главы"; (result[key] ??= []).push(scene); return result; }, {});
   const sceneNames = new Map(storyScenes.map(scene => [scene.id, scene.title]));
+  const [variableLabel,setVariableLabel] = useState("");
+  const [variableKey,setVariableKey] = useState("");
+  const [variableType,setVariableType] = useState<PlotVariable["valueType"]>("number");
+  const [variableInitial,setVariableInitial] = useState("0");
+  const [editingVariableId,setEditingVariableId] = useState<string|null>(null);
+  function resetVariableForm(){setVariableLabel("");setVariableKey("");setVariableType("number");setVariableInitial("0");setEditingVariableId(null);}
+  function submitVariable(event: React.FormEvent){event.preventDefault();const key=variableKey.trim().replace(/\s+/g,"_").toLowerCase();if(!variableLabel.trim()||!key||!story)return;if(variables.some(v=>v.key===key&&v.id!==editingVariableId)){alert("Переменная с таким ключом уже существует.");return;}const value=variableType==="number"?Number(variableInitial||0):variableType==="boolean"?variableInitial==="true":variableInitial;const next=editingVariableId?variables.map(v=>v.id===editingVariableId?{...v,label:variableLabel.trim(),key,valueType:variableType,initialValue:value}:v):[...variables,{id:uid(),storyId:story.id,label:variableLabel.trim(),key,valueType:variableType,initialValue:value}];onSaveVariables(next);resetVariableForm();}
   return <section className="plot-editor">
-    <PageHeading eyebrow="СТРУКТУРА ИСТОРИИ" title="Сюжетный редактор" description="Собирай историю из глав и сцен, отмечай концовки и соединяй сцены выборами." action={story && <button className="primary-button" onClick={onNewScene}><Plus size={15}/> Новая сцена</button>}/>
+    <PageHeading eyebrow="СТРУКТУРА ИСТОРИИ" title="Сюжетный редактор" description="Собирай историю из глав и сцен, задавай переменные, условия выборов и последствия." action={story && <button className="primary-button" onClick={onNewScene}><Plus size={15}/> Новая сцена</button>}/>
     {stories.length === 0 ? <EmptyState title="Сначала создай историю" text="Сюжетные сцены должны принадлежать конкретной книге."/> : <>
       <div className="plot-toolbar"><label>История<select value={story?.id ?? ""} onChange={event => onStoryChange(event.target.value)}>{stories.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><span>{storyScenes.length} сцен · {new Set(storyScenes.map(item => item.chapter).filter(Boolean)).size} глав · {storyScenes.filter(item => item.isEnding).length} концовок</span></div>
+      <section className="plot-variables">
+        <div className="plot-choice-heading"><div><b>Переменные истории</b><p>Состояние, которое меняется после выборов читателя.</p></div><span>{variables.length} переменных</span></div>
+        {variables.map(variable=><div className="plot-variable-row" key={variable.id}><span><strong>{variable.label}</strong><small>{variable.key} · {variable.valueType==="number"?"Число":variable.valueType==="boolean"?"Да / нет":"Текст"} · старт: {String(variable.initialValue)}</small></span><button type="button" className="text-button" onClick={()=>{setEditingVariableId(variable.id);setVariableLabel(variable.label);setVariableKey(variable.key);setVariableType(variable.valueType);setVariableInitial(String(variable.initialValue));}}>Изменить</button><button type="button" className="text-button danger-button" onClick={()=>{if(confirm("Удалить переменную? Условия и последствия, использующие её, перестанут работать."))onSaveVariables(variables.filter(v=>v.id!==variable.id));}}>Удалить</button></div>)}
+        <form className="plot-variable-form" onSubmit={submitVariable}>
+          <Field label="Название"><input value={variableLabel} onChange={e=>setVariableLabel(e.target.value)} placeholder="Например, Доверие принца" required/></Field>
+          <Field label="Ключ"><input value={variableKey} onChange={e=>setVariableKey(e.target.value)} placeholder="prince_trust" required/></Field>
+          <Field label="Тип"><select value={variableType} onChange={e=>{const next=e.target.value as PlotVariable["valueType"];setVariableType(next);setVariableInitial(next==="number"?"0":next==="boolean"?"false":"");}}><option value="number">Число</option><option value="text">Текст</option><option value="boolean">Да / нет</option></select></Field>
+          <Field label="Начальное значение">{variableType==="boolean"?<select value={variableInitial} onChange={e=>setVariableInitial(e.target.value)}><option value="false">Нет</option><option value="true">Да</option></select>:<input type={variableType==="number"?"number":"text"} value={variableInitial} onChange={e=>setVariableInitial(e.target.value)} required/>}</Field>
+          <div className="form-actions"><button type="button" className="secondary-button" onClick={resetVariableForm}>Сбросить</button><button className="primary-button"><Save size={14}/>{editingVariableId?"Сохранить переменную":"Добавить переменную"}</button></div>
+        </form>
+      </section>
       {storyScenes.length === 0 ? <EmptyState title="Сюжет пока пуст" text="Добавь первую сцену. Затем можно будет связать её с другими сценами через выборы."/> :
         Object.entries(grouped).map(([chapter, chapterScenes]) => <section className="plot-chapter" key={chapter}>
           <div className="plot-chapter-heading"><h2>{chapter}</h2><span>{chapterScenes.length} сцен</span></div>
@@ -721,7 +736,7 @@ function PlotEditor({ stories, scenes, choices, selectedStoryId, onStoryChange, 
             return <article className="plot-scene-card" key={scene.id}>
               <button className="plot-scene-main" onClick={() => onEditScene(scene)}><span className="plot-scene-number">{index+1}</span><span className="plot-scene-copy"><strong>{scene.title}</strong><small>{scene.format === "prose" ? "Проза" : scene.format === "script" ? "Сценарий" : "Интерактивная сцена"} · {scene.status === "ready" ? "Готово" : "Черновик"}</small><span>{scene.body || "Текст сцены пока не добавлен."}</span></span>{scene.isEnding && <em>Концовка</em>}</button>
               <div className="plot-choice-area"><div className="plot-choice-heading"><b>Выборы и переходы</b><button className="text-button" onClick={() => onNewChoice(scene.id)}><Plus size={14}/> Добавить выбор</button></div>
-                {sceneChoices.length ? sceneChoices.map(choice => <button className="plot-choice-row" key={choice.id} onClick={() => onEditChoice(scene.id, choice)}><span>{choice.label}</span><small>→ {choice.targetSceneId ? sceneNames.get(choice.targetSceneId) ?? "Сцена из другой истории" : "Переход не задан"}</small></button>) : <p className="plot-choice-empty">Пока нет выборов. Добавь вариант действия читателя и укажи следующую сцену.</p>}
+                {sceneChoices.length ? sceneChoices.map(choice => <button className="plot-choice-row" key={choice.id} onClick={() => onEditChoice(scene.id, choice)}><span>{choice.label}</span><small>→ {choice.targetSceneId ? sceneNames.get(choice.targetSceneId) ?? "Сцена из другой истории" : "Переход не задан"} · {choice.conditions.length} усл. · {choice.effects.length} послед.</small></button>) : <p className="plot-choice-empty">Пока нет выборов. Добавь вариант действия читателя и укажи следующую сцену.</p>}
               </div>
             </article>;
           })}</div>
@@ -731,15 +746,38 @@ function PlotEditor({ stories, scenes, choices, selectedStoryId, onStoryChange, 
   </section>;
 }
 
-function PlotChoiceForm({ initial, scenes, onSave, onCancel }: {
-  initial: PlotChoice; scenes: PlotScene[]; onSave: (value: Omit<PlotChoice, "id">) => void; onCancel: () => void;
+function PlotChoiceForm({ initial, scenes, variables, onSave, onCancel }: {
+  initial: PlotChoice; scenes: PlotScene[]; variables: PlotVariable[]; onSave: (value: Omit<PlotChoice, "id">) => void; onCancel: () => void;
 }) {
   const [label,setLabel]=useState(initial.label);
   const [targetSceneId,setTargetSceneId]=useState(initial.targetSceneId ?? "");
-  return <form className="form-body" onSubmit={event => { event.preventDefault(); if (!label.trim()) return; onSave({ sceneId: initial.sceneId, label: label.trim(), targetSceneId: targetSceneId || undefined, conditions: initial.conditions ?? [], effects: initial.effects ?? [] }); }}>
+  const [conditions,setConditions]=useState<PlotChoice["conditions"]>(initial.conditions ?? []);
+  const [effects,setEffects]=useState<PlotChoice["effects"]>(initial.effects ?? []);
+  function addCondition(){const variable=variables[0];if(variable)setConditions(current=>[...current,{op:"eq",path:"variables."+variable.key,value:variable.valueType==="number"?0:variable.valueType==="boolean"?false:""}]);}
+  function addEffect(){const variable=variables[0];if(variable)setEffects(current=>[...current,{variable:variable.key,operation:variable.valueType==="number"?"add":variable.valueType==="boolean"?"toggle":"set",value:variable.valueType==="number"?1:variable.valueType==="boolean"?true:""}]);}
+  function conditionValue(value: string, variable?: PlotVariable){return variable?.valueType==="number"&&value!==""?Number(value):variable?.valueType==="boolean"?value==="true":value;}
+  return <form className="form-body plot-choice-form" onSubmit={event => { event.preventDefault(); if (!label.trim()) return; onSave({ sceneId: initial.sceneId, label: label.trim(), targetSceneId: targetSceneId || undefined, conditions, effects }); }}>
     <Field label="Текст выбора"><input autoFocus value={label} onChange={event => setLabel(event.target.value)} placeholder="Например, Довериться незнакомцу" required/></Field>
     <Field label="Следующая сцена"><select value={targetSceneId} onChange={event => setTargetSceneId(event.target.value)}><option value="">Не задана (концовка или переход позже)</option>{scenes.filter(scene => scene.id !== initial.sceneId).map(scene => <option key={scene.id} value={scene.id}>{scene.chapter ? scene.chapter + " — " : ""}{scene.title}</option>)}</select></Field>
-    <p className="form-hint">Условия и последствия выбора подключим отдельным этапом. Сейчас сохраняется сам вариант и переход.</p>
+    <section className="plot-rule-editor"><div className="plot-choice-heading"><b>Условия доступности</b><button type="button" className="text-button" disabled={!variables.length} onClick={addCondition}><Plus size={14}/> Добавить условие</button></div>
+      {conditions.map((condition,index)=>{const path="path" in condition?condition.path:"";const variable=variables.find(v=>"path" in condition&&condition.path==="variables."+v.key);const op="op" in condition?condition.op:"eq";return <div className="plot-rule-row" key={index}>
+        <select value={variable?.key??""} onChange={e=>{const next=variables.find(v=>v.key===e.target.value);if(!next)return;setConditions(current=>current.map((item,i)=>i===index?{op:"eq",path:"variables."+next.key,value:next.valueType==="number"?0:next.valueType==="boolean"?false:""}:item));}}>{variables.map(v=><option key={v.id} value={v.key}>{v.label}</option>)}</select>
+        <select value={op} onChange={e=>setConditions(current=>current.map((item,i)=>i===index?{op:e.target.value as "eq"|"neq"|"gt"|"gte"|"lt"|"lte",path,value:"value" in item?item.value:undefined}:item))}><option value="eq">равно</option><option value="neq">не равно</option><option value="gt">больше</option><option value="gte">не меньше</option><option value="lt">меньше</option><option value="lte">не больше</option></select>
+        {variable?.valueType==="boolean"?<select value={String("value" in condition?condition.value:false)} onChange={e=>setConditions(current=>current.map((item,i)=>i===index&&"value" in item?{...item,value:e.target.value==="true"}:item))}><option value="false">Нет</option><option value="true">Да</option></select>:<input type={variable?.valueType==="number"?"number":"text"} value={String("value" in condition?condition.value??"": "")} onChange={e=>setConditions(current=>current.map((item,i)=>i===index&&"value" in item?{...item,value:conditionValue(e.target.value,variable)}:item))}/>}
+        <button type="button" className="text-button danger-button" onClick={()=>setConditions(current=>current.filter((_,i)=>i!==index))}>Удалить</button>
+      </div>;})}
+      {conditions.length===0&&<p className="form-hint">Без условий выбор доступен всегда. Несколько условий должны выполняться одновременно.</p>}
+    </section>
+    <section className="plot-rule-editor"><div className="plot-choice-heading"><b>Последствия выбора</b><button type="button" className="text-button" disabled={!variables.length} onClick={addEffect}><Plus size={14}/> Добавить последствие</button></div>
+      {effects.map((effect,index)=>{const variable=variables.find(v=>v.key===effect.variable);return <div className="plot-rule-row" key={index}>
+        <select value={effect.variable} onChange={e=>{const next=variables.find(v=>v.key===e.target.value);if(next)setEffects(current=>current.map((item,i)=>i===index?{variable:next.key,operation:next.valueType==="number"?"add":next.valueType==="boolean"?"toggle":"set",value:next.valueType==="number"?1:next.valueType==="boolean"?true:""}:item));}}>{variables.map(v=><option key={v.id} value={v.key}>{v.label}</option>)}</select>
+        <select value={effect.operation} onChange={e=>setEffects(current=>current.map((item,i)=>i===index?{...item,operation:e.target.value as PlotChoice["effects"][number]["operation"]}:item))}>{(variable?.valueType==="number"?["set","add","subtract"]:variable?.valueType==="boolean"?["set","toggle"]:["set","append","remove"]).map(op=><option key={op} value={op}>{op==="set"?"установить":op==="add"?"прибавить":op==="subtract"?"вычесть":op==="toggle"?"переключить":op==="append"?"добавить текст":"убрать текст"}</option>)}</select>
+        {effect.operation!=="toggle"&&<input type={variable?.valueType==="number"?"number":variable?.valueType==="boolean"?"text":"text"} value={String(effect.value)} onChange={e=>setEffects(current=>current.map((item,i)=>i===index?{...item,value:variable?.valueType==="number"?Number(e.target.value):variable?.valueType==="boolean"?e.target.value==="true":e.target.value}:item))} placeholder={variable?.valueType==="boolean"?"true / false":"Значение"}/>}
+        <button type="button" className="text-button danger-button" onClick={()=>setEffects(current=>current.filter((_,i)=>i!==index))}>Удалить</button>
+      </div>;})}
+      {effects.length===0&&<p className="form-hint">Здесь задаются изменения состояния после выбора читателя.</p>}
+    </section>
+    <p className="form-hint">Условия работают по начальным значениям переменных и связываются логикой «И». Полный игровой прогон с сохранением состояния добавим в тестировании интерактивной истории.</p>
     <div className="form-actions"><button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить выбор</button></div>
   </form>;
 }
