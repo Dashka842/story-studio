@@ -48,11 +48,12 @@ export type EntityTypeDefinition = {
   fields: EntityFieldDefinition[]; createdAt: string; updatedAt: string; archived?: boolean;
 };
 export type CustomEntityField = {
-  id: string; name: string; type: "text" | "number" | "date" | "boolean"; value: string | number | boolean;
+  id: string; name: string; type: "text" | "longText" | "number" | "date" | "boolean" | "select";
+  value: string | number | boolean; options?: string[];
 };
 export type EntityFieldTemplate = {
   id: string; storyId: string; typeId: string; name: string;
-  fields: Array<Pick<CustomEntityField, "id" | "name" | "type">>;
+  fields: Array<Pick<CustomEntityField, "id" | "name" | "type" | "options">>;
 };
 export type KnowledgeEntity = {
   id: string; storyId: string; universeId?: string; typeId: string; title: string;
