@@ -70,7 +70,7 @@ export type KnowledgeEntity = {
   fields: Record<string, unknown>; customFields?: CustomEntityField[]; tags: string[]; createdAt: string; updatedAt: string; archived?: boolean;
 };
 export type Relation = {
-  id: string; storyId: string; fromEntityId: string; toEntityId: string; type: string;
+  id: string; storyId: string; universeId?: string; /** Canonical relation ID when this record overrides a relation in an alternate universe. */ baseRelationId?: string; /** UI-only pointer to the stored override record. */ sourceRecordId?: string; hidden?: boolean; fromEntityId: string; toEntityId: string; type: string;
   direction?: "directed" | "undirected"; description?: string; visibility?: "author" | "reader";
   status?: "active" | "strained" | "ended";
   strength?: number;
