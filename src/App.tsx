@@ -103,6 +103,27 @@ export default function App() {
     closeModal();
   }
 
+  function deleteStory(id: string) {
+    if (!confirm("Удалить историю? Связанные персонажи и заметки останутся в студии без привязки.")) return;
+    setData(prev => ({
+      ...prev,
+      stories: prev.stories.filter(item => item.id !== id),
+      characters: prev.characters.map(item => item.storyId === id ? { ...item, storyId: "" } : item),
+      notes: prev.notes.map(item => item.storyId === id ? { ...item, storyId: "" } : item),
+    }));
+    closeModal();
+  }
+  function deleteCharacter(id: string) {
+    if (!confirm("Удалить этого персонажа?")) return;
+    setData(prev => ({ ...prev, characters: prev.characters.filter(item => item.id !== id) }));
+    closeModal();
+  }
+  function deleteNote(id: string) {
+    if (!confirm("Удалить эту заметку?")) return;
+    setData(prev => ({ ...prev, notes: prev.notes.filter(item => item.id !== id) }));
+    closeModal();
+  }
+
   return (
     <div className="app-shell">
       {mobileOpen && <button className="mobile-scrim" aria-label="Закрыть меню" onClick={() => setMobileOpen(false)} />}
@@ -167,9 +188,9 @@ export default function App() {
       </main>
 
       {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter ? "Редактировать персонажа" : "Новый персонаж") : (editingNote ? "Редактировать заметку" : "Новая заметка")} onClose={closeModal}>
-        {modal === "story" && <StoryForm initial={editingStory} onSave={saveStory} onCancel={closeModal}/>}
-        {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} onSave={saveCharacter} onCancel={closeModal}/>}
-        {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal}/>}
+        {modal === "story" && <StoryForm initial={editingStory} onSave={saveStory} onCancel={closeModal} onDelete={editingStory ? () => deleteStory(editingStory.id) : undefined}/>}
+        {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} onSave={saveCharacter} onCancel={closeModal} onDelete={editingCharacter ? () => deleteCharacter(editingCharacter.id) : undefined}/>}
+        {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote ? () => deleteNote(editingNote.id) : undefined}/>}
       </Modal>}
     </div>
   );
@@ -256,17 +277,17 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="form-field"><span>{label}</span>{children}</label>;
 }
-function StoryForm({ initial, onSave, onCancel }: { initial: Story|null; onSave: (v: Omit<Story,"id"|"updatedAt">)=>void; onCancel: ()=>void }) {
+function StoryForm({ initial, onSave, onCancel, onDelete }: { initial: Story|null; onSave: (v: Omit<Story,"id"|"updatedAt">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
   const [title,setTitle]=useState(initial?.title??""); const [genre,setGenre]=useState(initial?.genre??""); const [status,setStatus]=useState<Story["status"]>(initial?.status??"Идея"); const [description,setDescription]=useState(initial?.description??"");
   return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),genre,status,description});}} className="form-body">
     <Field label="Название истории"><input autoFocus value={title} onChange={e=>setTitle(e.target.value)} placeholder="Например, Вторая жизнь злодейки" required/></Field>
     <Field label="Жанр"><input value={genre} onChange={e=>setGenre(e.target.value)} placeholder="Романтическое фэнтези"/></Field>
     <Field label="Статус"><select value={status} onChange={e=>setStatus(e.target.value as Story["status"])}><option>Идея</option><option>В разработке</option><option>Завершена</option></select></Field>
     <Field label="Краткое описание"><textarea value={description} onChange={e=>setDescription(e.target.value)} rows={4} placeholder="О чём эта история?"/></Field>
-    <div className="form-actions"><button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
+    <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
 }
-function CharacterForm({ initial, stories, onSave, onCancel }: { initial: Character|null; stories: Story[]; onSave: (v: Omit<Character,"id">)=>void; onCancel: ()=>void }) {
+function CharacterForm({ initial, stories, onSave, onCancel, onDelete }: { initial: Character|null; stories: Story[]; onSave: (v: Omit<Character,"id">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
   const [name,setName]=useState(initial?.name??""); const [role,setRole]=useState(initial?.role??""); const [storyId,setStoryId]=useState(initial?.storyId??stories[0]?.id??""); const [traits,setTraits]=useState(initial?.traits??""); const [notes,setNotes]=useState(initial?.notes??"");
   return <form onSubmit={e=>{e.preventDefault();if(name.trim())onSave({name:name.trim(),role,storyId,traits,notes});}} className="form-body">
     <Field label="Имя персонажа"><input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="Имя и фамилия" required/></Field>
@@ -277,7 +298,7 @@ function CharacterForm({ initial, stories, onSave, onCancel }: { initial: Charac
     <div className="form-actions"><button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
 }
-function NoteForm({ initial, stories, onSave, onCancel }: { initial: Note|null; stories: Story[]; onSave: (v: Omit<Note,"id">)=>void; onCancel: ()=>void }) {
+function NoteForm({ initial, stories, onSave, onCancel, onDelete }: { initial: Note|null; stories: Story[]; onSave: (v: Omit<Note,"id">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
   const [title,setTitle]=useState(initial?.title??""); const [category,setCategory]=useState(initial?.category??"Идея"); const [storyId,setStoryId]=useState(initial?.storyId??stories[0]?.id??""); const [text,setText]=useState(initial?.text??"");
   return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),category,storyId,text});}} className="form-body">
     <Field label="Название"><input autoFocus value={title} onChange={e=>setTitle(e.target.value)} placeholder="Краткое название идеи" required/></Field>
