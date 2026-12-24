@@ -140,6 +140,7 @@ export type AuditEntry = {
 export type RelationshipMapLayout = {
   storyId: string;
   positions: Record<string, { x: number; y: number }>;
+  zoom?: number;
   updatedAt: string;
 };
 
