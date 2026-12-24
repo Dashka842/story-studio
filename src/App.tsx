@@ -6,7 +6,7 @@ import {
   LayoutDashboard, FileText, Bot
 } from "lucide-react";
 import Assistant from "./Assistant";
-import type { Character, KnowledgeEntity, Note, Relation, RelationshipMapLayout, Story } from "./types";
+import type { Character, EntityFieldTemplate, KnowledgeEntity, Note, Relation, RelationshipMapLayout, Story } from "./types";
 import { loadData, saveData } from "./storage";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
@@ -161,6 +161,10 @@ export default function App() {
     closeModal();
   }
 
+  function saveEntityFieldTemplate(template: Omit<EntityFieldTemplate, "id">) {
+    setData(prev => ({ ...prev, entityFieldTemplates: [...(prev.entityFieldTemplates ?? []).filter(item => !(item.storyId === template.storyId && item.typeId === template.typeId && item.name.toLowerCase() === template.name.toLowerCase())), { ...template, id: uid() }] }));
+  }
+
   function saveEntity(form: Omit<KnowledgeEntity, "id" | "createdAt" | "updatedAt">) {
     setData(prev => {
       const now = new Date().toISOString();
@@ -292,7 +296,7 @@ export default function App() {
         {modal === "story" && <StoryForm initial={editingStory} onSave={saveStory} onCancel={closeModal} onDelete={editingStory ? () => deleteStory(editingStory.id) : undefined}/>}
         {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} onSave={saveCharacter} onCancel={closeModal} onDelete={editingCharacter ? () => deleteCharacter(editingCharacter.id) : undefined}/>}
         {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote?.id ? () => deleteNote(editingNote.id) : undefined}/>}
-        {modal === "entity" && editingEntity && <WorldEntityForm initial={editingEntity} storyId={selectedStoryId ?? editingEntity.storyId} onSave={saveEntity} onCancel={closeModal} onArchive={editingEntity.id ? () => archiveEntity(editingEntity.id) : undefined}/>}
+        {modal === "entity" && editingEntity && <WorldEntityForm initial={editingEntity} storyId={selectedStoryId ?? editingEntity.storyId} fieldTemplates={(data.entityFieldTemplates ?? []).filter(template => template.storyId === (selectedStoryId ?? editingEntity.storyId))} onSave={saveEntity} onSaveTemplate={saveEntityFieldTemplate} onCancel={closeModal} onArchive={editingEntity.id ? () => archiveEntity(editingEntity.id) : undefined}/>}
         {modal === "relation" && editingRelation && <RelationForm initial={editingRelation} storyId={selectedStoryId ?? editingRelation.storyId} endpoints={[...data.characters.filter(item => item.storyId === (selectedStoryId ?? editingRelation.storyId)).map(item => ({ id: item.id, label: item.name })), ...(data.entities ?? []).filter(item => item.storyId === (selectedStoryId ?? editingRelation.storyId) && !item.archived).map(item => ({ id: item.id, label: item.title }))]} onSave={saveRelation} onCancel={closeModal} onDelete={editingRelation.id ? () => deleteRelation(editingRelation.id) : undefined}/>}
       </Modal>}
     </div>
@@ -599,14 +603,33 @@ function RelationForm({ initial, storyId, endpoints, onSave, onCancel, onDelete 
   </form>;
 }
 
-function WorldEntityForm({ initial, storyId, onSave, onCancel, onArchive }: {
-  initial: KnowledgeEntity; storyId: string; onSave: (value: Omit<KnowledgeEntity, "id" | "createdAt" | "updatedAt">) => void; onCancel: () => void; onArchive?: () => void;
+function WorldEntityForm({ initial, storyId, fieldTemplates, onSave, onSaveTemplate, onCancel, onArchive }: {
+  initial: KnowledgeEntity; storyId: string; fieldTemplates: EntityFieldTemplate[];
+  onSave: (value: Omit<KnowledgeEntity, "id" | "createdAt" | "updatedAt">) => void;
+  onSaveTemplate: (template: Omit<EntityFieldTemplate, "id">) => void;
+  onCancel: () => void; onArchive?: () => void;
 }) {
   const [title, setTitle] = useState(initial.title);
   const [typeId, setTypeId] = useState(initial.typeId || "location");
   const [description, setDescription] = useState(typeof initial.fields.description === "string" ? initial.fields.description : "");
   const [tags, setTags] = useState(initial.tags.join(", "));
   const [customFields, setCustomFields] = useState<NonNullable<KnowledgeEntity["customFields"]>>(initial.customFields ?? []);
+  const [templateName, setTemplateName] = useState("");
+  const availableTemplates = fieldTemplates.filter(template => template.typeId === typeId);
+  function applyTemplate(templateId: string) {
+    const template = availableTemplates.find(item => item.id === templateId);
+    if (!template) return;
+    setCustomFields(template.fields.map(definition => {
+      const existing = customFields.find(field => field.id === definition.id || field.name.toLowerCase() === definition.name.toLowerCase());
+      return { ...definition, value: existing?.value ?? (definition.type === "boolean" ? false : "") };
+    }));
+  }
+  function saveCurrentTemplate() {
+    const fields = customFields.filter(field => field.name.trim()).map(({ id, name, type }) => ({ id, name: name.trim(), type }));
+    if (!templateName.trim() || fields.length === 0) return;
+    onSaveTemplate({ storyId, typeId, name: templateName.trim(), fields });
+    setTemplateName("");
+  }
   return <form className="form-body" onSubmit={event => {
     event.preventDefault();
     if (!title.trim()) return;
@@ -621,6 +644,7 @@ function WorldEntityForm({ initial, storyId, onSave, onCancel, onArchive }: {
         <div><h3>Дополнительные поля</h3><p>Добавь характеристики, которые нужны именно этой карточке.</p></div>
         <button type="button" className="secondary-button" onClick={() => setCustomFields(current => [...current, { id: uid(), name: "", type: "text", value: "" }])}><Plus size={14}/> Добавить поле</button>
       </div>
+      {availableTemplates.length > 0 && <Field label="Применить шаблон"><select defaultValue="" onChange={event => applyTemplate(event.target.value)}><option value="">Выбрать шаблон…</option>{availableTemplates.map(template => <option key={template.id} value={template.id}>{template.name}</option>)}</select></Field>}
       {customFields.map(field => <div className="custom-field-row" key={field.id}>
         <Field label="Название поля"><input value={field.name} onChange={event => setCustomFields(current => current.map(item => item.id === field.id ? { ...item, name: event.target.value } : item))} placeholder="Например, Население"/></Field>
         <Field label="Тип данных"><select value={field.type} onChange={event => setCustomFields(current => current.map(item => item.id === field.id ? { ...item, type: event.target.value as typeof field.type, value: event.target.value === "boolean" ? false : "" } : item))}><option value="text">Текст</option><option value="number">Число</option><option value="date">Дата</option><option value="boolean">Да / нет</option></select></Field>
@@ -629,11 +653,15 @@ function WorldEntityForm({ initial, storyId, onSave, onCancel, onArchive }: {
           : <input type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"} value={String(field.value ?? "")} onChange={event => setCustomFields(current => current.map(item => item.id === field.id ? { ...item, value: field.type === "number" && event.target.value !== "" ? Number(event.target.value) : event.target.value } : item))} />}</Field>
         <button type="button" className="text-button danger-button" onClick={() => setCustomFields(current => current.filter(item => item.id !== field.id))}>Удалить поле</button>
       </div>)}
+      <div className="template-save-row">
+        <Field label="Название нового шаблона"><input value={templateName} onChange={event => setTemplateName(event.target.value)} placeholder="Например, Характеристики города"/></Field>
+        <button type="button" className="secondary-button" disabled={!templateName.trim() || !customFields.some(field => field.name.trim())} onClick={saveCurrentTemplate}>Сохранить как шаблон</button>
+      </div>
+      <p className="form-hint">Шаблоны сохраняются отдельно для этой книги и типа материала.</p>
     </section>
     <div className="form-actions">{onArchive && <button type="button" className="secondary-button danger-button" onClick={onArchive}>В архив</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
 }
-
 function StoryForm({ initial, onSave, onCancel, onDelete }: { initial: Story|null; onSave: (v: Omit<Story,"id"|"updatedAt">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
   const [title,setTitle]=useState(initial?.title??""); const [genre,setGenre]=useState(initial?.genre??""); const [status,setStatus]=useState<Story["status"]>(initial?.status??"Идея"); const [description,setDescription]=useState(initial?.description??"");
   return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),genre,status,description});}} className="form-body">

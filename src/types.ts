@@ -50,6 +50,10 @@ export type EntityTypeDefinition = {
 export type CustomEntityField = {
   id: string; name: string; type: "text" | "number" | "date" | "boolean"; value: string | number | boolean;
 };
+export type EntityFieldTemplate = {
+  id: string; storyId: string; typeId: string; name: string;
+  fields: Array<Pick<CustomEntityField, "id" | "name" | "type">>;
+};
 export type KnowledgeEntity = {
   id: string; storyId: string; universeId?: string; typeId: string; title: string;
   fields: Record<string, unknown>; customFields?: CustomEntityField[]; tags: string[]; createdAt: string; updatedAt: string; archived?: boolean;
@@ -156,6 +160,7 @@ export type StudioData = {
   trash: TrashEntry[];
   entityTypes?: EntityTypeDefinition[];
   entities?: KnowledgeEntity[];
+  entityFieldTemplates?: EntityFieldTemplate[];
   relations?: Relation[];
   universes?: Universe[];
   universeOverrides?: UniverseOverride[];
