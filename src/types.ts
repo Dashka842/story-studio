@@ -44,7 +44,7 @@ export type EntityFieldDefinition = {
   options?: string[]; targetEntityTypeId?: string; visibleWhen?: RuleExpression; helpText?: string;
 };
 export type EntityTypeDefinition = {
-  id: string; name: string; description?: string; icon?: string; schemaVersion: number;
+  id: string; name: string; storyId?: string; description?: string; icon?: string; schemaVersion: number;
   fields: EntityFieldDefinition[]; createdAt: string; updatedAt: string; archived?: boolean;
 };
 export type CustomEntityField = {
