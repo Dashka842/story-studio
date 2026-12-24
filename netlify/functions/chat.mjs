@@ -1,32 +1,39 @@
-const headers = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "Content-Type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Content-Type": "application/json; charset=utf-8",
-};
-
-const json = (statusCode, body) => ({
+const json = (statusCode, body, origin) => ({
   statusCode,
-  headers,
+  headers: {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...(origin ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}),
+  },
   body: JSON.stringify(body),
 });
 
 export const handler = async (event) => {
-  if (event.httpMethod === "OPTIONS") return { statusCode: 204, headers, body: "" };
-  if (event.httpMethod !== "POST") return json(405, { error: "Метод не поддерживается." });
+  const origin = event.headers?.origin;
+  const host = event.headers?.host;
+  // The browser app calls this function on the same Netlify host only.
+  if (origin && host) {
+    try {
+      if (new URL(origin).host !== host) return json(403, { error: "Запрос с этого сайта не разрешён." });
+    } catch {
+      return json(403, { error: "Некорректный источник запроса." });
+    }
+  }
+  if (event.httpMethod === "OPTIONS") return { statusCode: 204, headers: { "Cache-Control": "no-store" }, body: "" };
+  if (event.httpMethod !== "POST") return json(405, { error: "Метод не поддерживается." }, origin);
 
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return json(503, { error: "В Netlify не задан секрет GEMINI_API_KEY. Добавь его в Keys and secrets и запусти новое развёртывание." });
+  if (!apiKey) return json(503, { error: "В Netlify не задан секрет GEMINI_API_KEY. Добавь его в Keys and secrets и запусти новое развёртывание." }, origin);
 
   let input;
   try {
     input = JSON.parse(event.body || "{}");
   } catch {
-    return json(400, { error: "Некорректный JSON в запросе." });
+    return json(400, { error: "Некорректный JSON в запросе." }, origin);
   }
 
   if (!Array.isArray(input.messages) || input.messages.length === 0) {
-    return json(400, { error: "Напиши сообщение, чтобы начать диалог." });
+    return json(400, { error: "Напиши сообщение, чтобы начать диалог." }, origin);
   }
 
   const messages = input.messages.slice(-16).filter((message) =>
@@ -35,7 +42,7 @@ export const handler = async (event) => {
   );
 
   if (!messages.length || messages[messages.length - 1].role !== "user") {
-    return json(400, { error: "Последнее сообщение должно быть от пользователя." });
+    return json(400, { error: "Последнее сообщение должно быть от пользователя." }, origin);
   }
 
   const context = JSON.stringify(input.studioContext || {}).slice(0, 14000);
@@ -81,7 +88,7 @@ export const handler = async (event) => {
             ? "Превышен лимит запросов Gemini. Подожди немного и попробуй снова."
             : "Не удалось связаться с Gemini. Попробуй позже.",
         detail: process.env.CONTEXT === "dev" ? message : undefined,
-      });
+      }, origin);
     }
 
     const reply = result?.candidates?.[0]?.content?.parts
@@ -89,9 +96,9 @@ export const handler = async (event) => {
       .join("")
       .trim();
 
-    if (!reply) return json(502, { error: "Gemini не вернул текстовый ответ. Попробуй задать вопрос иначе." });
-    return json(200, { reply });
+    if (!reply) return json(502, { error: "Gemini не вернул текстовый ответ. Попробуй задать вопрос иначе." }, origin);
+    return json(200, { reply }, origin);
   } catch {
-    return json(502, { error: "Не удалось подключиться к Gemini. Проверь соединение и попробуй ещё раз." });
+    return json(502, { error: "Не удалось подключиться к Gemini. Проверь соединение и попробуй ещё раз." }, origin);
   }
 };
