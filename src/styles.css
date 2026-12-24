@@ -355,3 +355,9 @@ body { font-size: 16px; line-height: 1.55; }
 .timeline-toolbar label { min-width:170px; }
 .form-error { margin:0; color:#ffaaa8; font-size:12px; }
 @media(max-width:650px) { .timeline-toolbar label { width:100%; }.timeline-calendar-list { align-items:stretch; flex-direction:column; }.timeline-calendar-list button { justify-content:space-between; } }
+
+.custom-calendar-date-fields { display:grid; gap:12px; }
+.custom-date-group { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:12px; border:1px solid #3c3548; border-radius:10px; background:#201d29; }
+.custom-date-group>b { grid-column:1/-1; color:#d9cbed; font-size:12px; }
+.custom-date-group .field { min-width:0; }
+@media(max-width:560px) { .custom-date-group { grid-template-columns:1fr; } .custom-date-group>b { grid-column:auto; } }
