@@ -344,3 +344,14 @@ body { font-size: 16px; line-height: 1.55; }
 .timeline-participants label small { color:#9e97ac; font-size:10px; }
 .timeline-participants p { margin:0; color:#a9a4b5; font-size:12px; }
 @media(max-width:650px) { .timeline-event-card { grid-template-columns:1fr auto; gap:8px; padding:13px; }.timeline-date { grid-column:1/-1; }.timeline-date-fields { grid-template-columns:1fr; }.timeline-participants>div { grid-template-columns:1fr; }.timeline-toolbar select { width:100%; min-width:0; } }
+
+
+/* Custom calendar definitions and character-specific timeline filters. */
+.timeline-calendar-list { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:12px 14px; border:1px solid #393344; border-radius:10px; background:#1d1b25; color:#d8cde9; }
+.timeline-calendar-list>b { margin-right:5px; font-size:12px; }
+.timeline-calendar-list button { display:flex; align-items:center; gap:8px; padding:7px 10px; border:1px solid #494056; border-radius:8px; background:#292536; color:#eee7fa; cursor:pointer; font:inherit; font-size:12px; }
+.timeline-calendar-list button span { color:#b9a5e8; font-size:10px; }
+.timeline-toolbar { justify-content:flex-start; }
+.timeline-toolbar label { min-width:170px; }
+.form-error { margin:0; color:#ffaaa8; font-size:12px; }
+@media(max-width:650px) { .timeline-toolbar label { width:100%; }.timeline-calendar-list { align-items:stretch; flex-direction:column; }.timeline-calendar-list button { justify-content:space-between; } }

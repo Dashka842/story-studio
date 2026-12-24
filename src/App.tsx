@@ -6,7 +6,7 @@ import {
   LayoutDashboard, FileText, Bot
 } from "lucide-react";
 import Assistant from "./Assistant";
-import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent } from "./types";
+import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition } from "./types";
 import { loadData, saveData } from "./storage";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
@@ -60,7 +60,7 @@ export default function App() {
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [modal, setModal] = useState<"story" | "character" | "note" | "entity" | "relation" | "scene" | "choice" | "timelineEvent" | null>(null);
+  const [modal, setModal] = useState<"story" | "character" | "note" | "entity" | "relation" | "scene" | "choice" | "timelineEvent" | "calendar" | null>(null);
   const [editingStory, setEditingStory] = useState<Story | null>(null);
   const [editingCharacter, setEditingCharacter] = useState<Character | null>(null);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
@@ -69,6 +69,7 @@ export default function App() {
   const [editingScene, setEditingScene] = useState<PlotScene | null>(null);
   const [editingChoice, setEditingChoice] = useState<PlotChoice | null>(null);
   const [editingTimelineEvent, setEditingTimelineEvent] = useState<TimelineEvent | null>(null);
+  const [editingCalendar, setEditingCalendar] = useState<CalendarDefinition | null>(null);
 
   useEffect(() => saveData(data), [data]);
 
@@ -94,6 +95,12 @@ export default function App() {
     const storyId = selectedStoryId ?? data.stories[0]?.id ?? "";
     setEditingTimelineEvent(event ?? { id: "", storyId, title: "", description: "", datePrecision: "exact", dateValue: "", participantEntityIds: [] });
     setModal("timelineEvent");
+  }
+
+  function openCalendar(calendar?: CalendarDefinition) {
+    const storyId = selectedStoryId ?? data.stories[0]?.id ?? "";
+    setEditingCalendar(calendar ?? { id: "", storyId, name: "", monthNames: ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"], monthLengths: [31,28,31,30,31,30,31,31,30,31,30,31], hasYearZero: false, epochDescription: "" });
+    setModal("calendar");
   }
 
   function openChoice(sceneId: string, choice?: PlotChoice) {
@@ -154,6 +161,7 @@ export default function App() {
     setEditingScene(null);
     setEditingChoice(null);
     setEditingTimelineEvent(null);
+    setEditingCalendar(null);
   }
 
   function saveStory(form: Omit<Story, "id" | "updatedAt">) {
@@ -224,6 +232,17 @@ export default function App() {
         ? events.map(item => item.id === editingTimelineEvent.id ? { ...item, ...form } : item)
         : [{ ...form, id: uid() }, ...events] };
     });
+    closeModal();
+  }
+
+  function saveCalendar(form: Omit<CalendarDefinition, "id">) {
+    setData(prev => { const calendars = prev.calendars ?? []; return { ...prev, calendars: editingCalendar?.id ? calendars.map(item => item.id === editingCalendar.id ? { ...item, ...form } : item) : [{ ...form, id: uid() }, ...calendars] }; });
+    closeModal();
+  }
+
+  function deleteCalendar(id: string) {
+    if (!confirm("Удалить календарь? События сохранятся, но потеряют привязку к нему.")) return;
+    setData(prev => ({ ...prev, calendars: (prev.calendars ?? []).filter(item => item.id !== id), timelineEvents: (prev.timelineEvents ?? []).map(event => event.calendarId === id ? { ...event, calendarId: undefined } : event) }));
     closeModal();
   }
 
@@ -335,7 +354,7 @@ export default function App() {
         <div className="content">
           {section === "overview" && <Overview data={data} onNavigate={setSection} onNewStory={() => openStory()} onNewCharacter={() => openCharacter()} onNewNote={() => openNote()} onOpenStory={openBook}/>}
           {section === "stories" && <Stories stories={filteredStories} onNew={() => openStory()} onEdit={openBook}/>}
-          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} timelineEvents={(data.timelineEvents ?? []).filter(item => item.storyId === selectedStory.id)} onNewTimelineEvent={() => openTimelineEvent()} onEditTimelineEvent={openTimelineEvent} scenes={(data.scenes ?? []).filter(item => item.storyId === selectedStory.id && item.status !== "archived")} onNewScene={() => openScene()} onEditScene={openScene} entities={(data.entities ?? []).filter(item => item.storyId === selectedStory.id && !item.archived)} relations={(data.relations ?? []).filter(item => item.storyId === selectedStory.id)} mapLayout={(data.mapLayouts ?? []).find(item => item.storyId === selectedStory.id)} onSaveMapLayout={layout => setData(prev => ({ ...prev, mapLayouts: [...(prev.mapLayouts ?? []).filter(item => item.storyId !== selectedStory.id), layout] }))} onNewRelation={() => openRelation()} onEditRelation={openRelation} onBack={() => setSection("stories")} entityTypes={(data.entityTypes ?? []).filter(item => !item.archived && (!item.storyId || item.storyId === selectedStory.id))} onCreateEntityType={name => setData(prev => ({ ...prev, entityTypes: [...(prev.entityTypes ?? []), { id: uid(), name, storyId: selectedStory.id, description: "", schemaVersion: 1, fields: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] }))} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
+          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} timelineEvents={(data.timelineEvents ?? []).filter(item => item.storyId === selectedStory.id)} calendars={(data.calendars ?? []).filter(item => item.storyId === selectedStory.id)} onNewCalendar={() => openCalendar()} onEditCalendar={openCalendar} onNewTimelineEvent={() => openTimelineEvent()} onEditTimelineEvent={openTimelineEvent} scenes={(data.scenes ?? []).filter(item => item.storyId === selectedStory.id && item.status !== "archived")} onNewScene={() => openScene()} onEditScene={openScene} entities={(data.entities ?? []).filter(item => item.storyId === selectedStory.id && !item.archived)} relations={(data.relations ?? []).filter(item => item.storyId === selectedStory.id)} mapLayout={(data.mapLayouts ?? []).find(item => item.storyId === selectedStory.id)} onSaveMapLayout={layout => setData(prev => ({ ...prev, mapLayouts: [...(prev.mapLayouts ?? []).filter(item => item.storyId !== selectedStory.id), layout] }))} onNewRelation={() => openRelation()} onEditRelation={openRelation} onBack={() => setSection("stories")} entityTypes={(data.entityTypes ?? []).filter(item => !item.archived && (!item.storyId || item.storyId === selectedStory.id))} onCreateEntityType={name => setData(prev => ({ ...prev, entityTypes: [...(prev.entityTypes ?? []), { id: uid(), name, storyId: selectedStory.id, description: "", schemaVersion: 1, fields: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] }))} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
           {section === "book" && !selectedStory && <EmptyState title="Книга не найдена" text="Вернись в библиотеку и выбери другую историю."/>}
           {section === "characters" && <Characters characters={data.characters} stories={data.stories} onNew={() => openCharacter()} onEdit={openCharacter}/>}
           {section === "ideas" && <Ideas notes={data.notes} stories={data.stories} onNew={() => openNote()} onEdit={openNote}/>}
@@ -354,7 +373,7 @@ export default function App() {
         </div>
       </main>
 
-      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter?.id ? "Редактировать персонажа" : "Новый персонаж") : modal === "note" ? (editingNote?.id ? "Редактировать заметку" : "Новая заметка") : modal === "entity" ? (editingEntity?.id ? "Редактировать материал мира" : "Новый материал мира") : (modal === "scene" ? (editingScene?.id ? "Редактировать сцену" : "Новая сцена") : modal === "choice" ? (editingChoice?.id ? "Редактировать выбор" : "Новый выбор") : modal === "timelineEvent" ? (editingTimelineEvent?.id ? "Редактировать событие" : "Новое событие") : (editingRelation?.id ? "Редактировать связь" : "Новая связь"))} onClose={closeModal}>
+      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter?.id ? "Редактировать персонажа" : "Новый персонаж") : modal === "note" ? (editingNote?.id ? "Редактировать заметку" : "Новая заметка") : modal === "entity" ? (editingEntity?.id ? "Редактировать материал мира" : "Новый материал мира") : (modal === "scene" ? (editingScene?.id ? "Редактировать сцену" : "Новая сцена") : modal === "choice" ? (editingChoice?.id ? "Редактировать выбор" : "Новый выбор") : modal === "timelineEvent" ? (editingTimelineEvent?.id ? "Редактировать событие" : "Новое событие") : modal === "calendar" ? (editingCalendar?.id ? "Редактировать календарь" : "Новый календарь") : (editingRelation?.id ? "Редактировать связь" : "Новая связь"))} onClose={closeModal}>
         {modal === "story" && <StoryForm initial={editingStory} onSave={saveStory} onCancel={closeModal} onDelete={editingStory ? () => deleteStory(editingStory.id) : undefined}/>}
         {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} onSave={saveCharacter} onCancel={closeModal} onDelete={editingCharacter ? () => deleteCharacter(editingCharacter.id) : undefined}/>}
         {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote?.id ? () => deleteNote(editingNote.id) : undefined}/>}
@@ -362,7 +381,8 @@ export default function App() {
         {modal === "scene" && editingScene && <PlotSceneForm initial={editingScene} storyId={selectedStoryId ?? editingScene.storyId} onSave={saveScene} onCancel={closeModal} onDelete={editingScene.id ? () => deleteScene(editingScene.id) : undefined}/>}
         {modal === "choice" && editingChoice && <PlotChoiceForm initial={editingChoice} scenes={(data.scenes ?? []).filter(item => item.storyId === ((data.scenes ?? []).find(scene => scene.id === editingChoice.sceneId)?.storyId ?? selectedStoryId ?? ""))} variables={(data.plotVariables ?? []).filter(variable => variable.storyId === ((data.scenes ?? []).find(scene => scene.id === editingChoice.sceneId)?.storyId ?? selectedStoryId ?? ""))} onSave={saveChoice} onCancel={closeModal}/>}
         {modal === "relation" && editingRelation && <RelationForm initial={editingRelation} storyId={selectedStoryId ?? editingRelation.storyId} endpoints={[...data.characters.filter(item => item.storyId === (selectedStoryId ?? editingRelation.storyId)).map(item => ({ id: item.id, label: item.name })), ...(data.entities ?? []).filter(item => item.storyId === (selectedStoryId ?? editingRelation.storyId) && !item.archived).map(item => ({ id: item.id, label: item.title }))]} onSave={saveRelation} onCancel={closeModal} onDelete={editingRelation.id ? () => deleteRelation(editingRelation.id) : undefined}/>}
-        {modal === "timelineEvent" && editingTimelineEvent && <TimelineEventForm initial={editingTimelineEvent} storyId={selectedStoryId ?? editingTimelineEvent.storyId} participants={[...data.characters.filter(item => item.storyId === (selectedStoryId ?? editingTimelineEvent.storyId)).map(item => ({ id: item.id, label: item.name, kind: "Персонаж" })), ...(data.entities ?? []).filter(item => item.storyId === (selectedStoryId ?? editingTimelineEvent.storyId) && !item.archived).map(item => ({ id: item.id, label: item.title, kind: "Материал мира" }))]} onSave={saveTimelineEvent} onCancel={closeModal} onDelete={editingTimelineEvent.id ? () => deleteTimelineEvent(editingTimelineEvent.id) : undefined}/>}
+        {modal === "timelineEvent" && editingTimelineEvent && <TimelineEventForm initial={editingTimelineEvent} storyId={selectedStoryId ?? editingTimelineEvent.storyId} calendars={(data.calendars ?? []).filter(item => item.storyId === (selectedStoryId ?? editingTimelineEvent.storyId))} participants={[...data.characters.filter(item => item.storyId === (selectedStoryId ?? editingTimelineEvent.storyId)).map(item => ({ id: item.id, label: item.name, kind: "Персонаж" })), ...(data.entities ?? []).filter(item => item.storyId === (selectedStoryId ?? editingTimelineEvent.storyId) && !item.archived).map(item => ({ id: item.id, label: item.title, kind: "Материал мира" }))]} onSave={saveTimelineEvent} onCancel={closeModal} onDelete={editingTimelineEvent.id ? () => deleteTimelineEvent(editingTimelineEvent.id) : undefined}/>}
+        {modal === "calendar" && editingCalendar && <CalendarForm initial={editingCalendar} storyId={selectedStoryId ?? editingCalendar.storyId} onSave={saveCalendar} onCancel={closeModal} onDelete={editingCalendar.id ? () => deleteCalendar(editingCalendar.id) : undefined}/>}
 
       </Modal>}
     </div>
@@ -423,8 +443,8 @@ function Stories({ stories, onNew, onEdit }: { stories: Story[]; onNew: () => vo
   </>;
 }
 
-function BookWorkspace({ story, characters, notes, timelineEvents, onNewTimelineEvent, onEditTimelineEvent, scenes, onNewScene, onEditScene, entities, entityTypes, onCreateEntityType, relations, mapLayout, onSaveMapLayout, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant }: {
-  story: Story; characters: Character[]; notes: Note[]; timelineEvents: TimelineEvent[]; onNewTimelineEvent: () => void; onEditTimelineEvent: (event: TimelineEvent) => void; scenes: PlotScene[]; onNewScene: () => void; onEditScene: (scene: PlotScene) => void; entities: KnowledgeEntity[]; relations: Relation[];
+function BookWorkspace({ story, characters, notes, timelineEvents, calendars, onNewCalendar, onEditCalendar, onNewTimelineEvent, onEditTimelineEvent, scenes, onNewScene, onEditScene, entities, entityTypes, onCreateEntityType, relations, mapLayout, onSaveMapLayout, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant }: {
+  story: Story; characters: Character[]; notes: Note[]; timelineEvents: TimelineEvent[]; calendars: CalendarDefinition[]; onNewCalendar: () => void; onEditCalendar: (calendar: CalendarDefinition) => void; onNewTimelineEvent: () => void; onEditTimelineEvent: (event: TimelineEvent) => void; scenes: PlotScene[]; onNewScene: () => void; onEditScene: (scene: PlotScene) => void; entities: KnowledgeEntity[]; relations: Relation[];
   entityTypes: EntityTypeDefinition[]; onCreateEntityType: (name: string) => void;
   mapLayout?: RelationshipMapLayout; onSaveMapLayout: (layout: RelationshipMapLayout) => void;
   onNewRelation: () => void; onEditRelation: (relation: Relation) => void;
@@ -494,7 +514,7 @@ function BookWorkspace({ story, characters, notes, timelineEvents, onNewTimeline
       {scenes.length ? <div className="notes-grid">{[...scenes].sort((a,b) => a.order - b.order).map((scene,index) => <button className={`note-card note-${index%3}`} key={scene.id} onClick={() => onEditScene(scene)}><div className="note-meta"><span>{scene.format === "prose" ? "Проза" : scene.format === "script" ? "Сценарий" : "Интерактивная сцена"}</span><span>{scene.status === "ready" ? "Готово" : "Черновик"}</span></div><h3>{scene.title}</h3><p>{scene.body || "Текст сцены пока не добавлен."}</p></button>)}</div> : <EmptyState title="Сюжет пока пуст" text="Создай первую сцену или главу — она появится в мастерской этой книги."/>}
     </section>}
 
-    {tab === "timeline" && <TimelinePanel events={timelineEvents} characters={characters} entities={entities} onNew={onNewTimelineEvent} onEdit={onEditTimelineEvent}/>}
+    {tab === "timeline" && <TimelinePanel events={timelineEvents} characters={characters} entities={entities} calendars={calendars} onNew={onNewTimelineEvent} onEdit={onEditTimelineEvent} onNewCalendar={onNewCalendar} onEditCalendar={onEditCalendar}/>}
     {tab === "relations" && <RelationsPanel relations={relations} characters={characters} entities={entities} onNewRelation={onNewRelation} onEditRelation={onEditRelation}/>}
     {tab === "map" && <RelationshipMap storyId={story.id} characters={characters} entities={entities} relations={relations} layout={mapLayout} onSaveLayout={onSaveMapLayout}/>}
     {tab === "world" && <section className="book-tab-content">
@@ -506,13 +526,15 @@ function BookWorkspace({ story, characters, notes, timelineEvents, onNewTimeline
 }
 
 
-function TimelinePanel({ events, characters, entities, onNew, onEdit }: {
-  events: TimelineEvent[]; characters: Character[]; entities: KnowledgeEntity[];
-  onNew: () => void; onEdit: (event: TimelineEvent) => void;
+function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit, onNewCalendar, onEditCalendar }: {
+  events: TimelineEvent[]; characters: Character[]; entities: KnowledgeEntity[]; calendars: CalendarDefinition[];
+  onNew: () => void; onEdit: (event: TimelineEvent) => void; onNewCalendar: () => void; onEditCalendar: (calendar: CalendarDefinition) => void;
 }) {
   const [precisionFilter, setPrecisionFilter] = useState("all");
+  const [personFilter, setPersonFilter] = useState("all");
+  const [calendarFilter, setCalendarFilter] = useState("all");
   const names = new Map([...characters.map(item => [item.id, item.name] as const), ...entities.map(item => [item.id, item.title] as const)]);
-  const sorted = [...events].filter(event => precisionFilter === "all" || (event.datePrecision ?? "exact") === precisionFilter)
+  const sorted = [...events].filter(event => (precisionFilter === "all" || (event.datePrecision ?? "exact") === precisionFilter) && (calendarFilter === "all" || (event.calendarId ?? "none") === calendarFilter) && (personFilter === "all" || event.participantEntityIds.includes(personFilter)))
     .sort((a, b) => (a.dateValue || "9999").localeCompare(b.dateValue || "9999"));
   function dateLabel(event: TimelineEvent) {
     if (event.datePrecision === "unknown") return "Дата неизвестна";
@@ -527,9 +549,10 @@ function TimelinePanel({ events, characters, entities, onNew, onEdit }: {
     return formatted;
   }
   return <section className="book-tab-content timeline-section">
-    <div className="section-title-row"><div><h2>Хронология истории</h2><p>Фиксируй важные события, их участников и места действия.</p></div><button className="primary-button" onClick={onNew}><Plus size={15}/> Новое событие</button></div>
-    <div className="timeline-toolbar"><label>Точность даты<select value={precisionFilter} onChange={event => setPrecisionFilter(event.target.value)}><option value="all">Все события</option><option value="exact">Точная дата</option><option value="approximate">Примерная дата</option><option value="range">Период</option><option value="unknown">Дата неизвестна</option></select></label><span>{sorted.length} из {events.length} событий</span></div>
-    {sorted.length ? <div className="timeline-list">{sorted.map(event => <button className="timeline-event-card" key={event.id} onClick={() => onEdit(event)}><span className="timeline-date">{dateLabel(event)}</span><span className="timeline-event-copy"><strong>{event.title}</strong><span>{event.description || "Описание события пока не добавлено."}</span><small>{event.participantEntityIds.length ? "Участники: " + event.participantEntityIds.map(id => names.get(id) ?? "Неизвестный участник").join(", ") : "Участники не указаны"}{event.locationEntityId ? " · Место: " + (names.get(event.locationEntityId) ?? "Неизвестная локация") : ""}</small></span><ArrowUpRight size={15}/></button>)}</div> : <EmptyState title={events.length ? "Нет событий с такой точностью даты" : "Хронология пока пуста"} text={events.length ? "Выбери другой фильтр, чтобы увидеть остальные события." : "Добавь первое событие — например, рождение героя, начало войны или важную встречу."}/>}
+    <div className="section-title-row"><div><h2>Хронология истории</h2><p>Фиксируй события, настраивай календари и смотри личные линии персонажей.</p></div><div className="section-actions"><button className="secondary-button" onClick={onNewCalendar}><Plus size={14}/> Новый календарь</button><button className="primary-button" onClick={onNew}><Plus size={15}/> Новое событие</button></div></div>
+    {calendars.length > 0 && <div className="timeline-calendar-list"><b>Календари истории</b>{calendars.map(calendar => <button key={calendar.id} onClick={() => onEditCalendar(calendar)}>{calendar.name} <span>{calendar.monthNames.length} месяцев · изменить</span></button>)}</div>}
+    <div className="timeline-toolbar"><label>Личная линия<select value={personFilter} onChange={event => setPersonFilter(event.target.value)}><option value="all">Все события</option>{[...characters.map(item => ({id:item.id,name:item.name})), ...entities.map(item => ({id:item.id,name:item.title}))].map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Календарь<select value={calendarFilter} onChange={event => setCalendarFilter(event.target.value)}><option value="all">Все календари</option><option value="none">Без календаря</option>{calendars.map(calendar => <option key={calendar.id} value={calendar.id}>{calendar.name}</option>)}</select></label><label>Точность даты<select value={precisionFilter} onChange={event => setPrecisionFilter(event.target.value)}><option value="all">Все события</option><option value="exact">Точная дата</option><option value="approximate">Примерная дата</option><option value="range">Период</option><option value="unknown">Дата неизвестна</option></select></label><span>{sorted.length} из {events.length} событий</span></div>
+    {sorted.length ? <div className="timeline-list">{sorted.map(event => <button className="timeline-event-card" key={event.id} onClick={() => onEdit(event)}><span className="timeline-date">{dateLabel(event)}</span><span className="timeline-event-copy"><strong>{event.title}</strong><span>{event.description || "Описание события пока не добавлено."}</span><small>{event.participantEntityIds.length ? "Участники: " + event.participantEntityIds.map(id => names.get(id) ?? "Неизвестный участник").join(", ") : "Участники не указаны"}{event.calendarId ? " · Календарь: " + (calendars.find(item => item.id === event.calendarId)?.name ?? "Неизвестный календарь") : ""}{event.locationEntityId ? " · Место: " + (names.get(event.locationEntityId) ?? "Неизвестная локация") : ""}</small></span><ArrowUpRight size={15}/></button>)}</div> : <EmptyState title={events.length ? "Нет событий с такой точностью даты" : "Хронология пока пуста"} text={events.length ? "Выбери другой фильтр, чтобы увидеть остальные события." : "Добавь первое событие — например, рождение героя, начало войны или важную встречу."}/>}
   </section>;
 }
 
@@ -706,8 +729,40 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 
-function TimelineEventForm({ initial, storyId, participants, onSave, onCancel, onDelete }: {
-  initial: TimelineEvent; storyId: string;
+
+function CalendarForm({ initial, storyId, onSave, onCancel, onDelete }: {
+  initial: CalendarDefinition; storyId: string;
+  onSave: (value: Omit<CalendarDefinition, "id">) => void; onCancel: () => void; onDelete?: () => void;
+}) {
+  const [name, setName] = useState(initial.name);
+  const [months, setMonths] = useState(initial.monthNames.join(", "));
+  const [lengths, setLengths] = useState(initial.monthLengths.join(", "));
+  const [hasYearZero, setHasYearZero] = useState(Boolean(initial.hasYearZero));
+  const [epochDescription, setEpochDescription] = useState(initial.epochDescription ?? "");
+  const [error, setError] = useState("");
+  return <form className="form-body timeline-event-form" onSubmit={event => {
+    event.preventDefault();
+    const monthNames = months.split(",").map(item => item.trim()).filter(Boolean);
+    const monthLengths = lengths.split(",").map(item => Number(item.trim()));
+    if (!name.trim() || !monthNames.length || monthNames.length !== monthLengths.length || monthLengths.some(value => !Number.isInteger(value) || value < 1 || value > 999)) {
+      setError("Укажи название, одинаковое количество названий месяцев и положительные длины месяцев.");
+      return;
+    }
+    onSave({ storyId, name: name.trim(), monthNames, monthLengths, hasYearZero, epochDescription });
+  }}>
+    <Field label="Название календаря"><input value={name} onChange={event => setName(event.target.value)} placeholder="Например, Имперское летоисчисление" required/></Field>
+    <Field label="Названия месяцев (через запятую)"><textarea rows={3} value={months} onChange={event => setMonths(event.target.value)}/></Field>
+    <Field label="Длительность месяцев в днях (через запятую)"><input value={lengths} onChange={event => setLengths(event.target.value)} placeholder="30, 30, 30, 30"/></Field>
+    <Field label="Начало летоисчисления / эпоха"><textarea rows={2} value={epochDescription} onChange={event => setEpochDescription(event.target.value)} placeholder="Например, годы считаются от основания столицы."/></Field>
+    <label className="plot-ending-toggle"><input type="checkbox" checked={hasYearZero} onChange={event => setHasYearZero(event.target.checked)}/> В календаре существует нулевой год</label>
+    {error && <p className="form-error">{error}</p>}
+    <p className="character-form-intro">Здесь задаётся структура календаря. Ввод и пересчёт дат по нестандартным календарям добавим отдельным этапом.</p>
+    <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить календарь</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить календарь</button></div>
+  </form>;
+}
+
+function TimelineEventForm({ initial, storyId, calendars, participants, onSave, onCancel, onDelete }: {
+  initial: TimelineEvent; storyId: string; calendars: CalendarDefinition[];
   participants: Array<{ id: string; label: string; kind: string }>;
   onSave: (value: Omit<TimelineEvent, "id">) => void; onCancel: () => void; onDelete?: () => void;
 }) {
@@ -718,6 +773,7 @@ function TimelineEventForm({ initial, storyId, participants, onSave, onCancel, o
   const [endDateValue, setEndDateValue] = useState(initial.endDateValue ?? "");
   const [participantEntityIds, setParticipantEntityIds] = useState<string[]>(initial.participantEntityIds ?? []);
   const [locationEntityId, setLocationEntityId] = useState(initial.locationEntityId ?? "");
+  const [calendarId, setCalendarId] = useState(initial.calendarId ?? "");
   function toggleParticipant(id: string) {
     setParticipantEntityIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
@@ -725,10 +781,11 @@ function TimelineEventForm({ initial, storyId, participants, onSave, onCancel, o
     event.preventDefault();
     if (!title.trim()) return;
     if (datePrecision === "range" && dateValue && endDateValue && endDateValue < dateValue) return;
-    onSave({ storyId, title: title.trim(), description, datePrecision, dateValue: datePrecision === "unknown" ? undefined : dateValue || undefined, endDateValue: datePrecision === "range" ? endDateValue || undefined : undefined, participantEntityIds, locationEntityId: locationEntityId || undefined });
+    onSave({ storyId, title: title.trim(), description, calendarId: calendarId || undefined, datePrecision, dateValue: datePrecision === "unknown" ? undefined : dateValue || undefined, endDateValue: datePrecision === "range" ? endDateValue || undefined : undefined, participantEntityIds, locationEntityId: locationEntityId || undefined });
   }}>
     <Field label="Название события"><input value={title} onChange={event => setTitle(event.target.value)} placeholder="Например, коронация наследника" required/></Field>
     <Field label="Описание"><textarea rows={3} value={description} onChange={event => setDescription(event.target.value)} placeholder="Что произошло и почему это важно для истории?"/></Field>
+    <Field label="Календарь"><select value={calendarId} onChange={event => setCalendarId(event.target.value)}><option value="">Без привязки</option>{calendars.map(calendar => <option key={calendar.id} value={calendar.id}>{calendar.name}</option>)}</select></Field>
     <Field label="Точность даты"><select value={datePrecision} onChange={event => setDatePrecision(event.target.value as NonNullable<TimelineEvent["datePrecision"]>)}><option value="exact">Точная дата</option><option value="approximate">Примерная дата</option><option value="range">Период</option><option value="unknown">Неизвестна</option></select></Field>
     {datePrecision !== "unknown" && <div className="timeline-date-fields"><Field label={datePrecision === "approximate" ? "Примерная дата" : "Дата"}><input type="date" value={dateValue} onChange={event => setDateValue(event.target.value)} required={datePrecision !== "unknown"}/></Field>{datePrecision === "range" && <Field label="По дату"><input type="date" value={endDateValue} min={dateValue || undefined} onChange={event => setEndDateValue(event.target.value)}/></Field>}</div>}
     <div className="timeline-participants"><b>Участники события</b>{participants.length ? <div>{participants.map(item => <label key={item.id}><input type="checkbox" checked={participantEntityIds.includes(item.id)} onChange={() => toggleParticipant(item.id)}/><span>{item.label}</span><small>{item.kind}</small></label>)}</div> : <p>Сначала добавь персонажей или материалы мира, чтобы связать их с событием.</p>}</div>
