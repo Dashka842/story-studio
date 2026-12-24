@@ -281,3 +281,20 @@ body { font-size: 16px; line-height: 1.55; }
 .plot-ending-toggle { display:flex; align-items:center; gap:9px; color:#d8cde9; font-size:13px; }
 .plot-ending-toggle input { accent-color:#a78be0; width:17px; height:17px; }
 @media(max-width:600px) { .plot-toolbar select { min-width:0; width:100%; }.plot-choice-area { padding:12px; }.plot-choice-row { align-items:flex-start; flex-direction:column; gap:4px; }.plot-scene-main { padding:13px; } }
+
+
+/* Plot variables, choice conditions and state effects. */
+.plot-variables,.plot-rule-editor { display:grid; gap:12px; padding:15px; border:1px solid #393344; border-radius:12px; background:#211e2a; }
+.plot-variables .plot-choice-heading p { margin:5px 0 0; color:#a9a4b5; font-size:12px; }
+.plot-variables .plot-choice-heading>span { color:#b9a5e8; font-size:12px; }
+.plot-variable-row { display:flex; align-items:center; gap:12px; padding:9px 11px; border:1px solid #393541; border-radius:8px; background:#191a21; }
+.plot-variable-row>span { display:grid; flex:1; gap:3px; min-width:0; }
+.plot-variable-row strong { color:#eee8fa; font-size:13px; }
+.plot-variable-row small { color:#a9a4b5; font-size:11px; overflow-wrap:anywhere; }
+.plot-variable-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding-top:10px; border-top:1px solid #383344; }
+.plot-variable-form .form-actions { grid-column:1/-1; }
+.plot-rule-editor { padding:13px; background:#1b1a23; }
+.plot-rule-row { display:grid; grid-template-columns:1.2fr 1fr 1fr auto; align-items:center; gap:8px; }
+.plot-rule-row input,.plot-rule-row select { width:100%; min-width:0; padding:9px; border:1px solid #444151; border-radius:7px; background:#121319; color:#eee; font:inherit; font-size:12px; }
+.plot-rule-row .text-button { white-space:nowrap; }
+@media(max-width:650px) { .plot-variable-form { grid-template-columns:1fr; }.plot-rule-row { grid-template-columns:1fr 1fr; }.plot-rule-row .text-button { justify-self:start; }.plot-variable-row { flex-wrap:wrap; }.plot-variable-row>span { flex-basis:100%; } }
