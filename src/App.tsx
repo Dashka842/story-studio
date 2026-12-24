@@ -538,7 +538,7 @@ function calendarDateOrdinal(calendar: CalendarDefinition, date: { year: number;
   if (!Number.isInteger(date.day) || date.day < 1 || date.day > monthLength) return null;
   const leapDaysBefore = validLeapRule ? (Math.floor((yearIndex - 1) / leap!.every) + 1) * leap!.extraDays : 0;
   const leapDaysInEarlierMonths = isLeapYear && leap && date.month > leap.month ? leap.extraDays : 0;
-  return yearIndex * yearLength + leapDaysBefore + calendar.monthLengths.slice(0, date.month - 1).reduce((sum, length) => sum + length, 0) + leapDaysInEarlierMonths + date.day - 1;
+  return (calendar.epochOffsetDays ?? 0) + yearIndex * yearLength + leapDaysBefore + calendar.monthLengths.slice(0, date.month - 1).reduce((sum, length) => sum + length, 0) + leapDaysInEarlierMonths + date.day - 1;
 }
 
 function formatCalendarDate(calendar: CalendarDefinition, date: { year: number; month: number; day: number }): string {
@@ -562,9 +562,12 @@ function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit,
   const names = new Map([...characters.map(item => [item.id, item.name] as const), ...entities.map(item => [item.id, item.title] as const)]);
   const sorted = [...events].filter(event => (precisionFilter === "all" || (event.datePrecision ?? "exact") === precisionFilter) && (calendarFilter === "all" || (event.calendarId ?? "none") === calendarFilter) && (personFilter === "all" || event.participantEntityIds.includes(personFilter)))
     .sort((a, b) => {
-      if (a.calendarId && a.calendarId === b.calendarId) {
-        const calendar = calendars.find(item => item.id === a.calendarId);
-        if (calendar && a.calendarDate && b.calendarDate) return (calendarDateOrdinal(calendar, a.calendarDate) ?? 0) - (calendarDateOrdinal(calendar, b.calendarDate) ?? 0);
+      const calendarA = calendars.find(item => item.id === a.calendarId);
+      const calendarB = calendars.find(item => item.id === b.calendarId);
+      if (calendarA && calendarB && a.calendarDate && b.calendarDate) {
+        const ordinalA = calendarDateOrdinal(calendarA, a.calendarDate);
+        const ordinalB = calendarDateOrdinal(calendarB, b.calendarDate);
+        if (ordinalA !== null && ordinalB !== null) return ordinalA - ordinalB;
       }
       return (a.dateValue || "9999").localeCompare(b.dateValue || "9999");
     });
@@ -781,6 +784,7 @@ function CalendarForm({ initial, storyId, onSave, onCancel, onDelete }: {
   const [leapMonth, setLeapMonth] = useState(String(initial.rules?.leapYear?.month ?? 1));
   const [leapExtraDays, setLeapExtraDays] = useState(String(initial.rules?.leapYear?.extraDays ?? 1));
   const [epochDescription, setEpochDescription] = useState(initial.epochDescription ?? "");
+  const [epochOffsetDays, setEpochOffsetDays] = useState(String(initial.epochOffsetDays ?? 0));
   const [error, setError] = useState("");
   return <form className="form-body timeline-event-form" onSubmit={event => {
     event.preventDefault();
@@ -791,6 +795,8 @@ function CalendarForm({ initial, storyId, onSave, onCancel, onDelete }: {
       return;
     }
     const parsedDayNames = dayNames.split(",").map(item => item.trim()).filter(Boolean);
+    const parsedEpochOffset = Number(epochOffsetDays);
+    if (!Number.isSafeInteger(parsedEpochOffset)) { setError("Смещение общей временной оси должно быть целым безопасным числом дней."); return; }
     const every = leapEvery.trim() ? Number(leapEvery) : null;
     const month = Number(leapMonth);
     const extraDays = Number(leapExtraDays);
@@ -799,7 +805,7 @@ function CalendarForm({ initial, storyId, onSave, onCancel, onDelete }: {
       return;
     }
     const rules = every === null ? undefined : { leapYear: { every, month, extraDays } };
-    onSave({ storyId, name: name.trim(), monthNames, monthLengths, dayNames: parsedDayNames, hasYearZero, epochDescription, rules });
+    onSave({ storyId, name: name.trim(), monthNames, monthLengths, dayNames: parsedDayNames, hasYearZero, epochDescription, epochOffsetDays: parsedEpochOffset, rules });
   }}>
     <Field label="Название календаря"><input value={name} onChange={event => setName(event.target.value)} placeholder="Например, Имперское летоисчисление" required/></Field>
     <Field label="Названия месяцев (через запятую)"><textarea rows={3} value={months} onChange={event => setMonths(event.target.value)}/></Field>
@@ -812,6 +818,8 @@ function CalendarForm({ initial, storyId, onSave, onCancel, onDelete }: {
       <Field label="Сколько дней добавить"><input type="number" min="1" max="999" step="1" value={leapExtraDays} onChange={event => setLeapExtraDays(event.target.value)}/></Field>
       <p className="character-form-intro">Первый год календаря считается високосным; затем високосный год повторяется через заданное число лет. Дополнительные дни добавляются в выбранный месяц.</p>
     </>}
+    <Field label="Смещение начала календаря от общей временной точки (в днях)"><input type="number" step="1" value={epochOffsetDays} onChange={event => setEpochOffsetDays(event.target.value)}/></Field>
+    <p className="character-form-intro">Календари с одинаковой общей временной точкой можно сопоставлять и сортировать в одной хронологии. Ноль означает, что первый день первого года совпадает с общей точкой.</p>
     <Field label="Начало летоисчисления / эпоха"><textarea rows={2} value={epochDescription} onChange={event => setEpochDescription(event.target.value)} placeholder="Например, годы считаются от основания столицы."/></Field>
     <label className="plot-ending-toggle"><input type="checkbox" checked={hasYearZero} onChange={event => setHasYearZero(event.target.checked)}/> В календаре существует нулевой год</label>
     {error && <p className="form-error">{error}</p>}
