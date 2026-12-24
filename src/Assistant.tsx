@@ -151,16 +151,18 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       onDataChange(prev => ({ ...prev, characters: [{ id: `character-${Date.now()}`, name: stringValue("name"), role: stringValue("role"), storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", traits: stringValue("traits"), notes: stringValue("notes") }, ...prev.characters] }));
     } else if (name === "update_character") {
       const id = stringValue("id");
+      if (!data.characters.some(item => item.id === id)) { setError("Не удалось найти персонажа для изменения. Ничего не сохранено."); return; }
       onDataChange(prev => ({ ...prev, characters: prev.characters.map(item => item.id === id ? { ...item, name: stringValue("name") || item.name, role: stringValue("role") || item.role, traits: stringValue("traits") || item.traits, notes: stringValue("notes") || item.notes } : item) }));
     } else if (name === "create_note") {
       if (!stringValue("title").trim()) { setError("Не удалось создать заметку: не указано название."); return; }
       onDataChange(prev => ({ ...prev, notes: [{ id: `note-${Date.now()}`, title: stringValue("title"), text: stringValue("text"), category: stringValue("category") || "Идея", storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", kind: stringValue("kind") === "note" ? "note" : "idea" }, ...prev.notes] }));
     } else if (name === "update_note") {
       const id = stringValue("id");
+      if (!data.notes.some(item => item.id === id)) { setError("Не удалось найти заметку для изменения. Ничего не сохранено."); return; }
       onDataChange(prev => ({ ...prev, notes: prev.notes.map(item => item.id === id ? { ...item, title: stringValue("title") || item.title, text: stringValue("text") || item.text, category: stringValue("category") || item.category, storyId: args.storyId === undefined ? item.storyId : (prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : ""), kind: stringValue("kind") === "note" ? "note" : stringValue("kind") === "idea" ? "idea" : item.kind } : item) }));
     }
     setPendingAction(null);
-    if (activeChat) updateMessages(activeChat.id, [...messages, { role: "assistant", content: "Изменение применено к материалам студии." }]);
+
   }
 
   function renameChat(id: string) {
