@@ -445,26 +445,50 @@ function BookWorkspace({ story, characters, notes, scenes, onNewScene, onEditSce
       {scenes.length ? <div className="notes-grid">{[...scenes].sort((a,b) => a.order - b.order).map((scene,index) => <button className={`note-card note-${index%3}`} key={scene.id} onClick={() => onEditScene(scene)}><div className="note-meta"><span>{scene.format === "prose" ? "Проза" : scene.format === "script" ? "Сценарий" : "Интерактивная сцена"}</span><span>{scene.status === "ready" ? "Готово" : "Черновик"}</span></div><h3>{scene.title}</h3><p>{scene.body || "Текст сцены пока не добавлен."}</p></button>)}</div> : <EmptyState title="Сюжет пока пуст" text="Создай первую сцену или главу — она появится в мастерской этой книги."/>}
     </section>}
 
-    {tab === "relations" && <section className="book-tab-content">
-      <div className="section-title-row"><div><h2>Связи мира</h2><p>Отношения персонажей и связи героев с объектами вселенной.</p></div><button className="primary-button" onClick={onNewRelation}><Plus size={15}/> Новая связь</button></div>
-      {relations.length ? <div className="relation-list">{relations.map(relation => {
-        const from = [...characters.map(item => ({ id: item.id, label: item.name })), ...entities.map(item => ({ id: item.id, label: item.title }))].find(item => item.id === relation.fromEntityId);
-        const to = [...characters.map(item => ({ id: item.id, label: item.name })), ...entities.map(item => ({ id: item.id, label: item.title }))].find(item => item.id === relation.toEntityId);
-        return <button className="relation-card" key={relation.id} onClick={() => onEditRelation(relation)}>
-          <span className="relation-endpoint">{from?.label ?? "Неизвестный объект"}</span>
-          <span className="relation-middle"><b>{relation.type}</b><small>{relation.direction === "undirected" ? "взаимная связь" : "направленная связь"}</small></span>
-          <span className="relation-arrow">{relation.direction === "undirected" ? "↔" : "→"}</span>
-          <span className="relation-endpoint">{to?.label ?? "Неизвестный объект"}</span>
-          {relation.description && <span className="relation-description">{relation.description}</span>}
-        </button>;
-      })}</div> : <EmptyState title="Связей пока нет" text="Создай первую связь между персонажами или объектами мира."/>}
-    </section>}
+    {tab === "relations" && <RelationsPanel relations={relations} characters={characters} entities={entities} onNewRelation={onNewRelation} onEditRelation={onEditRelation}/>}
     {tab === "map" && <RelationshipMap storyId={story.id} characters={characters} entities={entities} relations={relations} layout={mapLayout} onSaveLayout={onSaveMapLayout}/>}
     {tab === "world" && <section className="book-tab-content">
       <div className="section-title-row"><div><h2>Энциклопедия мира</h2><p>Локации, организации, предметы и пользовательские типы материалов.</p></div><div className="section-actions"><button className="secondary-button" onClick={() => { const name = window.prompt("Название нового типа материала"); if (name?.trim()) onCreateEntityType(name.trim()); }}>Создать тип</button><button className="primary-button" onClick={onNewEntity}><Plus size={15}/> Новый материал</button></div></div>
       <div className="world-type-strip"><button className={typeFilter === "all" ? "active" : ""} onClick={() => setTypeFilter("all")}><span>Все материалы</span><small>{entities.length}</small></button>{[...WORLD_ENTITY_TYPES, ...entityTypes.map(type => ({ id: type.id, label: type.name }))].map(type => <button className={typeFilter === type.id ? "active" : ""} key={type.id} onClick={() => setTypeFilter(type.id)}><span>{type.label}</span><small>{entities.filter(entity => entity.typeId === type.id).length}</small></button>)}</div>
       {visibleEntities.length ? <div className="world-entity-grid">{visibleEntities.map(entity => <button className="world-entity-card" key={entity.id} onClick={() => onEditEntity(entity)}><div className="world-entity-kind">{WORLD_ENTITY_TYPES.find(type => type.id === entity.typeId)?.label ?? entityTypes.find(type => type.id === entity.typeId)?.name ?? "Пользовательский тип"}</div><h3>{entity.title}</h3><p>{typeof entity.fields.description === "string" ? entity.fields.description : "Описание пока не добавлено."}</p>{entity.tags.length > 0 && <div className="world-entity-tags">{entity.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}<span className="world-entity-open">Открыть карточку <ArrowUpRight size={13}/></span></button>)}</div> : <EmptyState title={entities.length ? "В этой категории пока пусто" : "Энциклопедия пока пуста"} text={entities.length ? "Выбери другую категорию или добавь новый материал." : "Добавь первую локацию, организацию, предмет или событие — и собери собственную базу знаний."}/>}
     </section>}
+  </section>;
+}
+
+function RelationsPanel({ relations, characters, entities, onNewRelation, onEditRelation }: {
+  relations: Relation[]; characters: Character[]; entities: KnowledgeEntity[];
+  onNewRelation: () => void; onEditRelation: (relation: Relation) => void;
+}) {
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [tagFilter, setTagFilter] = useState("");
+  const endpoints = [...characters.map(item => ({ id: item.id, label: item.name })), ...entities.map(item => ({ id: item.id, label: item.title }))];
+  const filtered = relations.filter(relation =>
+    (typeFilter === "all" || relation.type === typeFilter) &&
+    (statusFilter === "all" || (relation.status ?? "active") === statusFilter) &&
+    (!tagFilter.trim() || (relation.tags ?? []).some(tag => tag.toLowerCase().includes(tagFilter.trim().toLowerCase())))
+  );
+  const types = Array.from(new Set(relations.map(item => item.type))).sort((a,b) => a.localeCompare(b, "ru"));
+  return <section className="book-tab-content">
+    <div className="section-title-row"><div><h2>Связи мира</h2><p>Связи персонажей и любых объектов мира с дополнительными свойствами и фильтрами.</p></div><button className="primary-button" onClick={onNewRelation}><Plus size={15}/> Новая связь</button></div>
+    {relations.length > 0 && <div className="relation-filters">
+      <Field label="Тип связи"><select value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="all">Все типы</option>{types.map(type => <option key={type} value={type}>{type}</option>)}</select></Field>
+      <Field label="Состояние"><select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">Любое состояние</option><option value="active">Действует</option><option value="strained">Напряжённая</option><option value="ended">Прекратилась</option></select></Field>
+      <Field label="Поиск по тегу"><input value={tagFilter} onChange={event => setTagFilter(event.target.value)} placeholder="Например, тайна"/></Field>
+    </div>}
+    {filtered.length ? <div className="relation-list">{filtered.map(relation => {
+      const from = endpoints.find(item => item.id === relation.fromEntityId);
+      const to = endpoints.find(item => item.id === relation.toEntityId);
+      const status = relation.status ?? "active";
+      return <button className="relation-card" key={relation.id} onClick={() => onEditRelation(relation)}>
+        <span className="relation-endpoint">{from?.label ?? "Неизвестный объект"}</span>
+        <span className="relation-middle"><b>{relation.type}</b><small>{relation.direction === "undirected" ? "взаимная связь" : "направленная связь"}</small><small>{status === "strained" ? "Напряжённая" : status === "ended" ? "Прекратилась" : "Действует"} · сила {relation.strength ?? 3}/5</small></span>
+        <span className="relation-arrow">{relation.direction === "undirected" ? "↔" : "→"}</span>
+        <span className="relation-endpoint">{to?.label ?? "Неизвестный объект"}</span>
+        {relation.description && <span className="relation-description">{relation.description}</span>}
+        {(relation.tags ?? []).length > 0 && <span className="relation-description">Теги: {(relation.tags ?? []).join(", ")}</span>}
+      </button>;
+    })}</div> : <EmptyState title={relations.length ? "Нет связей по выбранным фильтрам" : "Связей пока нет"} text={relations.length ? "Измени фильтры, чтобы увидеть другие связи." : "Создай первую связь между персонажами или объектами мира."}/>}
   </section>;
 }
 
@@ -609,13 +633,19 @@ function RelationForm({ initial, storyId, endpoints, onSave, onCancel, onDelete 
   const [direction, setDirection] = useState<Relation["direction"]>(initial.direction ?? "directed");
   const [description, setDescription] = useState(initial.description ?? "");
   const [visibility, setVisibility] = useState<Relation["visibility"]>(initial.visibility ?? "author");
+  const [status, setStatus] = useState<NonNullable<Relation["status"]>>(initial.status ?? "active");
+  const [strength, setStrength] = useState(initial.strength ?? 3);
+  const [tags, setTags] = useState((initial.tags ?? []).join(", "));
+  const [notes, setNotes] = useState(initial.notes ?? "");
   const presetTypes = ["Родственники", "Друзья", "Влюблены", "Враги", "Союзники", "Учитель и ученик", "Работают вместе", "Принадлежит организации", "Находится в локации", "Владеет предметом", "Знакомы"];
   const [customType, setCustomType] = useState(presetTypes.includes(initial.type) ? "" : initial.type);
   const chosenType = presetTypes.includes(type) ? type : "custom";
   return <form className="form-body relation-form" onSubmit={event => {
     event.preventDefault();
     if (!fromEntityId || !toEntityId || fromEntityId === toEntityId) return;
-    onSave({ storyId, fromEntityId, toEntityId, type: chosenType === "custom" ? customType.trim() : type, direction, description, visibility });
+    const relationType = chosenType === "custom" ? customType.trim() : type;
+    if (!relationType) return;
+    onSave({ storyId, fromEntityId, toEntityId, type: relationType, direction, description, visibility, status, strength, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean), notes });
   }}>
     <Field label="От кого / от чего"><select value={fromEntityId} onChange={event => setFromEntityId(event.target.value)} required><option value="">Выбери персонажа или объект</option>{endpoints.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
     <Field label="К кому / к чему"><select value={toEntityId} onChange={event => setToEntityId(event.target.value)} required><option value="">Выбери персонажа или объект</option>{endpoints.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
@@ -623,6 +653,10 @@ function RelationForm({ initial, storyId, endpoints, onSave, onCancel, onDelete 
     {chosenType === "custom" && <Field label="Название своей связи"><input value={customType} onChange={event => setCustomType(event.target.value)} placeholder="Например, тайно покровительствует" required/></Field>}
     <Field label="Направление"><select value={direction} onChange={event => setDirection(event.target.value as Relation["direction"])}><option value="directed">Направленная (А → Б)</option><option value="undirected">Взаимная (А ↔ Б)</option></select></Field>
     <Field label="Описание"><textarea rows={3} value={description} onChange={event => setDescription(event.target.value)} placeholder="Как проявляется эта связь? Что о ней важно знать?"/></Field>
+    <Field label="Состояние связи"><select value={status} onChange={event => setStatus(event.target.value as NonNullable<Relation["status"]>)}><option value="active">Действует</option><option value="strained">Напряжённая</option><option value="ended">Прекратилась</option></select></Field>
+    <Field label={`Сила связи: ${strength} из 5`}><input type="range" min="1" max="5" step="1" value={strength} onChange={event => setStrength(Number(event.target.value))}/></Field>
+    <Field label="Теги (через запятую)"><input value={tags} onChange={event => setTags(event.target.value)} placeholder="например, тайна, конфликт, семья"/></Field>
+    <Field label="Внутренние заметки автора"><textarea rows={3} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Сюжетные детали, скрытые причины, что важно помнить автору…"/></Field>
     <Field label="Кто может видеть"><select value={visibility} onChange={event => setVisibility(event.target.value as Relation["visibility"])}><option value="author">Только автор</option><option value="reader">Можно показывать читателю</option></select></Field>
     <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить связь</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
