@@ -360,7 +360,7 @@ function BookWorkspace({ story, characters, notes, entities, relations, onNewRel
   onNewCharacter: () => void; onEditCharacter: (character: Character) => void;
   onNewNote: () => void; onEditNote: (note: Note) => void; onNewEntity: () => void; onEditEntity: (entity: KnowledgeEntity) => void; onOpenAssistant: () => void;
 }) {
-  const [tab, setTab] = useState<"overview" | "characters" | "notes" | "world" | "relations">("overview");
+  const [tab, setTab] = useState<"overview" | "characters" | "notes" | "world" | "relations" | "map">("overview");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const visibleEntities = typeFilter === "all" ? entities : entities.filter(entity => entity.typeId === typeFilter);
   return <section className="book-workspace">
@@ -383,6 +383,7 @@ function BookWorkspace({ story, characters, notes, entities, relations, onNewRel
       <button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}>Заметки и идеи <span>{notes.length}</span></button>
       <button className={tab === "world" ? "active" : ""} onClick={() => setTab("world")}>Энциклопедия <span>{entities.length}</span></button>
       <button className={tab === "relations" ? "active" : ""} onClick={() => setTab("relations")}>Связи <span>{relations.length}</span></button>
+      <button className={tab === "map" ? "active" : ""} onClick={() => setTab("map")}>Карта</button>
     </div>
     {tab === "overview" && <>
       <div className="book-stat-grid">
@@ -428,11 +429,78 @@ function BookWorkspace({ story, characters, notes, entities, relations, onNewRel
         </button>;
       })}</div> : <EmptyState title="Связей пока нет" text="Создай первую связь между персонажами или объектами мира."/>}
     </section>}
+    {tab === "map" && <RelationshipMap characters={characters} entities={entities} relations={relations}/>}
     {tab === "world" && <section className="book-tab-content">
       <div className="section-title-row"><div><h2>Энциклопедия мира</h2><p>Локации, организации, предметы и другие элементы вселенной этой книги.</p></div><button className="primary-button" onClick={onNewEntity}><Plus size={15}/> Новый материал</button></div>
       <div className="world-type-strip"><button className={typeFilter === "all" ? "active" : ""} onClick={() => setTypeFilter("all")}><span>Все материалы</span><small>{entities.length}</small></button>{WORLD_ENTITY_TYPES.map(type => <button className={typeFilter === type.id ? "active" : ""} key={type.id} onClick={() => setTypeFilter(type.id)}><span>{type.label}</span><small>{entities.filter(entity => entity.typeId === type.id).length}</small></button>)}</div>
       {visibleEntities.length ? <div className="world-entity-grid">{visibleEntities.map(entity => <button className="world-entity-card" key={entity.id} onClick={() => onEditEntity(entity)}><div className="world-entity-kind">{WORLD_ENTITY_TYPES.find(type => type.id === entity.typeId)?.label ?? "Пользовательский тип"}</div><h3>{entity.title}</h3><p>{typeof entity.fields.description === "string" ? entity.fields.description : "Описание пока не добавлено."}</p>{entity.tags.length > 0 && <div className="world-entity-tags">{entity.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}<span className="world-entity-open">Открыть карточку <ArrowUpRight size={13}/></span></button>)}</div> : <EmptyState title={entities.length ? "В этой категории пока пусто" : "Энциклопедия пока пуста"} text={entities.length ? "Выбери другую категорию или добавь новый материал." : "Добавь первую локацию, организацию, предмет или событие — и собери собственную базу знаний."}/>}
     </section>}
+  </section>;
+}
+
+function RelationshipMap({ characters, entities, relations }: {
+  characters: Character[]; entities: KnowledgeEntity[]; relations: Relation[];
+}) {
+  const endpoints = useMemo(() => [
+    ...characters.map(item => ({ id: item.id, label: item.name, kind: "Персонаж" })),
+    ...entities.map(item => ({ id: item.id, label: item.title, kind: WORLD_ENTITY_TYPES.find(type => type.id === item.typeId)?.label ?? "Материал мира" }))
+  ], [characters, entities]);
+  const endpointById = useMemo(() => new Map(endpoints.map(item => [item.id, item])), [endpoints]);
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [selectedRelationId, setSelectedRelationId] = useState<string | null>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const filteredRelations = useMemo(() => relations.filter(item =>
+    (typeFilter === "all" || item.type === typeFilter) &&
+    endpointById.has(item.fromEntityId) && endpointById.has(item.toEntityId)
+  ), [relations, typeFilter, endpointById]);
+  const connectedIds = useMemo(() => Array.from(new Set(filteredRelations.flatMap(item => [item.fromEntityId, item.toEntityId]))), [filteredRelations]);
+  const nodes = connectedIds.map(id => endpointById.get(id)!).filter(Boolean);
+  const positions = useMemo(() => {
+    const centerX = 400, centerY = 220, radiusX = nodes.length > 7 ? 285 : 245, radiusY = nodes.length > 7 ? 165 : 145;
+    return new Map(nodes.map((node, index) => {
+      const angle = nodes.length === 1 ? -Math.PI / 2 : (Math.PI * 2 * index / nodes.length) - Math.PI / 2;
+      return [node.id, { x: centerX + Math.cos(angle) * radiusX, y: centerY + Math.sin(angle) * radiusY }];
+    }));
+  }, [connectedIds.join("|")]);
+  const selectedRelation = filteredRelations.find(item => item.id === selectedRelationId) ?? null;
+  const selectedNode = endpointById.get(selectedNodeId ?? "") ?? null;
+  const relationTypes = Array.from(new Set(relations.map(item => item.type).filter(Boolean))).sort((a,b) => a.localeCompare(b, "ru"));
+  return <section className="book-tab-content relationship-map-section">
+    <div className="section-title-row"><div><h2>Карта отношений</h2><p>Визуальная схема связей между персонажами и элементами мира.</p></div><span className="map-counter">{filteredRelations.length} связей · {nodes.length} узлов</span></div>
+    {relations.length === 0 ? <EmptyState title="Пока нечего отображать" text="Добавь связи в разделе «Связи» — они автоматически появятся на карте."/> : <>
+      <div className="map-toolbar"><label>Показывать связи<select value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setSelectedRelationId(null); }}><option value="all">Все типы</option>{relationTypes.map(type => <option key={type} value={type}>{type}</option>)}</select></label><span>Нажми на узел или связь, чтобы посмотреть подробности.</span></div>
+      {filteredRelations.length === 0 ? <EmptyState title="Нет связей этого типа" text="Выбери другой тип в фильтре или верни отображение всех связей."/> : <>
+        <div className="relationship-canvas">
+          <svg viewBox="0 0 800 440" role="img" aria-label="Граф отношений персонажей и объектов мира">
+            <defs><marker id="relation-arrowhead" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#aa91df"/></marker></defs>
+            {filteredRelations.map(relation => {
+              const from = positions.get(relation.fromEntityId), to = positions.get(relation.toEntityId);
+              if (!from || !to) return null;
+              const midpoint = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+              return <g key={relation.id} className={selectedRelationId === relation.id ? "map-edge selected" : "map-edge"} onClick={() => { setSelectedRelationId(relation.id); setSelectedNodeId(null); }} role="button" tabIndex={0} aria-label={`${relation.type}: ${endpointById.get(relation.fromEntityId)?.label} — ${endpointById.get(relation.toEntityId)?.label}`} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedRelationId(relation.id); setSelectedNodeId(null); } }}>
+                <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} markerEnd={relation.direction === "undirected" ? undefined : "url(#relation-arrowhead)"}/>
+                <rect x={midpoint.x - 54} y={midpoint.y - 12} width="108" height="24" rx="8"/>
+                <text x={midpoint.x} y={midpoint.y + 4} textAnchor="middle">{relation.type.length > 18 ? relation.type.slice(0, 17) + "…" : relation.type}</text>
+              </g>;
+            })}
+            {nodes.map((node, index) => {
+              const point = positions.get(node.id)!;
+              return <g key={node.id} className={selectedNodeId === node.id ? "map-node selected" : "map-node"} onClick={() => { setSelectedNodeId(node.id); setSelectedRelationId(null); }} role="button" tabIndex={0} aria-label={node.label} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedNodeId(node.id); setSelectedRelationId(null); } }}>
+                <circle cx={point.x} cy={point.y} r="31"/>
+                <text x={point.x} y={point.y + 4} textAnchor="middle">{node.label.slice(0, 2).toUpperCase()}</text>
+                <text className="map-node-label" x={point.x} y={point.y + 48} textAnchor="middle">{node.label.length > 22 ? node.label.slice(0, 21) + "…" : node.label}</text>
+              </g>;
+            })}
+          </svg>
+        </div>
+        <div className="map-inspector">
+          {selectedRelation ? <><div><small>ВЫБРАННАЯ СВЯЗЬ</small><h3>{endpointById.get(selectedRelation.fromEntityId)?.label} {selectedRelation.direction === "undirected" ? "↔" : "→"} {endpointById.get(selectedRelation.toEntityId)?.label}</h3><b>{selectedRelation.type}</b><p>{selectedRelation.description || "Описание этой связи пока не добавлено."}</p></div><span>{selectedRelation.visibility === "reader" ? "Можно показывать читателю" : "Только автор"}</span></>
+          : selectedNode ? <><div><small>{selectedNode.kind.toUpperCase()}</small><h3>{selectedNode.label}</h3><p>Связей на карте: {filteredRelations.filter(item => item.fromEntityId === selectedNode.id || item.toEntityId === selectedNode.id).length}</p></div><button className="text-button" onClick={() => setSelectedNodeId(null)}>Снять выделение</button></>
+          : <p>Выбери узел или линию на карте, чтобы увидеть подробности.</p>}
+        </div>
+        <div className="map-relation-list">{filteredRelations.map(relation => <button key={relation.id} className={selectedRelationId === relation.id ? "active" : ""} onClick={() => { setSelectedRelationId(relation.id); setSelectedNodeId(null); }}><span>{endpointById.get(relation.fromEntityId)?.label} {relation.direction === "undirected" ? "↔" : "→"} {endpointById.get(relation.toEntityId)?.label}</span><b>{relation.type}</b></button>)}</div>
+      </>}
+    </>}
   </section>;
 }
 
