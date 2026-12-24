@@ -237,3 +237,15 @@ body { font-size: 16px; line-height: 1.55; }
 
 .map-controls .map-save-button { width:auto; padding:0 11px; font-size:11px; border-color:#7964a4; background:#39304b; color:#f0e8ff; }
 .map-controls .map-save-button:hover { background:#4a3b61; }
+
+
+/* Extended relation metadata and list filters. */
+.relation-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0 0 18px; padding:14px; border:1px solid #393344; border-radius:12px; background:#211e2a; }
+.relation-filters .form-field { min-width:0; }
+.relation-filters .form-field span { color:#bdb4ce; font-size:12px; }
+.relation-filters input, .relation-filters select { width:100%; min-width:0; }
+.relation-card .relation-middle small+small { margin-top:4px; color:#b7a5d6; }
+.relation-form input[type="range"] { width:100%; accent-color:#aa91df; }
+@media(max-width:650px) {
+  .relation-filters { grid-template-columns:1fr; }
+}
