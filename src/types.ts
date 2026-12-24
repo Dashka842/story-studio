@@ -23,6 +23,12 @@ export type Character = {
   goals?: string;
   fears?: string;
   secrets?: string;
+  /** Universe where this character version belongs; missing means legacy canon. */
+  universeId?: string;
+  /** Canonical character ID when this record is an alternate-universe override. */
+  baseCharacterId?: string;
+  /** UI-only source record pointer used to edit an override while preserving its canonical identity. */
+  sourceRecordId?: string;
 };
 export type Note = { id: string; title: string; text: string; category: string; storyId: string; kind?: "idea" | "note" };
 export type ChatMessage = { role: "user" | "assistant"; content: string };
