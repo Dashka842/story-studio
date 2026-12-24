@@ -6,7 +6,7 @@ import {
   LayoutDashboard, FileText, Bot
 } from "lucide-react";
 import Assistant from "./Assistant";
-import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotScene, Relation, RelationshipMapLayout, Story } from "./types";
+import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, Relation, RelationshipMapLayout, Story } from "./types";
 import { loadData, saveData } from "./storage";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
@@ -60,13 +60,14 @@ export default function App() {
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [modal, setModal] = useState<"story" | "character" | "note" | "entity" | "relation" | "scene" | null>(null);
+  const [modal, setModal] = useState<"story" | "character" | "note" | "entity" | "relation" | "scene" | "choice" | null>(null);
   const [editingStory, setEditingStory] = useState<Story | null>(null);
   const [editingCharacter, setEditingCharacter] = useState<Character | null>(null);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [editingEntity, setEditingEntity] = useState<KnowledgeEntity | null>(null);
   const [editingRelation, setEditingRelation] = useState<Relation | null>(null);
   const [editingScene, setEditingScene] = useState<PlotScene | null>(null);
+  const [editingChoice, setEditingChoice] = useState<PlotChoice | null>(null);
 
   useEffect(() => saveData(data), [data]);
 
@@ -86,6 +87,11 @@ export default function App() {
     const storyId = selectedStoryId ?? data.stories[0]?.id ?? "";
     setEditingScene(scene ?? { id: "", storyId, title: "", body: "", format: "prose", order: (data.scenes ?? []).filter(item => item.storyId === storyId).length, status: "draft", tags: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
     setModal("scene");
+  }
+
+  function openChoice(sceneId: string, choice?: PlotChoice) {
+    setEditingChoice(choice ?? { id: "", sceneId, label: "", targetSceneId: "", conditions: [], effects: [] });
+    setModal("choice");
   }
 
   function openRelation(relation?: Relation) {
@@ -139,6 +145,7 @@ export default function App() {
     setEditingEntity(null);
     setEditingRelation(null);
     setEditingScene(null);
+    setEditingChoice(null);
   }
 
   function saveStory(form: Omit<Story, "id" | "updatedAt">) {
@@ -199,6 +206,20 @@ export default function App() {
       const scenes = prev.scenes ?? [];
       return { ...prev, scenes: editingScene?.id ? scenes.map(item => item.id === editingScene.id ? { ...item, ...form, updatedAt: now } : item) : [{ ...form, id: uid(), createdAt: now, updatedAt: now }, ...scenes] };
     });
+    closeModal();
+  }
+
+  function saveChoice(form: Omit<PlotChoice, "id">) {
+    setData(prev => {
+      const choices = prev.choices ?? [];
+      return { ...prev, choices: editingChoice?.id ? choices.map(item => item.id === editingChoice.id ? { ...item, ...form } : item) : [{ ...form, id: uid() }, ...choices] };
+    });
+    closeModal();
+  }
+
+  function deleteScene(id: string) {
+    if (!confirm("Удалить сцену? Связанные с ней выборы тоже будут удалены.")) return;
+    setData(prev => ({ ...prev, scenes: (prev.scenes ?? []).filter(item => item.id !== id), choices: (prev.choices ?? []).filter(item => item.sceneId !== id && item.targetSceneId !== id) }));
     closeModal();
   }
 
@@ -297,7 +318,7 @@ export default function App() {
           {section === "commonIdeas" && <Ideas notes={data.notes.filter(n => !n.storyId && n.kind === "idea")} stories={data.stories} onNew={() => { setEditingNote({ id: "", title: "", text: "", category: "Идея", storyId: "", kind: "idea" }); setModal("note"); }} onEdit={openNote}/>}
           {section === "commonNotes" && <Ideas notes={data.notes.filter(n => !n.storyId && n.kind !== "idea")} stories={data.stories} onNew={() => { setEditingNote({ id: "", title: "", text: "", category: "Заметка", storyId: "", kind: "note" }); setModal("note"); }} onEdit={openNote}/>}
           {section === "trash" && <TrashPage entries={data.trash} onRestore={entry => setData(prev => { const payload = entry.payload as any; const next = { ...prev, trash: prev.trash.filter(x => x.id !== entry.id) }; if (entry.type === "story") next.stories = [payload, ...prev.stories]; else if (entry.type === "character") next.characters = [payload, ...prev.characters]; else next.notes = [payload, ...prev.notes]; return next; })} onPermanentDelete={id => setData(prev => { const entry = prev.trash.find(x => x.id === id); return { ...prev, trash: prev.trash.filter(x => x.id !== id), ...(entry?.type === "story" ? { characters: prev.characters.map(x => x.storyId === (entry.payload as Story).id ? { ...x, storyId: "" } : x), notes: prev.notes.map(x => x.storyId === (entry.payload as Story).id ? { ...x, storyId: "" } : x) } : {}) }; })}/>}
-          {section === "plot" && <Placeholder icon={GitBranch} title="Сюжетный редактор" description="Здесь появится визуальная карта сцен, выборов, условий и концовок." detail="На следующем этапе добавим редактор ветвлений на основе React Flow."/>}
+          {section === "plot" && <PlotEditor stories={data.stories} scenes={data.scenes ?? []} choices={data.choices ?? []} selectedStoryId={selectedStoryId} onStoryChange={setSelectedStoryId} onNewScene={() => { if (selectedStoryId) openScene(); }} onEditScene={openScene} onDeleteScene={deleteScene} onNewChoice={sceneId => openChoice(sceneId)} onEditChoice={(sceneId, choice) => openChoice(sceneId, choice)}/>}
           {section === "world" && <Placeholder icon={Globe2} title="Энциклопедия мира" description="Собирай в одном месте страны, города, правила магии, исторические события и локации." detail="Раздел будет связан с историями и персонажами."/>}
           {section === "assets" && <Placeholder icon={Image} title="Библиотека иллюстраций" description="Портреты героев, фоны сцен, предметы и визуальные референсы." detail="Позже добавим загрузку изображений и привязку к персонажам и сценам."/>}
           {section === "assistant" && <Assistant data={data} onDataChange={setData}/> }
@@ -309,12 +330,13 @@ export default function App() {
         </div>
       </main>
 
-      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter?.id ? "Редактировать персонажа" : "Новый персонаж") : modal === "note" ? (editingNote?.id ? "Редактировать заметку" : "Новая заметка") : modal === "entity" ? (editingEntity?.id ? "Редактировать материал мира" : "Новый материал мира") : (modal === "scene" ? (editingScene?.id ? "Редактировать сцену" : "Новая сцена") : (editingRelation?.id ? "Редактировать связь" : "Новая связь"))} onClose={closeModal}>
+      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter?.id ? "Редактировать персонажа" : "Новый персонаж") : modal === "note" ? (editingNote?.id ? "Редактировать заметку" : "Новая заметка") : modal === "entity" ? (editingEntity?.id ? "Редактировать материал мира" : "Новый материал мира") : (modal === "scene" ? (editingScene?.id ? "Редактировать сцену" : "Новая сцена") : modal === "choice" ? (editingChoice?.id ? "Редактировать выбор" : "Новый выбор") : (editingRelation?.id ? "Редактировать связь" : "Новая связь"))} onClose={closeModal}>
         {modal === "story" && <StoryForm initial={editingStory} onSave={saveStory} onCancel={closeModal} onDelete={editingStory ? () => deleteStory(editingStory.id) : undefined}/>}
         {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} onSave={saveCharacter} onCancel={closeModal} onDelete={editingCharacter ? () => deleteCharacter(editingCharacter.id) : undefined}/>}
         {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote?.id ? () => deleteNote(editingNote.id) : undefined}/>}
         {modal === "entity" && editingEntity && <WorldEntityForm initial={editingEntity} storyId={selectedStoryId ?? editingEntity.storyId} entityTypes={[...WORLD_ENTITY_TYPES, ...(data.entityTypes ?? []).filter(item => !item.archived && (!item.storyId || item.storyId === (selectedStoryId ?? editingEntity.storyId))).map(item => ({ id: item.id, label: item.name }))]} fieldTemplates={(data.entityFieldTemplates ?? []).filter(template => template.storyId === (selectedStoryId ?? editingEntity.storyId))} onSave={saveEntity} onSaveTemplate={saveEntityFieldTemplate} onCancel={closeModal} onArchive={editingEntity.id ? () => archiveEntity(editingEntity.id) : undefined}/>}
-        {modal === "scene" && editingScene && <PlotSceneForm initial={editingScene} storyId={selectedStoryId ?? editingScene.storyId} onSave={saveScene} onCancel={closeModal}/>}
+        {modal === "scene" && editingScene && <PlotSceneForm initial={editingScene} storyId={selectedStoryId ?? editingScene.storyId} onSave={saveScene} onCancel={closeModal} onDelete={editingScene.id ? () => deleteScene(editingScene.id) : undefined}/>}
+        {modal === "choice" && editingChoice && <PlotChoiceForm initial={editingChoice} scenes={(data.scenes ?? []).filter(item => item.storyId === (selectedStoryId ?? editingScene?.storyId))} onSave={saveChoice} onCancel={closeModal}/>}
         {modal === "relation" && editingRelation && <RelationForm initial={editingRelation} storyId={selectedStoryId ?? editingRelation.storyId} endpoints={[...data.characters.filter(item => item.storyId === (selectedStoryId ?? editingRelation.storyId)).map(item => ({ id: item.id, label: item.name })), ...(data.entities ?? []).filter(item => item.storyId === (selectedStoryId ?? editingRelation.storyId) && !item.archived).map(item => ({ id: item.id, label: item.title }))]} onSave={saveRelation} onCancel={closeModal} onDelete={editingRelation.id ? () => deleteRelation(editingRelation.id) : undefined}/>}
       </Modal>}
     </div>
@@ -674,27 +696,79 @@ function RelationForm({ initial, storyId, endpoints, onSave, onCancel, onDelete 
   </form>;
 }
 
-function PlotSceneForm({ initial, storyId, onSave, onCancel }: {
+function PlotEditor({ stories, scenes, choices, selectedStoryId, onStoryChange, onNewScene, onEditScene, onDeleteScene, onNewChoice, onEditChoice }: {
+  stories: Story[]; scenes: PlotScene[]; choices: PlotChoice[]; selectedStoryId: string | null;
+  onStoryChange: (id: string) => void; onNewScene: () => void; onEditScene: (scene: PlotScene) => void;
+  onDeleteScene: (id: string) => void; onNewChoice: (sceneId: string) => void; onEditChoice: (sceneId: string, choice: PlotChoice) => void;
+}) {
+  const story = stories.find(item => item.id === selectedStoryId) ?? stories[0];
+  const storyScenes = scenes.filter(item => item.storyId === story?.id && item.status !== "archived").sort((a,b) => a.order-b.order);
+  const grouped = storyScenes.reduce<Record<string, PlotScene[]>>((result, scene) => {
+    const key = scene.chapter?.trim() || "Без названия главы";
+    (result[key] ??= []).push(scene);
+    return result;
+  }, {});
+  const sceneNames = new Map(storyScenes.map(scene => [scene.id, scene.title]));
+  return <section className="plot-editor">
+    <PageHeading eyebrow="СТРУКТУРА ИСТОРИИ" title="Сюжетный редактор" description="Собирай историю из глав и сцен, отмечай концовки и соединяй сцены выборами." action={story && <button className="primary-button" onClick={onNewScene}><Plus size={15}/> Новая сцена</button>}/>
+    {stories.length === 0 ? <EmptyState title="Сначала создай историю" text="Сюжетные сцены должны принадлежать конкретной книге."/> : <>
+      <div className="plot-toolbar"><label>История<select value={story?.id ?? ""} onChange={event => onStoryChange(event.target.value)}>{stories.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><span>{storyScenes.length} сцен · {new Set(storyScenes.map(item => item.chapter).filter(Boolean)).size} глав · {storyScenes.filter(item => item.isEnding).length} концовок</span></div>
+      {storyScenes.length === 0 ? <EmptyState title="Сюжет пока пуст" text="Добавь первую сцену. Затем можно будет связать её с другими сценами через выборы."/> :
+        Object.entries(grouped).map(([chapter, chapterScenes]) => <section className="plot-chapter" key={chapter}>
+          <div className="plot-chapter-heading"><h2>{chapter}</h2><span>{chapterScenes.length} сцен</span></div>
+          <div className="plot-scene-list">{chapterScenes.map((scene,index) => {
+            const sceneChoices = choices.filter(choice => choice.sceneId === scene.id);
+            return <article className="plot-scene-card" key={scene.id}>
+              <button className="plot-scene-main" onClick={() => onEditScene(scene)}><span className="plot-scene-number">{index+1}</span><span className="plot-scene-copy"><strong>{scene.title}</strong><small>{scene.format === "prose" ? "Проза" : scene.format === "script" ? "Сценарий" : "Интерактивная сцена"} · {scene.status === "ready" ? "Готово" : "Черновик"}</small><span>{scene.body || "Текст сцены пока не добавлен."}</span></span>{scene.isEnding && <em>Концовка</em>}</button>
+              <div className="plot-choice-area"><div className="plot-choice-heading"><b>Выборы и переходы</b><button className="text-button" onClick={() => onNewChoice(scene.id)}><Plus size={14}/> Добавить выбор</button></div>
+                {sceneChoices.length ? sceneChoices.map(choice => <button className="plot-choice-row" key={choice.id} onClick={() => onEditChoice(scene.id, choice)}><span>{choice.label}</span><small>→ {choice.targetSceneId ? sceneNames.get(choice.targetSceneId) ?? "Сцена из другой истории" : "Переход не задан"}</small></button>) : <p className="plot-choice-empty">Пока нет выборов. Добавь вариант действия читателя и укажи следующую сцену.</p>}
+              </div>
+            </article>;
+          })}</div>
+        </section>)
+      }
+    </>}
+  </section>;
+}
+
+function PlotChoiceForm({ initial, scenes, onSave, onCancel }: {
+  initial: PlotChoice; scenes: PlotScene[]; onSave: (value: Omit<PlotChoice, "id">) => void; onCancel: () => void;
+}) {
+  const [label,setLabel]=useState(initial.label);
+  const [targetSceneId,setTargetSceneId]=useState(initial.targetSceneId ?? "");
+  return <form className="form-body" onSubmit={event => { event.preventDefault(); if (!label.trim()) return; onSave({ sceneId: initial.sceneId, label: label.trim(), targetSceneId: targetSceneId || undefined, conditions: initial.conditions ?? [], effects: initial.effects ?? [] }); }}>
+    <Field label="Текст выбора"><input autoFocus value={label} onChange={event => setLabel(event.target.value)} placeholder="Например, Довериться незнакомцу" required/></Field>
+    <Field label="Следующая сцена"><select value={targetSceneId} onChange={event => setTargetSceneId(event.target.value)}><option value="">Не задана (концовка или переход позже)</option>{scenes.filter(scene => scene.id !== initial.sceneId).map(scene => <option key={scene.id} value={scene.id}>{scene.chapter ? scene.chapter + " — " : ""}{scene.title}</option>)}</select></Field>
+    <p className="form-hint">Условия и последствия выбора подключим отдельным этапом. Сейчас сохраняется сам вариант и переход.</p>
+    <div className="form-actions"><button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить выбор</button></div>
+  </form>;
+}
+
+function PlotSceneForm({ initial, storyId, onSave, onCancel, onDelete }: {
   initial: PlotScene; storyId: string;
   onSave: (value: Omit<PlotScene, "id" | "createdAt" | "updatedAt">) => void;
-  onCancel: () => void;
+  onCancel: () => void; onDelete?: () => void;
 }) {
   const [title, setTitle] = useState(initial.title);
   const [body, setBody] = useState(initial.body);
   const [format, setFormat] = useState<PlotScene["format"]>(initial.format);
   const [status, setStatus] = useState<PlotScene["status"]>(initial.status);
   const [tags, setTags] = useState(initial.tags.join(", "));
+  const [chapter, setChapter] = useState(initial.chapter ?? "");
+  const [isEnding, setIsEnding] = useState(Boolean(initial.isEnding));
   return <form className="form-body" onSubmit={event => {
     event.preventDefault();
     if (!title.trim()) return;
-    onSave({ storyId, title: title.trim(), body, format, status, order: initial.order, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean) });
+    onSave({ storyId, title: title.trim(), body, format, status, order: initial.order, chapter: chapter.trim() || undefined, isEnding, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean) });
   }}>
+    <Field label="Название главы"><input value={chapter} onChange={event => setChapter(event.target.value)} placeholder="Например, Глава 1 — Начало"/></Field>
     <Field label="Название сцены"><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Например, Неожиданная встреча" required/></Field>
     <Field label="Формат"><select value={format} onChange={event => setFormat(event.target.value as PlotScene["format"])}><option value="prose">Проза</option><option value="script">Сценарий</option><option value="interactive">Интерактивная сцена</option></select></Field>
     <Field label="Статус"><select value={status} onChange={event => setStatus(event.target.value as PlotScene["status"])}><option value="draft">Черновик</option><option value="ready">Готово</option><option value="archived">В архиве</option></select></Field>
     <Field label="Текст сцены"><textarea rows={12} value={body} onChange={event => setBody(event.target.value)} placeholder="Начни писать сцену здесь..."/></Field>
-    <Field label="Теги"><input value={tags} onChange={event => setTags(event.target.value)} placeholder="глава 1, знакомство, поворот — через запятую"/></Field>
-    <div className="form-actions"><button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить сцену</button></div>
+    <Field label="Теги"><input value={tags} onChange={event => setTags(event.target.value)} placeholder="знакомство, поворот — через запятую"/></Field>
+    <label className="plot-ending-toggle"><input type="checkbox" checked={isEnding} onChange={event => setIsEnding(event.target.checked)}/> Это концовка истории</label>
+    <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить сцену</button></div>
   </form>;
 }
 
