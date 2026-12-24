@@ -526,19 +526,54 @@ function BookWorkspace({ story, characters, notes, timelineEvents, calendars, on
 }
 
 
+function calendarYearStartOrdinal(calendar: CalendarDefinition, yearIndex: number): number {
+  const yearLength = calendar.monthLengths.reduce((sum, length) => sum + length, 0);
+  const leap = calendar.rules?.leapYear;
+  const validLeapRule = leap && Number.isInteger(leap.every) && leap.every >= 2 && Number.isInteger(leap.month) && leap.month >= 1 && leap.month <= calendar.monthLengths.length && Number.isInteger(leap.extraDays) && leap.extraDays > 0;
+  const leapYearsBefore = validLeapRule ? Math.floor((yearIndex - 1) / leap!.every) + 1 : 0;
+  return (calendar.epochOffsetDays ?? 0) + yearIndex * yearLength + (validLeapRule ? leapYearsBefore * leap!.extraDays : 0);
+}
+
 function calendarDateOrdinal(calendar: CalendarDefinition, date: { year: number; month: number; day: number }): number | null {
   const yearLength = calendar.monthLengths.reduce((sum, length) => sum + length, 0);
   if (!yearLength || date.month < 1 || date.month > calendar.monthLengths.length) return null;
-  if (!Number.isInteger(date.year) || (!calendar.hasYearZero && date.year === 0)) return null;
+  if (!Number.isSafeInteger(date.year) || (!calendar.hasYearZero && date.year === 0)) return null;
   const yearIndex = calendar.hasYearZero ? date.year : date.year > 0 ? date.year - 1 : date.year;
   const leap = calendar.rules?.leapYear;
   const validLeapRule = leap && Number.isInteger(leap.every) && leap.every >= 2 && Number.isInteger(leap.month) && leap.month >= 1 && leap.month <= calendar.monthLengths.length && Number.isInteger(leap.extraDays) && leap.extraDays > 0;
   const isLeapYear = Boolean(validLeapRule && ((yearIndex % leap!.every) + leap!.every) % leap!.every === 0);
   const monthLength = calendar.monthLengths[date.month - 1] + (isLeapYear && leap?.month === date.month ? leap.extraDays : 0);
   if (!Number.isInteger(date.day) || date.day < 1 || date.day > monthLength) return null;
-  const leapDaysBefore = validLeapRule ? (Math.floor((yearIndex - 1) / leap!.every) + 1) * leap!.extraDays : 0;
   const leapDaysInEarlierMonths = isLeapYear && leap && date.month > leap.month ? leap.extraDays : 0;
-  return (calendar.epochOffsetDays ?? 0) + yearIndex * yearLength + leapDaysBefore + calendar.monthLengths.slice(0, date.month - 1).reduce((sum, length) => sum + length, 0) + leapDaysInEarlierMonths + date.day - 1;
+  return calendarYearStartOrdinal(calendar, yearIndex) + calendar.monthLengths.slice(0, date.month - 1).reduce((sum, length) => sum + length, 0) + leapDaysInEarlierMonths + date.day - 1;
+}
+
+function calendarDateFromOrdinal(calendar: CalendarDefinition, ordinal: number): { year: number; month: number; day: number } | null {
+  if (!Number.isSafeInteger(ordinal) || !calendar.monthLengths.length || calendar.monthLengths.some(length => !Number.isInteger(length) || length < 1)) return null;
+  let low = -Number.MAX_SAFE_INTEGER;
+  let high = Number.MAX_SAFE_INTEGER;
+  let yearIndex: number | null = null;
+  while (low <= high) {
+    const middle = Math.floor(low + (high - low) / 2);
+    const start = calendarYearStartOrdinal(calendar, middle);
+    const next = calendarYearStartOrdinal(calendar, middle + 1);
+    if (ordinal < start) high = middle - 1;
+    else if (ordinal >= next) low = middle + 1;
+    else { yearIndex = middle; break; }
+  }
+  if (yearIndex === null) return null;
+  let dayOfYear = ordinal - calendarYearStartOrdinal(calendar, yearIndex);
+  const leap = calendar.rules?.leapYear;
+  const isLeapYear = Boolean(leap && Number.isInteger(leap.every) && leap.every >= 2 && Number.isInteger(leap.month) && leap.month >= 1 && leap.month <= calendar.monthLengths.length && Number.isInteger(leap.extraDays) && leap.extraDays > 0 && ((yearIndex % leap.every) + leap.every) % leap.every === 0);
+  for (let index = 0; index < calendar.monthLengths.length; index++) {
+    const monthLength = calendar.monthLengths[index] + (isLeapYear && leap?.month === index + 1 ? leap.extraDays : 0);
+    if (dayOfYear < monthLength) {
+      const year = calendar.hasYearZero ? yearIndex : yearIndex >= 0 ? yearIndex + 1 : yearIndex;
+      return Number.isSafeInteger(year) ? { year, month: index + 1, day: dayOfYear + 1 } : null;
+    }
+    dayOfYear -= monthLength;
+  }
+  return null;
 }
 
 function formatCalendarDate(calendar: CalendarDefinition, date: { year: number; month: number; day: number }): string {
@@ -559,6 +594,8 @@ function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit,
   const [precisionFilter, setPrecisionFilter] = useState("all");
   const [personFilter, setPersonFilter] = useState("all");
   const [calendarFilter, setCalendarFilter] = useState("all");
+  const [displayCalendarId, setDisplayCalendarId] = useState("");
+  const displayCalendar = calendars.find(item => item.id === displayCalendarId);
   const names = new Map([...characters.map(item => [item.id, item.name] as const), ...entities.map(item => [item.id, item.title] as const)]);
   const sorted = [...events].filter(event => (precisionFilter === "all" || (event.datePrecision ?? "exact") === precisionFilter) && (calendarFilter === "all" || (event.calendarId ?? "none") === calendarFilter) && (personFilter === "all" || event.participantEntityIds.includes(personFilter)))
     .sort((a, b) => {
@@ -576,8 +613,16 @@ function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit,
     const eventCalendar = calendars.find(item => item.id === event.calendarId);
     if (eventCalendar && event.calendarDate) {
       const start = formatCalendarDate(eventCalendar, event.calendarDate);
-      if (event.datePrecision === "range" && event.endCalendarDate) return start + " — " + formatCalendarDate(eventCalendar, event.endCalendarDate);
-      return (event.datePrecision === "approximate" ? "Около " : "") + start;
+      const end = event.datePrecision === "range" && event.endCalendarDate ? formatCalendarDate(eventCalendar, event.endCalendarDate) : null;
+      const original = end ? start + " — " + end : start;
+      const startOrdinal = displayCalendar && displayCalendar.id !== eventCalendar.id ? calendarDateOrdinal(eventCalendar, event.calendarDate) : null;
+      const endOrdinal = displayCalendar && displayCalendar.id !== eventCalendar.id && event.endCalendarDate ? calendarDateOrdinal(eventCalendar, event.endCalendarDate) : null;
+      const convertedStart = startOrdinal === null || !displayCalendar ? null : calendarDateFromOrdinal(displayCalendar, startOrdinal);
+      const convertedEnd = endOrdinal === null || !displayCalendar ? null : calendarDateFromOrdinal(displayCalendar, endOrdinal);
+      const converted = convertedStart && displayCalendar
+        ? ` · ${displayCalendar.name}: ${formatCalendarDate(displayCalendar, convertedStart)}${convertedEnd ? " — " + formatCalendarDate(displayCalendar, convertedEnd) : ""}`
+        : "";
+      return (event.datePrecision === "approximate" ? "Около " : "") + original + converted;
     }
     if (!event.dateValue) return "Дата не указана";
     const date = new Date(event.dateValue + "T00:00:00");
@@ -592,7 +637,7 @@ function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit,
   return <section className="book-tab-content timeline-section">
     <div className="section-title-row"><div><h2>Хронология истории</h2><p>Фиксируй события, настраивай календари и смотри личные линии персонажей.</p></div><div className="section-actions"><button className="secondary-button" onClick={onNewCalendar}><Plus size={14}/> Новый календарь</button><button className="primary-button" onClick={onNew}><Plus size={15}/> Новое событие</button></div></div>
     {calendars.length > 0 && <div className="timeline-calendar-list"><b>Календари истории</b>{calendars.map(calendar => <button key={calendar.id} onClick={() => onEditCalendar(calendar)}>{calendar.name} <span>{calendar.monthNames.length} месяцев · изменить</span></button>)}</div>}
-    <div className="timeline-toolbar"><label>Личная линия<select value={personFilter} onChange={event => setPersonFilter(event.target.value)}><option value="all">Все события</option>{[...characters.map(item => ({id:item.id,name:item.name})), ...entities.map(item => ({id:item.id,name:item.title}))].map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Календарь<select value={calendarFilter} onChange={event => setCalendarFilter(event.target.value)}><option value="all">Все календари</option><option value="none">Без календаря</option>{calendars.map(calendar => <option key={calendar.id} value={calendar.id}>{calendar.name}</option>)}</select></label><label>Точность даты<select value={precisionFilter} onChange={event => setPrecisionFilter(event.target.value)}><option value="all">Все события</option><option value="exact">Точная дата</option><option value="approximate">Примерная дата</option><option value="range">Период</option><option value="unknown">Дата неизвестна</option></select></label><span>{sorted.length} из {events.length} событий</span></div>
+    <div className="timeline-toolbar"><label>Личная линия<select value={personFilter} onChange={event => setPersonFilter(event.target.value)}><option value="all">Все события</option>{[...characters.map(item => ({id:item.id,name:item.name})), ...entities.map(item => ({id:item.id,name:item.title}))].map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Календарь<select value={calendarFilter} onChange={event => setCalendarFilter(event.target.value)}><option value="all">Все календари</option><option value="none">Без календаря</option>{calendars.map(calendar => <option key={calendar.id} value={calendar.id}>{calendar.name}</option>)}</select></label><label>Показывать даты также в<select value={displayCalendarId} onChange={event => setDisplayCalendarId(event.target.value)}><option value="">Не переводить</option>{calendars.map(calendar => <option key={calendar.id} value={calendar.id}>{calendar.name}</option>)}</select></label><label>Точность даты<select value={precisionFilter} onChange={event => setPrecisionFilter(event.target.value)}><option value="all">Все события</option><option value="exact">Точная дата</option><option value="approximate">Примерная дата</option><option value="range">Период</option><option value="unknown">Дата неизвестна</option></select></label><span>{sorted.length} из {events.length} событий</span></div>
     {sorted.length ? <div className="timeline-list">{sorted.map(event => <button className="timeline-event-card" key={event.id} onClick={() => onEdit(event)}><span className="timeline-date">{dateLabel(event)}</span><span className="timeline-event-copy"><strong>{event.title}</strong><span>{event.description || "Описание события пока не добавлено."}</span><small>{event.participantEntityIds.length ? "Участники: " + event.participantEntityIds.map(id => names.get(id) ?? "Неизвестный участник").join(", ") : "Участники не указаны"}{event.calendarId ? " · Календарь: " + (calendars.find(item => item.id === event.calendarId)?.name ?? "Неизвестный календарь") : ""}{event.locationEntityId ? " · Место: " + (names.get(event.locationEntityId) ?? "Неизвестная локация") : ""}</small></span><ArrowUpRight size={15}/></button>)}</div> : <EmptyState title={events.length ? "Нет событий с такой точностью даты" : "Хронология пока пуста"} text={events.length ? "Выбери другой фильтр, чтобы увидеть остальные события." : "Добавь первое событие — например, рождение героя, начало войны или важную встречу."}/>}
   </section>;
 }
