@@ -47,9 +47,12 @@ export type EntityTypeDefinition = {
   id: string; name: string; description?: string; icon?: string; schemaVersion: number;
   fields: EntityFieldDefinition[]; createdAt: string; updatedAt: string; archived?: boolean;
 };
+export type CustomEntityField = {
+  id: string; name: string; type: "text" | "number" | "date" | "boolean"; value: string | number | boolean;
+};
 export type KnowledgeEntity = {
   id: string; storyId: string; universeId?: string; typeId: string; title: string;
-  fields: Record<string, unknown>; tags: string[]; createdAt: string; updatedAt: string; archived?: boolean;
+  fields: Record<string, unknown>; customFields?: CustomEntityField[]; tags: string[]; createdAt: string; updatedAt: string; archived?: boolean;
 };
 export type Relation = {
   id: string; storyId: string; fromEntityId: string; toEntityId: string; type: string;
