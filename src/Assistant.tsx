@@ -89,6 +89,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [pendingAction, setPendingAction] = useState<{ name: string; args: Record<string, unknown> } | null>(null);
 
   useEffect(() => {
     if (!data.chats.length) {
@@ -116,7 +117,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     if (!prompt || busy || !activeChat) return;
     const next = [...messages, { role: "user" as const, content: prompt }];
     updateMessages(activeChat.id, next, activeChat.title === "Новый диалог" ? prompt.slice(0, 42) : undefined);
-    setDraft(""); setError(""); setBusy(true);
+    setDraft(""); setError(""); setPendingAction(null); setBusy(true);
 
     const story = data.stories.find(item => item.id === activeChat.storyId);
     const studioContext = {
@@ -135,9 +136,31 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       if (!response.ok) throw new Error(payload.error || "Не удалось получить ответ. Попробуй ещё раз.");
       if (typeof payload.reply !== "string" || !payload.reply.trim()) throw new Error("Помощник вернул пустой ответ.");
       updateMessages(activeChat.id, [...next, { role: "assistant", content: payload.reply }], activeChat.title === "Новый диалог" ? prompt.slice(0, 42) : undefined);
+      if (payload.action && typeof payload.action.name === "string" && payload.action.args && typeof payload.action.args === "object") setPendingAction(payload.action);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Неизвестная ошибка соединения.");
     } finally { setBusy(false); }
+  }
+
+  function applyPendingAction() {
+    if (!pendingAction) return;
+    const { name, args } = pendingAction;
+    const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
+    if (name === "create_character") {
+      if (!stringValue("name").trim()) { setError("Не удалось создать персонажа: не указано имя."); return; }
+      onDataChange(prev => ({ ...prev, characters: [{ id: `character-${Date.now()}`, name: stringValue("name"), role: stringValue("role"), storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", traits: stringValue("traits"), notes: stringValue("notes") }, ...prev.characters] }));
+    } else if (name === "update_character") {
+      const id = stringValue("id");
+      onDataChange(prev => ({ ...prev, characters: prev.characters.map(item => item.id === id ? { ...item, name: stringValue("name") || item.name, role: stringValue("role") || item.role, traits: stringValue("traits") || item.traits, notes: stringValue("notes") || item.notes } : item) }));
+    } else if (name === "create_note") {
+      if (!stringValue("title").trim()) { setError("Не удалось создать заметку: не указано название."); return; }
+      onDataChange(prev => ({ ...prev, notes: [{ id: `note-${Date.now()}`, title: stringValue("title"), text: stringValue("text"), category: stringValue("category") || "Идея", storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", kind: stringValue("kind") === "note" ? "note" : "idea" }, ...prev.notes] }));
+    } else if (name === "update_note") {
+      const id = stringValue("id");
+      onDataChange(prev => ({ ...prev, notes: prev.notes.map(item => item.id === id ? { ...item, title: stringValue("title") || item.title, text: stringValue("text") || item.text, category: stringValue("category") || item.category, storyId: args.storyId === undefined ? item.storyId : (prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : ""), kind: stringValue("kind") === "note" ? "note" : stringValue("kind") === "idea" ? "idea" : item.kind } : item) }));
+    }
+    setPendingAction(null);
+    if (activeChat) updateMessages(activeChat.id, [...messages, { role: "assistant", content: "Изменение применено к материалам студии." }]);
   }
 
   function renameChat(id: string) {
@@ -181,6 +204,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
             </div>)}
             {busy && <div className="assistant-message from-ai"><div className="message-avatar"><Bot size={16}/></div><div className="message-bubble"><span>Помощник</span><p>Думаю над ответом…</p></div></div>}
           </div>
+          {pendingAction && <div className="assistant-action-proposal"><div><b>Gemini предлагает изменить материалы</b><p>Ничего не будет сохранено, пока ты не подтвердишь действие.</p><pre>{JSON.stringify(pendingAction, null, 2)}</pre></div><div className="assistant-action-buttons"><button className="secondary-button" onClick={() => setPendingAction(null)}>Отклонить</button><button className="primary-button" onClick={applyPendingAction}>Применить изменение</button></div></div>}
           {error && <div className="assistant-error"><AlertCircle size={16}/><span>{error}</span></div>}
           <form className="assistant-composer" onSubmit={e => { e.preventDefault(); void sendMessage(); }}>
             <textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }} placeholder="Напиши, над чем будем работать…" rows={2} disabled={busy || !activeChat}/>
