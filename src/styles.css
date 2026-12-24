@@ -83,3 +83,49 @@ body { font-size: 16px; line-height: 1.55; }
 .assistant-action-proposal pre { max-height:190px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#17151f; border:1px solid #423858; border-radius:7px; padding:10px; color:#e2d7ff; font-size:12px; line-height:1.5; }
 .assistant-action-buttons { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
 @media(max-width:600px) { .assistant-action-buttons > * { flex:1; } }
+
+
+/* Book workspace: the first isolated workspace for an individual story. */
+.book-workspace { display:grid; gap:22px; }
+.book-workspace-top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.book-hero { display:flex; align-items:center; gap:25px; padding:28px; border:1px solid #383344; border-radius:18px; background:radial-gradient(circle at 85% 15%,#3c3154 0,transparent 35%),linear-gradient(135deg,#24212e,#1b1c25 70%); }
+.book-cover { width:116px; min-width:116px; height:150px; border-radius:9px 14px 14px 9px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:#e4d9ff; background:linear-gradient(145deg,#8064bd,#39304f 72%); box-shadow:8px 8px 0 #17151f,0 15px 30px #08090e88; border-left:5px solid #b19ae5; }
+.book-cover span { font-size:11px; letter-spacing:2px; text-align:center; line-height:1.45; font-weight:800; }
+.book-hero-copy { min-width:0; }
+.book-hero-copy h1 { margin:7px 0 8px; font:800 clamp(25px,4vw,36px)/1.2 Manrope,sans-serif; color:#f4f0ff; }
+.book-hero-copy p { max-width:760px; margin:12px 0 0; color:#c2bfce; font-size:14px; line-height:1.7; }
+.book-meta { display:flex; align-items:center; flex-wrap:wrap; gap:10px; color:#c3b7e2; font-size:13px; }
+.book-tabs { display:flex; gap:7px; border-bottom:1px solid #343541; overflow-x:auto; }
+.book-tabs button { display:flex; align-items:center; gap:8px; padding:12px 15px; border:0; border-bottom:2px solid transparent; background:transparent; color:#aaa9b8; cursor:pointer; white-space:nowrap; font-size:14px; }
+.book-tabs button.active { color:#e4d9ff; border-bottom-color:#9a7de0; }
+.book-tabs button span { padding:1px 7px; border-radius:20px; background:#30303b; color:#d4c8ef; font-size:11px; }
+.book-stat-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; }
+.book-stat-grid button { display:grid; grid-template-columns:auto 1fr; align-items:center; justify-content:start; column-gap:12px; row-gap:2px; text-align:left; padding:16px; border:1px solid #343541; border-radius:12px; background:#1c1d25; color:#c9b8f0; cursor:pointer; }
+.book-stat-grid button strong { color:#f4f1fb; font-size:21px; }
+.book-stat-grid button span { grid-column:2; color:#a9a7b6; font-size:12px; }
+.book-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.book-panel { padding:17px; min-width:0; }
+.book-list-row,.book-note-row { width:100%; display:flex; align-items:center; gap:11px; padding:10px 3px; border:0; border-bottom:1px solid #30313b; background:transparent; color:#d8d6e2; text-align:left; cursor:pointer; }
+.book-list-row>span:nth-child(2),.book-note-row>span:nth-child(2) { display:grid; gap:3px; flex:1; min-width:0; }
+.book-list-row b,.book-note-row b { font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.book-list-row small,.book-note-row small { color:#a5a3b2; font-size:11px; }
+.book-avatar { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; color:#eee6ff; background:#55446f; font-weight:800; }
+.book-avatar-1 { background:#36556a; }.book-avatar-2 { background:#6a4d43; }.book-avatar-3 { background:#3d665c; }
+.book-note-icon { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; color:#e5c98e; background:#51432b; }
+.book-empty { padding:12px 3px; color:#a8a6b4; font-size:13px; }
+.book-add-button { margin-top:12px; width:100%; justify-content:center; }
+.book-tab-content { display:grid; gap:17px; }
+@media(max-width:760px) {
+  .book-hero { align-items:flex-start; gap:17px; padding:19px; }
+  .book-cover { width:78px; min-width:78px; height:108px; }
+  .book-cover span { font-size:9px; }
+  .book-columns { grid-template-columns:1fr; }
+}
+@media(max-width:520px) {
+  .book-workspace-top { align-items:stretch; }
+  .book-workspace-top>* { flex:1; justify-content:center; }
+  .book-hero { display:block; }
+  .book-cover { float:left; margin:0 17px 12px 0; }
+  .book-hero-copy p { clear:both; }
+  .book-stat-grid { grid-template-columns:1fr; }
+}

@@ -9,7 +9,7 @@ import Assistant from "./Assistant";
 import type { Character, Note, Story } from "./types";
 import { loadData, saveData } from "./storage";
 
-type Section = "overview" | "stories" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
+type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
 
 const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Обзор", icon: LayoutDashboard },
@@ -28,6 +28,7 @@ const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
 const sectionTitles: Record<Section, string> = {
   overview: "Рабочее пространство",
   stories: "Мои истории",
+  book: "Мастерская книги",
   characters: "Персонажи",
   plot: "Сюжет и ветвления",
   world: "Энциклопедия мира",
@@ -47,6 +48,7 @@ function uid() {
 export default function App() {
   const [data, setData] = useState(loadData);
   const [section, setSection] = useState<Section>("overview");
+  const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState<"story" | "character" | "note" | null>(null);
@@ -57,21 +59,44 @@ export default function App() {
   useEffect(() => saveData(data), [data]);
 
   const activeStory = data.stories[0];
+  const selectedStory = data.stories.find(story => story.id === selectedStoryId) ?? null;
   const filteredStories = useMemo(
     () => data.stories.filter(s => `${s.title} ${s.genre} ${s.description}`.toLowerCase().includes(query.toLowerCase())),
     [data.stories, query]
   );
+
+  function openBook(story: Story) {
+    setSelectedStoryId(story.id);
+    setSection("book");
+    setMobileOpen(false);
+  }
+
+  function openBookAssistant() {
+    if (!selectedStory) return;
+    const id = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setData(prev => ({
+      ...prev,
+      chats: [{
+        id,
+        title: `Обсуждение: ${selectedStory.title}`,
+        storyId: selectedStory.id,
+        updatedAt: new Date().toISOString(),
+        messages: [{ role: "assistant", content: `Это диалог по книге «${selectedStory.title}». Я буду учитывать материалы именно этой истории.` }]
+      }, ...prev.chats]
+    }));
+    setSection("assistant");
+  }
 
   function openStory(story?: Story) {
     setEditingStory(story ?? null);
     setModal("story");
   }
   function openCharacter(character?: Character) {
-    setEditingCharacter(character ?? null);
+    setEditingCharacter(character ?? { id: "", name: "", role: "", storyId: selectedStoryId ?? data.stories[0]?.id ?? "", traits: "", notes: "" });
     setModal("character");
   }
   function openNote(note?: Note) {
-    setEditingNote(note ?? null);
+    setEditingNote(note ?? { id: "", title: "", text: "", category: "Заметка", storyId: selectedStoryId ?? data.stories[0]?.id ?? "", kind: "note" });
     setModal("note");
   }
   function closeModal() {
@@ -93,7 +118,7 @@ export default function App() {
   function saveCharacter(form: Omit<Character, "id">) {
     setData(prev => ({
       ...prev,
-      characters: editingCharacter
+      characters: editingCharacter?.id
         ? prev.characters.map(c => c.id === editingCharacter.id ? { ...c, ...form } : c)
         : [{ ...form, id: uid() }, ...prev.characters]
     }));
@@ -176,8 +201,10 @@ export default function App() {
         </header>
 
         <div className="content">
-          {section === "overview" && <Overview data={data} onNavigate={setSection} onNewStory={() => openStory()} onNewCharacter={() => openCharacter()} onNewNote={() => openNote()} onOpenStory={openStory}/>}
-          {section === "stories" && <Stories stories={filteredStories} onNew={() => openStory()} onEdit={openStory}/>}
+          {section === "overview" && <Overview data={data} onNavigate={setSection} onNewStory={() => openStory()} onNewCharacter={() => openCharacter()} onNewNote={() => openNote()} onOpenStory={openBook}/>}
+          {section === "stories" && <Stories stories={filteredStories} onNew={() => openStory()} onEdit={openBook}/>}
+          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} onBack={() => setSection("stories")} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onOpenAssistant={openBookAssistant}/>}
+          {section === "book" && !selectedStory && <EmptyState title="Книга не найдена" text="Вернись в библиотеку и выбери другую историю."/>}
           {section === "characters" && <Characters characters={data.characters} stories={data.stories} onNew={() => openCharacter()} onEdit={openCharacter}/>}
           {section === "ideas" && <Ideas notes={data.notes} stories={data.stories} onNew={() => openNote()} onEdit={openNote}/>}
           {section === "commonIdeas" && <Ideas notes={data.notes.filter(n => !n.storyId && n.kind === "idea")} stories={data.stories} onNew={() => { setEditingNote({ id: "", title: "", text: "", category: "Идея", storyId: "", kind: "idea" }); setModal("note"); }} onEdit={openNote}/>}
@@ -256,6 +283,62 @@ function Stories({ stories, onNew, onEdit }: { stories: Story[]; onNew: () => vo
   return <><PageHeading eyebrow="БИБЛИОТЕКА ПРОЕКТОВ" title="Мои истории" description="Все твои книги, новеллы и творческие задумки." action={<button className="primary-button" onClick={onNew}><Plus size={16}/> Новая история</button>}/>
     {stories.length ? <div className="story-grid">{stories.map((s,i)=><button className="story-card" key={s.id} onClick={()=>onEdit(s)}><div className={`story-card-art art-${i%3}`}><BookOpen size={32}/><span>{s.genre}</span></div><div className="story-card-body"><div className="card-topline"><span className={`status-pill ${s.status==="Идея"?"idea":s.status==="Завершена"?"done":""}`}>{s.status}</span><MoreHorizontal size={17}/></div><h3>{s.title}</h3><p>{s.description}</p><div className="card-footer"><span><Clock3 size={12}/> {s.updatedAt}</span><ArrowUpRight size={15}/></div></div></button>)}</div> : <EmptyState title="Ничего не найдено" text="Попробуй изменить поисковый запрос или создай новую историю."/>}
   </>;
+}
+
+function BookWorkspace({ story, characters, notes, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onOpenAssistant }: {
+  story: Story; characters: Character[]; notes: Note[];
+  onBack: () => void; onEditStory: () => void;
+  onNewCharacter: () => void; onEditCharacter: (character: Character) => void;
+  onNewNote: () => void; onEditNote: (note: Note) => void; onOpenAssistant: () => void;
+}) {
+  const [tab, setTab] = useState<"overview" | "characters" | "notes">("overview");
+  return <section className="book-workspace">
+    <div className="book-workspace-top">
+      <button className="text-button" onClick={onBack}>← Все истории</button>
+      <button className="secondary-button" onClick={onEditStory}><Settings size={15}/> Настройки книги</button>
+    </div>
+    <div className="book-hero">
+      <div className="book-cover"><BookOpen size={38}/><span>STORY<br/>STUDIO</span></div>
+      <div className="book-hero-copy">
+        <div className="eyebrow">МАСТЕРСКАЯ КНИГИ</div>
+        <h1>{story.title}</h1>
+        <div className="book-meta"><span>{story.genre || "Жанр не указан"}</span><span className="status-pill">{story.status}</span></div>
+        <p>{story.description || "Пока здесь только название. Добавь описание, чтобы зафиксировать замысел книги."}</p>
+      </div>
+    </div>
+    <div className="book-tabs" role="tablist" aria-label="Разделы книги">
+      <button className={tab === "overview" ? "active" : ""} onClick={() => setTab("overview")}>Обзор</button>
+      <button className={tab === "characters" ? "active" : ""} onClick={() => setTab("characters")}>Персонажи <span>{characters.length}</span></button>
+      <button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}>Заметки и идеи <span>{notes.length}</span></button>
+    </div>
+    {tab === "overview" && <>
+      <div className="book-stat-grid">
+        <button onClick={() => setTab("characters")}><Users size={19}/><strong>{characters.length}</strong><span>Персонажей</span></button>
+        <button onClick={() => setTab("notes")}><FileText size={19}/><strong>{notes.length}</strong><span>Заметок и идей</span></button>
+        <button onClick={onOpenAssistant}><Bot size={19}/><strong>ИИ</strong><span>Открыть помощника</span></button>
+      </div>
+      <div className="book-columns">
+        <section className="panel book-panel">
+          <div className="panel-heading"><div><h3>Состав истории</h3><p>Персонажи, которые уже появились в книге</p></div><button className="text-button" onClick={() => setTab("characters")}>Все</button></div>
+          {characters.length ? characters.slice(0,4).map((item,index) => <button className="book-list-row" key={item.id} onClick={() => onEditCharacter(item)}><span className={`book-avatar book-avatar-${index%4}`}>{item.name.slice(0,1).toUpperCase()}</span><span><b>{item.name}</b><small>{item.role || "Роль пока не указана"}</small></span><ArrowUpRight size={15}/></button>) : <p className="book-empty">Пока нет персонажей. Создай первого героя.</p>}
+          <button className="secondary-button book-add-button" onClick={onNewCharacter}><Plus size={15}/> Добавить персонажа</button>
+        </section>
+        <section className="panel book-panel">
+          <div className="panel-heading"><div><h3>Рабочие заметки</h3><p>Идеи и материалы этой книги</p></div><button className="text-button" onClick={() => setTab("notes")}>Все</button></div>
+          {notes.length ? notes.slice(0,4).map(item => <button className="book-note-row" key={item.id} onClick={() => onEditNote(item)}><span className="book-note-icon"><Lightbulb size={16}/></span><span><b>{item.title}</b><small>{item.category}</small></span><ArrowUpRight size={15}/></button>) : <p className="book-empty">Заметок пока нет. Сохрани первую идею.</p>}
+          <button className="secondary-button book-add-button" onClick={onNewNote}><Plus size={15}/> Добавить заметку</button>
+        </section>
+      </div>
+    </>}
+    {tab === "characters" && <section className="book-tab-content">
+      <div className="section-title-row"><div><h2>Персонажи книги</h2><p>В этой подборке только герои выбранной истории.</p></div><button className="primary-button" onClick={onNewCharacter}><Plus size={15}/> Новый персонаж</button></div>
+      {characters.length ? <div className="character-grid">{characters.map((item,index) => <button className="character-card" key={item.id} onClick={() => onEditCharacter(item)}><div className={`character-monogram mono-${index%4}`}>{item.name.split(" ").map(part => part[0]).slice(0,2).join("")}</div><div className="character-body"><span className="character-role">{item.role || "Роль не указана"}</span><h3>{item.name}</h3><p>{item.traits || item.notes || "Карточка персонажа пока не заполнена."}</p></div><ArrowUpRight className="character-arrow" size={16}/></button>)}</div> : <EmptyState title="В этой книге пока нет персонажей" text="Добавь первого героя — он появится только в этой истории."/>}
+    </section>}
+    {tab === "notes" && <section className="book-tab-content">
+      <div className="section-title-row"><div><h2>Заметки и идеи</h2><p>Материалы, привязанные к этой книге.</p></div><button className="primary-button" onClick={onNewNote}><Plus size={15}/> Новая заметка</button></div>
+      {notes.length ? <div className="notes-grid">{notes.map((item,index) => <button className={`note-card note-${index%3}`} key={item.id} onClick={() => onEditNote(item)}><div className="note-meta"><span>{item.category}</span><FileText size={16}/></div><h3>{item.title}</h3><p>{item.text || "Нет текста"}</p></button>)}</div> : <EmptyState title="Пока нет заметок" text="Добавь идею, вопрос или черновик для этой книги."/>}
+    </section>}
+  </section>;
 }
 
 function Characters({ characters, stories, onNew, onEdit }: { characters: Character[]; stories: Story[]; onNew: () => void; onEdit: (c: Character) => void }) {
