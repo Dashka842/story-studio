@@ -96,6 +96,26 @@ export default function App() {
     (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) &&
       !(data.relations ?? []).some(override => override.universeId === activeUniverseId && override.baseRelationId === item.id))
   )).map(item => item.baseRelationId ? { ...item, id: item.baseRelationId, sourceRecordId: item.id } : item) : [];
+  const selectedStoryUniverseStats = selectedStoryUniverses.map(universe => {
+    const countRecords = <T extends { id: string; storyId: string; universeId?: string }>(records: T[], baseId: (record: T) => string | undefined) => {
+      const own = records.filter(item => item.storyId === selectedStory?.id && item.universeId === universe.id);
+      const canon = records.filter(item => item.storyId === selectedStory?.id && (item.universeId === canonUniverseId || (!item.universeId && universe.id === canonUniverseId)));
+      const overrides = own.filter(item => Boolean(baseId(item)));
+      const localOnly = own.filter(item => !baseId(item));
+      const broken = overrides.filter(item => !canon.some(base => base.id === baseId(item)));
+      const inherited = universe.id === canonUniverseId ? 0 : canon.filter(base => !overrides.some(item => baseId(item) === base.id)).length;
+      return { total: universe.id === canonUniverseId ? canon.length : inherited + own.length, inherited, overrides: overrides.length, localOnly: localOnly.length, broken: broken.length };
+    };
+    const characters = countRecords(data.characters, item => item.baseCharacterId);
+    const entities = countRecords(data.entities ?? [], item => item.baseEntityId);
+    const relations = countRecords(data.relations ?? [], item => item.baseRelationId);
+    const scenes = countRecords(data.scenes ?? [], item => item.baseSceneId);
+    const events = countRecords(data.timelineEvents ?? [], item => item.baseEventId);
+    return { universeId: universe.id, characters, entities, relations, scenes, events,
+      total: characters.total + entities.total + relations.total + scenes.total + events.total,
+      broken: characters.broken + entities.broken + relations.broken + scenes.broken + events.broken };
+  });
+
   const filteredStories = useMemo(
     () => data.stories.filter(s => `${s.title} ${s.genre} ${s.description}`.toLowerCase().includes(query.toLowerCase())),
     [data.stories, query]
@@ -549,7 +569,7 @@ function BookWorkspace({ story, activeUniverseId, onSelectUniverse, characters, 
     </section>}
 
     {tab === "timeline" && <TimelinePanel events={timelineEvents} characters={characters} entities={entities} calendars={calendars} onNew={onNewTimelineEvent} onEdit={onEditTimelineEvent} onNewCalendar={onNewCalendar} onEditCalendar={onEditCalendar}/>}
-    {tab === "universes" && <UniversePanel universes={universes} activeUniverseId={activeUniverseId} onSelect={onSelectUniverse} onCreate={onCreateUniverse}/>}
+    {tab === "universes" && <UniversePanel universes={universes} activeUniverseId={activeUniverseId} stats={selectedStoryUniverseStats} onSelect={onSelectUniverse} onCreate={onCreateUniverse}/>}
     {tab === "relations" && <RelationsPanel relations={relations} characters={characters} entities={entities} onNewRelation={onNewRelation} onEditRelation={onEditRelation}/>}
     {tab === "map" && <RelationshipMap storyId={story.id} characters={characters} entities={entities} relations={relations.filter(item => !item.hidden)} layout={mapLayout} onSaveLayout={onSaveMapLayout}/>}
     {tab === "world" && <section className="book-tab-content">
@@ -677,7 +697,7 @@ function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit,
   </section>;
 }
 
-function UniversePanel({ universes, activeUniverseId, onSelect, onCreate }: { universes: Universe[]; activeUniverseId: string; onSelect: (universeId: string) => void; onCreate: (kind: Universe["kind"], name: string, description: string) => void }) {
+function UniversePanel({ universes, activeUniverseId, stats, onSelect, onCreate }: { universes: Universe[]; activeUniverseId: string; stats: Array<{ universeId: string; total: number; broken: number; characters: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; entities: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; relations: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; scenes: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; events: { total: number; inherited: number; overrides: number; localOnly: number; broken: number } }>; onSelect: (universeId: string) => void; onCreate: (kind: Universe["kind"], name: string, description: string) => void }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const canon = universes.find(item => item.kind === "canon");
@@ -699,6 +719,19 @@ function UniversePanel({ universes, activeUniverseId, onSelect, onCreate }: { un
       <div className="panel-heading"><div><h3>Альтернативные версии</h3><p>{alternates.length} {alternates.length === 1 ? "альтернатива" : "альтернатив"}</p></div></div>
       {alternates.map(item => <div className="book-list-row" key={item.id}><span className="book-note-icon"><GitBranch size={16}/></span><span><b>{item.name}</b><small>{item.description || "Описание не добавлено"} · версия {item.version}</small></span>{activeUniverseId === item.id && <span className="status-pill">Активна</span>}</div>)}
       {!alternates.length && <p className="book-empty">Альтернатив пока нет.</p>}
+    </div>
+    <div className="panel book-panel">
+      <div className="panel-heading"><div><h3>Сравнение и целостность версий</h3><p>Сводка наследуемых, локальных и переопределённых материалов для каждой вселенной.</p></div></div>
+      {stats.map(stat => {
+        const universe = universes.find(item => item.id === stat.universeId);
+        const rows = [{ label: "Персонажи", value: stat.characters }, { label: "Энциклопедия", value: stat.entities }, { label: "Связи", value: stat.relations }, { label: "Сцены", value: stat.scenes }, { label: "Хронология", value: stat.events }];
+        return <div className="universe-comparison" key={stat.universeId}>
+          <div className="section-title-row"><div><b>{universe?.kind === "canon" ? "Канон" : "Альтернатива"} · {universe?.name}</b><p>{stat.total} материалов в этой версии</p></div>{activeUniverseId === stat.universeId && <span className="status-pill">Активна</span>}</div>
+          <div className="universe-comparison-grid">{rows.map(row => <div className="universe-comparison-row" key={row.label}><b>{row.label}</b><span>{row.value.total} всего</span><small>{row.value.inherited} унаследовано · {row.value.overrides} локальных версий · {row.value.localOnly} только здесь</small></div>)}</div>
+          {stat.broken > 0 ? <p className="form-error">Найдено {stat.broken} версий без исходного канонического материала. Они требуют ручной проверки; данные не изменены.</p> : <p className="form-hint">Ссылки на исходные канонические материалы целостны.</p>}
+        </div>;
+      })}
+      {!stats.length && <p className="book-empty">Создай канон, чтобы увидеть сводку версий.</p>}
     </div>
     <div className="panel book-panel">
       <div className="panel-heading"><div><h3>Новая версия</h3><p>Сначала создай канон, затем — сколько угодно альтернатив.</p></div></div>

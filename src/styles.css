@@ -361,3 +361,12 @@ body { font-size: 16px; line-height: 1.55; }
 .custom-date-group>b { grid-column:1/-1; color:#d9cbed; font-size:12px; }
 .custom-date-group .field { min-width:0; }
 @media(max-width:560px) { .custom-date-group { grid-template-columns:1fr; } .custom-date-group>b { grid-column:auto; } }
+
+
+.universe-comparison { border-top:1px solid var(--border, #383342); padding-top:16px; margin-top:16px; }
+.universe-comparison-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; }
+.universe-comparison-row { display:flex; flex-direction:column; gap:5px; padding:12px; border:1px solid var(--border, #383342); border-radius:10px; background:rgba(255,255,255,.025); }
+.universe-comparison-row b { color:var(--text, #eee); font-size:13px; }
+.universe-comparison-row span { color:var(--text, #eee); font-size:18px; font-weight:650; }
+.universe-comparison-row small { color:var(--muted, #aaa); line-height:1.45; }
+@media(max-width:560px) { .universe-comparison-grid { grid-template-columns:1fr; } }
