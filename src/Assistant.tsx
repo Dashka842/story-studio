@@ -125,6 +125,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       stories: activeChat.storyId ? data.stories.filter(item => item.id === activeChat.storyId) : data.stories,
       characters: data.characters.filter(item => !activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId),
       notes: data.notes.filter(item => !activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId),
+      entities: (data.entities ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && !item.archived),
     };
 
     try {
@@ -148,11 +149,11 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
     if (name === "create_character") {
       if (!stringValue("name").trim()) { setError("Не удалось создать персонажа: не указано имя."); return; }
-      onDataChange(prev => ({ ...prev, characters: [{ id: `character-${Date.now()}`, name: stringValue("name"), role: stringValue("role"), storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", traits: stringValue("traits"), notes: stringValue("notes") }, ...prev.characters] }));
+      onDataChange(prev => ({ ...prev, characters: [{ id: `character-${Date.now()}`, name: stringValue("name"), role: stringValue("role"), storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", traits: stringValue("traits"), notes: stringValue("biography") || stringValue("notes"), appearance: stringValue("appearance"), biography: stringValue("biography") || stringValue("notes"), goals: stringValue("goals"), fears: stringValue("fears"), secrets: stringValue("secrets") }, ...prev.characters] }));
     } else if (name === "update_character") {
       const id = stringValue("id");
       if (!data.characters.some(item => item.id === id)) { setError("Не удалось найти персонажа для изменения. Ничего не сохранено."); return; }
-      onDataChange(prev => ({ ...prev, characters: prev.characters.map(item => item.id === id ? { ...item, name: stringValue("name") || item.name, role: stringValue("role") || item.role, traits: stringValue("traits") || item.traits, notes: stringValue("notes") || item.notes } : item) }));
+      onDataChange(prev => ({ ...prev, characters: prev.characters.map(item => item.id === id ? { ...item, name: stringValue("name") || item.name, role: stringValue("role") || item.role, traits: stringValue("traits") || item.traits, notes: stringValue("biography") || stringValue("notes") || item.notes, appearance: args.appearance === undefined ? item.appearance : stringValue("appearance"), biography: args.biography === undefined ? item.biography : stringValue("biography"), goals: args.goals === undefined ? item.goals : stringValue("goals"), fears: args.fears === undefined ? item.fears : stringValue("fears"), secrets: args.secrets === undefined ? item.secrets : stringValue("secrets") } : item) }));
     } else if (name === "create_note") {
       if (!stringValue("title").trim()) { setError("Не удалось создать заметку: не указано название."); return; }
       onDataChange(prev => ({ ...prev, notes: [{ id: `note-${Date.now()}`, title: stringValue("title"), text: stringValue("text"), category: stringValue("category") || "Идея", storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", kind: stringValue("kind") === "note" ? "note" : "idea" }, ...prev.notes] }));
