@@ -538,7 +538,12 @@ function calendarDateOrdinal(calendar: CalendarDefinition, date: { year: number;
 function formatCalendarDate(calendar: CalendarDefinition, date: { year: number; month: number; day: number }): string {
   const month = calendar.monthNames[date.month - 1] ?? String(date.month);
   const year = date.year < 0 ? `${Math.abs(date.year)} год до эпохи` : date.year === 0 ? "нулевой год" : `${date.year} год`;
-  return `${date.day} ${month}, ${year}`;
+  const ordinal = calendarDateOrdinal(calendar, date);
+  const weekdays = calendar.dayNames ?? [];
+  const weekday = ordinal !== null && weekdays.length
+    ? `, ${weekdays[((ordinal % weekdays.length) + weekdays.length) % weekdays.length]}`
+    : "";
+  return `${date.day} ${month}${weekday}, ${year}`;
 }
 
 function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit, onNewCalendar, onEditCalendar }: {
@@ -764,6 +769,7 @@ function CalendarForm({ initial, storyId, onSave, onCancel, onDelete }: {
   const [name, setName] = useState(initial.name);
   const [months, setMonths] = useState(initial.monthNames.join(", "));
   const [lengths, setLengths] = useState(initial.monthLengths.join(", "));
+  const [dayNames, setDayNames] = useState((initial.dayNames ?? []).join(", "));
   const [hasYearZero, setHasYearZero] = useState(Boolean(initial.hasYearZero));
   const [epochDescription, setEpochDescription] = useState(initial.epochDescription ?? "");
   const [error, setError] = useState("");
@@ -775,15 +781,17 @@ function CalendarForm({ initial, storyId, onSave, onCancel, onDelete }: {
       setError("Укажи название, одинаковое количество названий месяцев и положительные длины месяцев.");
       return;
     }
-    onSave({ storyId, name: name.trim(), monthNames, monthLengths, hasYearZero, epochDescription });
+    const parsedDayNames = dayNames.split(",").map(item => item.trim()).filter(Boolean);
+    onSave({ storyId, name: name.trim(), monthNames, monthLengths, dayNames: parsedDayNames, hasYearZero, epochDescription });
   }}>
     <Field label="Название календаря"><input value={name} onChange={event => setName(event.target.value)} placeholder="Например, Имперское летоисчисление" required/></Field>
     <Field label="Названия месяцев (через запятую)"><textarea rows={3} value={months} onChange={event => setMonths(event.target.value)}/></Field>
     <Field label="Длительность месяцев в днях (через запятую)"><input value={lengths} onChange={event => setLengths(event.target.value)} placeholder="30, 30, 30, 30"/></Field>
+    <Field label="Названия дней недели (через запятую)"><input value={dayNames} onChange={event => setDayNames(event.target.value)} placeholder="Первый день, Второй день, Третий день"/></Field>
     <Field label="Начало летоисчисления / эпоха"><textarea rows={2} value={epochDescription} onChange={event => setEpochDescription(event.target.value)} placeholder="Например, годы считаются от основания столицы."/></Field>
     <label className="plot-ending-toggle"><input type="checkbox" checked={hasYearZero} onChange={event => setHasYearZero(event.target.checked)}/> В календаре существует нулевой год</label>
     {error && <p className="form-error">{error}</p>}
-    <p className="character-form-intro">Здесь задаётся структура календаря. Ввод и пересчёт дат по нестандартным календарям добавим отдельным этапом.</p>
+    <p className="character-form-intro">День недели рассчитывается от первого дня первого года: он считается первым днём заданного списка.</p>
     <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить календарь</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить календарь</button></div>
   </form>;
 }
