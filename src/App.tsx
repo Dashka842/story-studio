@@ -455,24 +455,46 @@ function RelationshipMap({ characters, entities, relations }: {
   ), [relations, typeFilter, endpointById]);
   const connectedIds = useMemo(() => Array.from(new Set(filteredRelations.flatMap(item => [item.fromEntityId, item.toEntityId]))), [filteredRelations]);
   const nodes = connectedIds.map(id => endpointById.get(id)!).filter(Boolean);
-  const positions = useMemo(() => {
+  const defaultPositions = useMemo(() => {
     const centerX = 400, centerY = 220, radiusX = nodes.length > 7 ? 285 : 245, radiusY = nodes.length > 7 ? 165 : 145;
     return new Map<string, { x: number; y: number }>(nodes.map((node, index) => {
       const angle = nodes.length === 1 ? -Math.PI / 2 : (Math.PI * 2 * index / nodes.length) - Math.PI / 2;
       return [node.id, { x: centerX + Math.cos(angle) * radiusX, y: centerY + Math.sin(angle) * radiusY }] as const;
     }));
   }, [connectedIds.join("|")]);
+  const [nodePositions, setNodePositions] = useState<Record<string, { x: number; y: number }>>({});
+  const [zoom, setZoom] = useState(1);
+  const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
+  const positions = useMemo(() => new Map(nodes.map(node => [node.id, nodePositions[node.id] ?? defaultPositions.get(node.id)!] as const)), [nodes, defaultPositions, nodePositions]);
+  const moveNodeToPointer = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (!draggingNodeId) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const rawX = ((event.clientX - bounds.left) / bounds.width) * 800;
+    const rawY = ((event.clientY - bounds.top) / bounds.height) * 440;
+    const x = 400 + (rawX - 400) / zoom;
+    const y = 220 + (rawY - 220) / zoom;
+    setNodePositions(current => ({ ...current, [draggingNodeId]: { x: Math.max(38, Math.min(762, x)), y: Math.max(38, Math.min(402, y)) } }));
+  };
+  const startNodeDrag = (event: React.PointerEvent<SVGGElement>, nodeId: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setSelectedNodeId(nodeId);
+    setSelectedRelationId(null);
+    setDraggingNodeId(nodeId);
+    event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId);
+  };
   const selectedRelation = filteredRelations.find(item => item.id === selectedRelationId) ?? null;
   const selectedNode = endpointById.get(selectedNodeId ?? "") ?? null;
   const relationTypes = Array.from(new Set(relations.map(item => item.type).filter(Boolean))).sort((a,b) => a.localeCompare(b, "ru"));
   return <section className="book-tab-content relationship-map-section">
     <div className="section-title-row"><div><h2>Карта отношений</h2><p>Визуальная схема связей между персонажами и элементами мира.</p></div><span className="map-counter">{filteredRelations.length} связей · {nodes.length} узлов</span></div>
     {relations.length === 0 ? <EmptyState title="Пока нечего отображать" text="Добавь связи в разделе «Связи» — они автоматически появятся на карте."/> : <>
-      <div className="map-toolbar"><label>Показывать связи<select value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setSelectedRelationId(null); }}><option value="all">Все типы</option>{relationTypes.map(type => <option key={type} value={type}>{type}</option>)}</select></label><span>Нажми на узел или связь, чтобы посмотреть подробности.</span></div>
+      <div className="map-toolbar"><label>Показывать связи<select value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setSelectedRelationId(null); }}><option value="all">Все типы</option>{relationTypes.map(type => <option key={type} value={type}>{type}</option>)}</select></label><div className="map-controls"><span>Масштаб</span><button type="button" onClick={() => setZoom(value => Math.max(0.7, Number((value - 0.1).toFixed(1))))} aria-label="Уменьшить масштаб">−</button><input type="range" min="0.7" max="1.8" step="0.1" value={zoom} onChange={event => setZoom(Number(event.target.value))} aria-label="Масштаб карты"/><button type="button" onClick={() => setZoom(value => Math.min(1.8, Number((value + 0.1).toFixed(1))))} aria-label="Увеличить масштаб">+</button><button type="button" className="map-reset-button" onClick={() => { setZoom(1); setNodePositions({}); }} title="Вернуть исходную раскладку">Сбросить</button></div><span>Перетаскивай узлы мышью или пальцем. Нажми на узел или связь для подробностей.</span></div>
       {filteredRelations.length === 0 ? <EmptyState title="Нет связей этого типа" text="Выбери другой тип в фильтре или верни отображение всех связей."/> : <>
         <div className="relationship-canvas">
-          <svg viewBox="0 0 800 440" role="img" aria-label="Граф отношений персонажей и объектов мира">
+          <svg viewBox="0 0 800 440" role="img" aria-label="Граф отношений персонажей и объектов мира" onPointerMove={moveNodeToPointer} onPointerUp={event => { setDraggingNodeId(null); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }} onPointerCancel={() => setDraggingNodeId(null)}>
             <defs><marker id="relation-arrowhead" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#aa91df"/></marker></defs>
+            <g transform={`translate(400 220) scale(${zoom}) translate(-400 -220)`}>
             {filteredRelations.map(relation => {
               const from = positions.get(relation.fromEntityId), to = positions.get(relation.toEntityId);
               if (!from || !to) return null;
@@ -485,12 +507,13 @@ function RelationshipMap({ characters, entities, relations }: {
             })}
             {nodes.map(node => {
               const point = positions.get(node.id)!;
-              return <g key={node.id} className={selectedNodeId === node.id ? "map-node selected" : "map-node"} onClick={() => { setSelectedNodeId(node.id); setSelectedRelationId(null); }} role="button" tabIndex={0} aria-label={node.label} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedNodeId(node.id); setSelectedRelationId(null); } }}>
+              return <g key={node.id} className={selectedNodeId === node.id ? "map-node selected" : "map-node"} onPointerDown={event => startNodeDrag(event, node.id)} onClick={() => { if (!draggingNodeId) { setSelectedNodeId(node.id); setSelectedRelationId(null); } }} role="button" tabIndex={0} aria-label={node.label} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedNodeId(node.id); setSelectedRelationId(null); } }}>
                 <circle cx={point.x} cy={point.y} r="31"/>
                 <text x={point.x} y={point.y + 4} textAnchor="middle">{node.label.slice(0, 2).toUpperCase()}</text>
                 <text className="map-node-label" x={point.x} y={point.y + 48} textAnchor="middle">{node.label.length > 22 ? node.label.slice(0, 21) + "…" : node.label}</text>
               </g>;
             })}
+            </g>
           </svg>
         </div>
         <div className="map-inspector">
