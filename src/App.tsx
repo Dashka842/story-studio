@@ -462,11 +462,13 @@ function RelationsPanel({ relations, characters, entities, onNewRelation, onEdit
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [tagFilter, setTagFilter] = useState("");
+  const [asOfDate, setAsOfDate] = useState("");
   const endpoints = [...characters.map(item => ({ id: item.id, label: item.name })), ...entities.map(item => ({ id: item.id, label: item.title }))];
   const filtered = relations.filter(relation =>
     (typeFilter === "all" || relation.type === typeFilter) &&
     (statusFilter === "all" || (relation.status ?? "active") === statusFilter) &&
-    (!tagFilter.trim() || (relation.tags ?? []).some(tag => tag.toLowerCase().includes(tagFilter.trim().toLowerCase())))
+    (!tagFilter.trim() || (relation.tags ?? []).some(tag => tag.toLowerCase().includes(tagFilter.trim().toLowerCase()))) &&
+    (!asOfDate || ((!relation.validFrom || relation.validFrom <= asOfDate) && (!relation.validUntil || relation.validUntil >= asOfDate)))
   );
   const types = Array.from(new Set(relations.map(item => item.type))).sort((a,b) => a.localeCompare(b, "ru"));
   return <section className="book-tab-content">
@@ -475,6 +477,7 @@ function RelationsPanel({ relations, characters, entities, onNewRelation, onEdit
       <Field label="Тип связи"><select value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="all">Все типы</option>{types.map(type => <option key={type} value={type}>{type}</option>)}</select></Field>
       <Field label="Состояние"><select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">Любое состояние</option><option value="active">Действует</option><option value="strained">Напряжённая</option><option value="ended">Прекратилась</option></select></Field>
       <Field label="Поиск по тегу"><input value={tagFilter} onChange={event => setTagFilter(event.target.value)} placeholder="Например, тайна"/></Field>
+      <Field label="Связи, действовавшие на дату"><input type="date" value={asOfDate} onChange={event => setAsOfDate(event.target.value)}/></Field>
     </div>}
     {filtered.length ? <div className="relation-list">{filtered.map(relation => {
       const from = endpoints.find(item => item.id === relation.fromEntityId);
@@ -485,6 +488,7 @@ function RelationsPanel({ relations, characters, entities, onNewRelation, onEdit
         <span className="relation-middle"><b>{relation.type}</b><small>{relation.direction === "undirected" ? "взаимная связь" : "направленная связь"}</small><small>{status === "strained" ? "Напряжённая" : status === "ended" ? "Прекратилась" : "Действует"} · сила {relation.strength ?? 3}/5</small></span>
         <span className="relation-arrow">{relation.direction === "undirected" ? "↔" : "→"}</span>
         <span className="relation-endpoint">{to?.label ?? "Неизвестный объект"}</span>
+        {(relation.validFrom || relation.validUntil) && <span className="relation-description">Период: {relation.validFrom || "начало неизвестно"} — {relation.validUntil || "по настоящее время"}</span>}
         {relation.description && <span className="relation-description">{relation.description}</span>}
         {(relation.tags ?? []).length > 0 && <span className="relation-description">Теги: {(relation.tags ?? []).join(", ")}</span>}
       </button>;
@@ -637,15 +641,18 @@ function RelationForm({ initial, storyId, endpoints, onSave, onCancel, onDelete 
   const [strength, setStrength] = useState(initial.strength ?? 3);
   const [tags, setTags] = useState((initial.tags ?? []).join(", "));
   const [notes, setNotes] = useState(initial.notes ?? "");
+  const [validFrom, setValidFrom] = useState(initial.validFrom ?? "");
+  const [validUntil, setValidUntil] = useState(initial.validUntil ?? "");
   const presetTypes = ["Родственники", "Друзья", "Влюблены", "Враги", "Союзники", "Учитель и ученик", "Работают вместе", "Принадлежит организации", "Находится в локации", "Владеет предметом", "Знакомы"];
   const [customType, setCustomType] = useState(presetTypes.includes(initial.type) ? "" : initial.type);
   const chosenType = presetTypes.includes(type) ? type : "custom";
   return <form className="form-body relation-form" onSubmit={event => {
     event.preventDefault();
     if (!fromEntityId || !toEntityId || fromEntityId === toEntityId) return;
+    if (validFrom && validUntil && validUntil < validFrom) return;
     const relationType = chosenType === "custom" ? customType.trim() : type;
     if (!relationType) return;
-    onSave({ storyId, fromEntityId, toEntityId, type: relationType, direction, description, visibility, status, strength, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean), notes });
+    onSave({ storyId, fromEntityId, toEntityId, type: relationType, direction, description, visibility, status, strength, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean), notes, validFrom: validFrom || undefined, validUntil: validUntil || undefined });
   }}>
     <Field label="От кого / от чего"><select value={fromEntityId} onChange={event => setFromEntityId(event.target.value)} required><option value="">Выбери персонажа или объект</option>{endpoints.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
     <Field label="К кому / к чему"><select value={toEntityId} onChange={event => setToEntityId(event.target.value)} required><option value="">Выбери персонажа или объект</option>{endpoints.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
@@ -657,6 +664,11 @@ function RelationForm({ initial, storyId, endpoints, onSave, onCancel, onDelete 
     <Field label={`Сила связи: ${strength} из 5`}><input type="range" min="1" max="5" step="1" value={strength} onChange={event => setStrength(Number(event.target.value))}/></Field>
     <Field label="Теги (через запятую)"><input value={tags} onChange={event => setTags(event.target.value)} placeholder="например, тайна, конфликт, семья"/></Field>
     <Field label="Внутренние заметки автора"><textarea rows={3} value={notes} onChange={event => setNotes(event.target.value)} placeholder="Сюжетные детали, скрытые причины, что важно помнить автору…"/></Field>
+    <div className="relation-date-fields">
+      <Field label="Начало связи"><input type="date" value={validFrom} max={validUntil || undefined} onChange={event => setValidFrom(event.target.value)}/></Field>
+      <Field label="Окончание связи"><input type="date" value={validUntil} min={validFrom || undefined} onChange={event => setValidUntil(event.target.value)}/></Field>
+    </div>
+    <p className="form-hint">Оставь дату пустой, если начало или окончание неизвестно либо связь продолжается.</p>
     <Field label="Кто может видеть"><select value={visibility} onChange={event => setVisibility(event.target.value as Relation["visibility"])}><option value="author">Только автор</option><option value="reader">Можно показывать читателю</option></select></Field>
     <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить связь</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
