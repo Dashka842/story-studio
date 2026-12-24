@@ -445,7 +445,7 @@ function RelationshipMap({ characters, entities, relations }: {
     ...characters.map(item => ({ id: item.id, label: item.name, kind: "Персонаж" })),
     ...entities.map(item => ({ id: item.id, label: item.title, kind: WORLD_ENTITY_TYPES.find(type => type.id === item.typeId)?.label ?? "Материал мира" }))
   ], [characters, entities]);
-  const endpointById = useMemo(() => new Map(endpoints.map(item => [item.id, item])), [endpoints]);
+  const endpointById = useMemo(() => new Map<string, (typeof endpoints)[number]>(endpoints.map(item => [item.id, item] as const)), [endpoints]);
   const [typeFilter, setTypeFilter] = useState("all");
   const [selectedRelationId, setSelectedRelationId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -457,9 +457,9 @@ function RelationshipMap({ characters, entities, relations }: {
   const nodes = connectedIds.map(id => endpointById.get(id)!).filter(Boolean);
   const positions = useMemo(() => {
     const centerX = 400, centerY = 220, radiusX = nodes.length > 7 ? 285 : 245, radiusY = nodes.length > 7 ? 165 : 145;
-    return new Map(nodes.map((node, index) => {
+    return new Map<string, { x: number; y: number }>(nodes.map((node, index) => {
       const angle = nodes.length === 1 ? -Math.PI / 2 : (Math.PI * 2 * index / nodes.length) - Math.PI / 2;
-      return [node.id, { x: centerX + Math.cos(angle) * radiusX, y: centerY + Math.sin(angle) * radiusY }];
+      return [node.id, { x: centerX + Math.cos(angle) * radiusX, y: centerY + Math.sin(angle) * radiusY }] as const;
     }));
   }, [connectedIds.join("|")]);
   const selectedRelation = filteredRelations.find(item => item.id === selectedRelationId) ?? null;
@@ -483,7 +483,7 @@ function RelationshipMap({ characters, entities, relations }: {
                 <text x={midpoint.x} y={midpoint.y + 4} textAnchor="middle">{relation.type.length > 18 ? relation.type.slice(0, 17) + "…" : relation.type}</text>
               </g>;
             })}
-            {nodes.map((node, index) => {
+            {nodes.map(node => {
               const point = positions.get(node.id)!;
               return <g key={node.id} className={selectedNodeId === node.id ? "map-node selected" : "map-node"} onClick={() => { setSelectedNodeId(node.id); setSelectedRelationId(null); }} role="button" tabIndex={0} aria-label={node.label} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedNodeId(node.id); setSelectedRelationId(null); } }}>
                 <circle cx={point.x} cy={point.y} r="31"/>
