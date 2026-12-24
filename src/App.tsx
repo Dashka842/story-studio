@@ -483,8 +483,8 @@ function RelationForm({ initial, storyId, endpoints, onSave, onCancel, onDelete 
   const [direction, setDirection] = useState<Relation["direction"]>(initial.direction ?? "directed");
   const [description, setDescription] = useState(initial.description ?? "");
   const [visibility, setVisibility] = useState<Relation["visibility"]>(initial.visibility ?? "author");
-  const [customType, setCustomType] = useState("");
   const presetTypes = ["Родственники", "Друзья", "Влюблены", "Враги", "Союзники", "Учитель и ученик", "Работают вместе", "Принадлежит организации", "Находится в локации", "Владеет предметом", "Знакомы"];
+  const [customType, setCustomType] = useState(presetTypes.includes(initial.type) ? "" : initial.type);
   const chosenType = presetTypes.includes(type) ? type : "custom";
   return <form className="form-body relation-form" onSubmit={event => {
     event.preventDefault();
