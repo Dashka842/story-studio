@@ -66,7 +66,7 @@ export type EntityFieldTemplate = {
   fields: Array<Pick<CustomEntityField, "id" | "name" | "type" | "options">>;
 };
 export type KnowledgeEntity = {
-  id: string; storyId: string; universeId?: string; typeId: string; title: string;
+  id: string; storyId: string; universeId?: string; /** Canonical entity ID when this record overrides an entity in an alternate universe. */ baseEntityId?: string; /** UI-only pointer to the stored override record. */ sourceRecordId?: string; typeId: string; title: string;
   fields: Record<string, unknown>; customFields?: CustomEntityField[]; tags: string[]; createdAt: string; updatedAt: string; archived?: boolean;
 };
 export type Relation = {
