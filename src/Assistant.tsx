@@ -125,6 +125,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       stories: activeChat.storyId ? data.stories.filter(item => item.id === activeChat.storyId) : data.stories,
       characters: data.characters.filter(item => !activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId),
       notes: data.notes.filter(item => !activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId),
+      entities: (data.entities ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && !item.archived),
     };
 
     try {

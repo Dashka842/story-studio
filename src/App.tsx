@@ -6,7 +6,7 @@ import {
   LayoutDashboard, FileText, Bot
 } from "lucide-react";
 import Assistant from "./Assistant";
-import type { Character, Note, Story } from "./types";
+import type { Character, KnowledgeEntity, Note, Story } from "./types";
 import { loadData, saveData } from "./storage";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
@@ -24,6 +24,15 @@ const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: "assets", label: "Иллюстрации", icon: Image },
   { id: "assistant", label: "ИИ-помощник", icon: Bot },
 ];
+
+const WORLD_ENTITY_TYPES = [
+  { id: "location", label: "Локация" },
+  { id: "organization", label: "Организация" },
+  { id: "item", label: "Предмет" },
+  { id: "people", label: "Народ" },
+  { id: "event", label: "Событие" },
+  { id: "ability", label: "Способность" },
+] as const;
 
 const sectionTitles: Record<Section, string> = {
   overview: "Рабочее пространство",
@@ -51,10 +60,11 @@ export default function App() {
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [modal, setModal] = useState<"story" | "character" | "note" | null>(null);
+  const [modal, setModal] = useState<"story" | "character" | "note" | "entity" | null>(null);
   const [editingStory, setEditingStory] = useState<Story | null>(null);
   const [editingCharacter, setEditingCharacter] = useState<Character | null>(null);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
+  const [editingEntity, setEditingEntity] = useState<KnowledgeEntity | null>(null);
 
   useEffect(() => saveData(data), [data]);
 
@@ -64,6 +74,11 @@ export default function App() {
     () => data.stories.filter(s => `${s.title} ${s.genre} ${s.description}`.toLowerCase().includes(query.toLowerCase())),
     [data.stories, query]
   );
+
+  function openEntity(entity?: KnowledgeEntity) {
+    setEditingEntity(entity ?? { id: "", storyId: selectedStoryId ?? data.stories[0]?.id ?? "", typeId: "location", title: "", fields: { description: "" }, tags: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    setModal("entity");
+  }
 
   function openBook(story: Story) {
     setSelectedStoryId(story.id);
@@ -104,6 +119,7 @@ export default function App() {
     setEditingStory(null);
     setEditingCharacter(null);
     setEditingNote(null);
+    setEditingEntity(null);
   }
 
   function saveStory(form: Omit<Story, "id" | "updatedAt">) {
@@ -131,6 +147,26 @@ export default function App() {
         ? prev.notes.map(n => n.id === editingNote.id ? { ...n, ...form } : n)
         : [{ ...form, id: uid() }, ...prev.notes]
     }));
+    closeModal();
+  }
+
+  function saveEntity(form: Omit<KnowledgeEntity, "id" | "createdAt" | "updatedAt">) {
+    setData(prev => {
+      const now = new Date().toISOString();
+      const entities = prev.entities ?? [];
+      return {
+        ...prev,
+        entities: editingEntity?.id
+          ? entities.map(entity => entity.id === editingEntity.id ? { ...entity, ...form, updatedAt: now } : entity)
+          : [{ ...form, id: uid(), createdAt: now, updatedAt: now }, ...entities]
+      };
+    });
+    closeModal();
+  }
+
+  function archiveEntity(id: string) {
+    if (!confirm("Переместить материал в архив? Его можно будет восстановить позже.")) return;
+    setData(prev => ({ ...prev, entities: (prev.entities ?? []).map(entity => entity.id === id ? { ...entity, archived: true, updatedAt: new Date().toISOString() } : entity) }));
     closeModal();
   }
 
@@ -203,7 +239,7 @@ export default function App() {
         <div className="content">
           {section === "overview" && <Overview data={data} onNavigate={setSection} onNewStory={() => openStory()} onNewCharacter={() => openCharacter()} onNewNote={() => openNote()} onOpenStory={openBook}/>}
           {section === "stories" && <Stories stories={filteredStories} onNew={() => openStory()} onEdit={openBook}/>}
-          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} onBack={() => setSection("stories")} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onOpenAssistant={openBookAssistant}/>}
+          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} characters={data.characters.filter(item => item.storyId === selectedStory.id)} notes={data.notes.filter(item => item.storyId === selectedStory.id)} entities={(data.entities ?? []).filter(item => item.storyId === selectedStory.id && !item.archived)} onBack={() => setSection("stories")} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
           {section === "book" && !selectedStory && <EmptyState title="Книга не найдена" text="Вернись в библиотеку и выбери другую историю."/>}
           {section === "characters" && <Characters characters={data.characters} stories={data.stories} onNew={() => openCharacter()} onEdit={openCharacter}/>}
           {section === "ideas" && <Ideas notes={data.notes} stories={data.stories} onNew={() => openNote()} onEdit={openNote}/>}
@@ -222,10 +258,11 @@ export default function App() {
         </div>
       </main>
 
-      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter ? "Редактировать персонажа" : "Новый персонаж") : (editingNote?.id ? "Редактировать заметку" : "Новая заметка")} onClose={closeModal}>
+      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter?.id ? "Редактировать персонажа" : "Новый персонаж") : modal === "note" ? (editingNote?.id ? "Редактировать заметку" : "Новая заметка") : (editingEntity?.id ? "Редактировать материал мира" : "Новый материал мира")} onClose={closeModal}>
         {modal === "story" && <StoryForm initial={editingStory} onSave={saveStory} onCancel={closeModal} onDelete={editingStory ? () => deleteStory(editingStory.id) : undefined}/>}
         {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} onSave={saveCharacter} onCancel={closeModal} onDelete={editingCharacter ? () => deleteCharacter(editingCharacter.id) : undefined}/>}
         {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote?.id ? () => deleteNote(editingNote.id) : undefined}/>}
+        {modal === "entity" && editingEntity && <WorldEntityForm initial={editingEntity} storyId={selectedStoryId ?? editingEntity.storyId} onSave={saveEntity} onCancel={closeModal} onArchive={editingEntity.id ? () => archiveEntity(editingEntity.id) : undefined}/>}
       </Modal>}
     </div>
   );
@@ -285,13 +322,15 @@ function Stories({ stories, onNew, onEdit }: { stories: Story[]; onNew: () => vo
   </>;
 }
 
-function BookWorkspace({ story, characters, notes, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onOpenAssistant }: {
-  story: Story; characters: Character[]; notes: Note[];
+function BookWorkspace({ story, characters, notes, entities, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant }: {
+  story: Story; characters: Character[]; notes: Note[]; entities: KnowledgeEntity[];
   onBack: () => void; onEditStory: () => void;
   onNewCharacter: () => void; onEditCharacter: (character: Character) => void;
-  onNewNote: () => void; onEditNote: (note: Note) => void; onOpenAssistant: () => void;
+  onNewNote: () => void; onEditNote: (note: Note) => void; onNewEntity: () => void; onEditEntity: (entity: KnowledgeEntity) => void; onOpenAssistant: () => void;
 }) {
-  const [tab, setTab] = useState<"overview" | "characters" | "notes">("overview");
+  const [tab, setTab] = useState<"overview" | "characters" | "notes" | "world">("overview");
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const visibleEntities = typeFilter === "all" ? entities : entities.filter(entity => entity.typeId === typeFilter);
   return <section className="book-workspace">
     <div className="book-workspace-top">
       <button className="text-button" onClick={onBack}>← Все истории</button>
@@ -310,11 +349,13 @@ function BookWorkspace({ story, characters, notes, onBack, onEditStory, onNewCha
       <button className={tab === "overview" ? "active" : ""} onClick={() => setTab("overview")}>Обзор</button>
       <button className={tab === "characters" ? "active" : ""} onClick={() => setTab("characters")}>Персонажи <span>{characters.length}</span></button>
       <button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}>Заметки и идеи <span>{notes.length}</span></button>
+      <button className={tab === "world" ? "active" : ""} onClick={() => setTab("world")}>Энциклопедия <span>{entities.length}</span></button>
     </div>
     {tab === "overview" && <>
       <div className="book-stat-grid">
         <button onClick={() => setTab("characters")}><Users size={19}/><strong>{characters.length}</strong><span>Персонажей</span></button>
         <button onClick={() => setTab("notes")}><FileText size={19}/><strong>{notes.length}</strong><span>Заметок и идей</span></button>
+        <button onClick={() => setTab("world")}><Globe2 size={19}/><strong>{entities.length}</strong><span>Материалов мира</span></button>
         <button onClick={onOpenAssistant}><Bot size={19}/><strong>ИИ</strong><span>Открыть помощника</span></button>
       </div>
       <div className="book-columns">
@@ -337,6 +378,12 @@ function BookWorkspace({ story, characters, notes, onBack, onEditStory, onNewCha
     {tab === "notes" && <section className="book-tab-content">
       <div className="section-title-row"><div><h2>Заметки и идеи</h2><p>Материалы, привязанные к этой книге.</p></div><button className="primary-button" onClick={onNewNote}><Plus size={15}/> Новая заметка</button></div>
       {notes.length ? <div className="notes-grid">{notes.map((item,index) => <button className={`note-card note-${index%3}`} key={item.id} onClick={() => onEditNote(item)}><div className="note-meta"><span>{item.category}</span><FileText size={16}/></div><h3>{item.title}</h3><p>{item.text || "Нет текста"}</p></button>)}</div> : <EmptyState title="Пока нет заметок" text="Добавь идею, вопрос или черновик для этой книги."/>}
+    </section>}
+
+    {tab === "world" && <section className="book-tab-content">
+      <div className="section-title-row"><div><h2>Энциклопедия мира</h2><p>Локации, организации, предметы и другие элементы вселенной этой книги.</p></div><button className="primary-button" onClick={onNewEntity}><Plus size={15}/> Новый материал</button></div>
+      <div className="world-type-strip"><button className={typeFilter === "all" ? "active" : ""} onClick={() => setTypeFilter("all")}><span>Все материалы</span><small>{entities.length}</small></button>{WORLD_ENTITY_TYPES.map(type => <button className={typeFilter === type.id ? "active" : ""} key={type.id} onClick={() => setTypeFilter(type.id)}><span>{type.label}</span><small>{entities.filter(entity => entity.typeId === type.id).length}</small></button>)}</div>
+      {visibleEntities.length ? <div className="world-entity-grid">{visibleEntities.map(entity => <button className="world-entity-card" key={entity.id} onClick={() => onEditEntity(entity)}><div className="world-entity-kind">{WORLD_ENTITY_TYPES.find(type => type.id === entity.typeId)?.label ?? "Пользовательский тип"}</div><h3>{entity.title}</h3><p>{typeof entity.fields.description === "string" ? entity.fields.description : "Описание пока не добавлено."}</p>{entity.tags.length > 0 && <div className="world-entity-tags">{entity.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}<span className="world-entity-open">Открыть карточку <ArrowUpRight size={13}/></span></button>)}</div> : <EmptyState title={entities.length ? "В этой категории пока пусто" : "Энциклопедия пока пуста"} text={entities.length ? "Выбери другую категорию или добавь новый материал." : "Добавь первую локацию, организацию, предмет или событие — и собери собственную базу знаний."}/>}
     </section>}
   </section>;
 }
@@ -377,6 +424,27 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="form-field"><span>{label}</span>{children}</label>;
 }
+
+function WorldEntityForm({ initial, storyId, onSave, onCancel, onArchive }: {
+  initial: KnowledgeEntity; storyId: string; onSave: (value: Omit<KnowledgeEntity, "id" | "createdAt" | "updatedAt">) => void; onCancel: () => void; onArchive?: () => void;
+}) {
+  const [title, setTitle] = useState(initial.title);
+  const [typeId, setTypeId] = useState(initial.typeId || "location");
+  const [description, setDescription] = useState(typeof initial.fields.description === "string" ? initial.fields.description : "");
+  const [tags, setTags] = useState(initial.tags.join(", "));
+  return <form className="form-body" onSubmit={event => {
+    event.preventDefault();
+    if (!title.trim()) return;
+    onSave({ storyId, typeId, title: title.trim(), fields: { ...initial.fields, description }, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean) });
+  }}>
+    <Field label="Название"><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Например, Серебряный порт" required/></Field>
+    <Field label="Тип материала"><select value={typeId} onChange={event => setTypeId(event.target.value)}>{WORLD_ENTITY_TYPES.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}</select></Field>
+    <Field label="Описание"><textarea rows={5} value={description} onChange={event => setDescription(event.target.value)} placeholder="Что важно знать об этом элементе мира?"/></Field>
+    <Field label="Теги"><input value={tags} onChange={event => setTags(event.target.value)} placeholder="север, столица, магия — через запятую"/></Field>
+    <div className="form-actions">{onArchive && <button type="button" className="secondary-button danger-button" onClick={onArchive}>В архив</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
+  </form>;
+}
+
 function StoryForm({ initial, onSave, onCancel, onDelete }: { initial: Story|null; onSave: (v: Omit<Story,"id"|"updatedAt">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
   const [title,setTitle]=useState(initial?.title??""); const [genre,setGenre]=useState(initial?.genre??""); const [status,setStatus]=useState<Story["status"]>(initial?.status??"Идея"); const [description,setDescription]=useState(initial?.description??"");
   return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),genre,status,description});}} className="form-body">

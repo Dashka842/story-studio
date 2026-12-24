@@ -129,3 +129,28 @@ body { font-size: 16px; line-height: 1.55; }
   .book-hero-copy p { clear:both; }
   .book-stat-grid { grid-template-columns:1fr; }
 }
+
+
+/* First usable encyclopedia cards inside a book workspace. */
+.world-type-strip { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:9px; }
+.world-type-strip button { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; padding:11px 12px; border:1px solid #353541; border-radius:10px; background:#1d1e27; color:#d7d1e6; text-align:left; cursor:pointer; }
+.world-type-strip button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+.world-type-strip button small { flex:none; color:#b9a5e8; font-size:11px; }
+.world-entity-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:13px; }
+.world-entity-card { display:flex; flex-direction:column; align-items:flex-start; min-width:0; min-height:180px; padding:17px; border:1px solid #363541; border-radius:13px; background:linear-gradient(145deg,#22222c,#1b1c23); color:#e7e4ee; text-align:left; cursor:pointer; transition:border-color .15s,transform .15s; }
+.world-entity-card:hover { border-color:#76619f; transform:translateY(-2px); }
+.world-entity-kind { color:#b9a5e8; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+.world-entity-card h3 { margin:9px 0 6px; font-size:16px; }
+.world-entity-card p { margin:0 0 12px; color:#aaa8b6; font-size:13px; line-height:1.55; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.world-entity-tags { display:flex; flex-wrap:wrap; gap:5px; margin-top:auto; }
+.world-entity-tags span { padding:3px 7px; border-radius:20px; background:#302b3d; color:#cbbce9; font-size:10px; }
+.world-entity-open { display:flex; align-items:center; gap:5px; margin-top:12px; color:#b9a5e8; font-size:11px; }
+@media(max-width:1050px) { .world-entity-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .world-type-strip { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:560px) { .world-entity-grid { grid-template-columns:1fr; } .world-type-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+
+/* Encyclopedia filters and four-column book overview stats. */
+.book-stat-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.world-type-strip button.active { border-color:#8b73c4; background:#30283f; color:#f0e9ff; }
+@media(max-width:900px) { .book-stat-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:520px) { .book-stat-grid { grid-template-columns:1fr; } }
