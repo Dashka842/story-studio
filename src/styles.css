@@ -57,3 +57,5 @@ body { font-size: 16px; line-height: 1.55; }
   .assistant-messages { padding: 14px; }
   .message-markdown, .message-markdown p, .message-markdown li { font-size: 15px; }
 }
+
+.message-bubble > p { font-size: 15px; line-height: 1.7; }
