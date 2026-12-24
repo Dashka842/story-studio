@@ -1,6 +1,10 @@
 import type { StudioData } from "./types";
+
 const KEY = "story-studio-data-v1";
+export const CURRENT_SCHEMA_VERSION = 2;
+
 export const initialData: StudioData = {
+  schemaVersion: CURRENT_SCHEMA_VERSION,
   stories: [
     { id: "story-demo", title: "Вторая жизнь злодейки", genre: "Романтическое фэнтези", status: "В разработке", description: "Героиня попадает в тело персонажа, которому по оригинальному сюжету суждено погибнуть. После первой смерти история начинается заново — но мир уже изменился.", updatedAt: "Сегодня" },
     { id: "story-idea", title: "Город за туманом", genre: "Мистика", status: "Идея", description: "Город, который появляется на картах только в определённые ночи.", updatedAt: "Недавно" }
@@ -14,28 +18,84 @@ export const initialData: StudioData = {
     { id: "note-video", title: "Вступительный ролик", text: "Показать короткую версию оригинального сюжета до того, как героиня попадёт в историю.", category: "Сцена", storyId: "story-demo", kind: "idea" }
   ],
   chats: [],
-  trash: []
+  trash: [],
+  entityTypes: [],
+  entities: [],
+  relations: [],
+  universes: [],
+  universeOverrides: [],
+  scenes: [],
+  choices: [],
+  calendars: [],
+  timelineEvents: [],
+  knowledgeClaims: [],
+  memories: [],
+  comments: [],
+  publications: [],
+  betaTests: [],
+  betaParticipants: [],
+  betaFeedback: [],
+  layouts: [],
+  automationRules: [],
+  auditLog: []
 };
+
+function asArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? value as T[] : [];
+}
+
 function normalize(value: unknown): StudioData | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
   if (!Array.isArray(v.stories) || !Array.isArray(v.characters) || !Array.isArray(v.notes)) return null;
+
   return {
+    ...v,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     stories: v.stories as StudioData["stories"],
     characters: v.characters as StudioData["characters"],
-    notes: (v.notes as StudioData["notes"]).map(n => ({ ...n, kind: n.kind ?? (n.category === "Идея" ? "idea" : "note") })),
-    chats: Array.isArray(v.chats) ? v.chats as StudioData["chats"] : [],
-    trash: Array.isArray(v.trash) ? v.trash as StudioData["trash"] : []
-  };
+    notes: (v.notes as StudioData["notes"]).map(n => ({
+      ...n,
+      kind: n.kind ?? (n.category === "Идея" ? "idea" : "note")
+    })),
+    chats: asArray(v.chats),
+    trash: asArray(v.trash),
+    entityTypes: asArray(v.entityTypes),
+    entities: asArray(v.entities),
+    relations: asArray(v.relations),
+    universes: asArray(v.universes),
+    universeOverrides: asArray(v.universeOverrides),
+    scenes: asArray(v.scenes),
+    choices: asArray(v.choices),
+    calendars: asArray(v.calendars),
+    timelineEvents: asArray(v.timelineEvents),
+    knowledgeClaims: asArray(v.knowledgeClaims),
+    memories: asArray(v.memories),
+    comments: asArray(v.comments),
+    publications: asArray(v.publications),
+    betaTests: asArray(v.betaTests),
+    betaParticipants: asArray(v.betaParticipants),
+    betaFeedback: asArray(v.betaFeedback),
+    layouts: asArray(v.layouts),
+    automationRules: asArray(v.automationRules),
+    auditLog: asArray(v.auditLog)
+  } as StudioData;
 }
+
 export function loadData(): StudioData {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return initialData;
     return normalize(JSON.parse(raw)) ?? initialData;
-  } catch { return initialData; }
+  } catch {
+    return initialData;
+  }
 }
+
 export function saveData(data: StudioData) {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); }
-  catch (error) { console.warn("Story Studio: не удалось сохранить данные в этом браузере.", error); }
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...data, schemaVersion: CURRENT_SCHEMA_VERSION }));
+  } catch (error) {
+    console.warn("Story Studio: не удалось сохранить данные в этом браузере.", error);
+  }
 }
