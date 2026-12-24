@@ -187,10 +187,10 @@ export default function App() {
         </div>
       </main>
 
-      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter ? "Редактировать персонажа" : "Новый персонаж") : (editingNote ? "Редактировать заметку" : "Новая заметка")} onClose={closeModal}>
+      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter ? "Редактировать персонажа" : "Новый персонаж") : (editingNote?.id ? "Редактировать заметку" : "Новая заметка")} onClose={closeModal}>
         {modal === "story" && <StoryForm initial={editingStory} onSave={saveStory} onCancel={closeModal} onDelete={editingStory ? () => deleteStory(editingStory.id) : undefined}/>}
         {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} onSave={saveCharacter} onCancel={closeModal} onDelete={editingCharacter ? () => deleteCharacter(editingCharacter.id) : undefined}/>}
-        {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote ? () => deleteNote(editingNote.id) : undefined}/>}
+        {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote?.id ? () => deleteNote(editingNote.id) : undefined}/>}
       </Modal>}
     </div>
   );
