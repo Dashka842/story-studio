@@ -377,7 +377,8 @@ function Stories({ stories, onNew, onEdit }: { stories: Story[]; onNew: () => vo
 
 function BookWorkspace({ story, characters, notes, scenes, onNewScene, onEditScene, entities, entityTypes, onCreateEntityType, relations, mapLayout, onSaveMapLayout, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant }: {
   story: Story; characters: Character[]; notes: Note[]; scenes: PlotScene[]; onNewScene: () => void; onEditScene: (scene: PlotScene) => void; entities: KnowledgeEntity[]; relations: Relation[];
-  entityTypes: EntityTypeDefinition[]; onCreateEntityType: (name: string) => void;\n  mapLayout?: RelationshipMapLayout; onSaveMapLayout: (layout: RelationshipMapLayout) => void;
+  entityTypes: EntityTypeDefinition[]; onCreateEntityType: (name: string) => void;
+  mapLayout?: RelationshipMapLayout; onSaveMapLayout: (layout: RelationshipMapLayout) => void;
   onNewRelation: () => void; onEditRelation: (relation: Relation) => void;
   onBack: () => void; onEditStory: () => void;
   onNewCharacter: () => void; onEditCharacter: (character: Character) => void;
@@ -651,8 +652,8 @@ function PlotSceneForm({ initial, storyId, onSave, onCancel }: {
   </form>;
 }
 
-function WorldEntityForm({ initial, storyId, fieldTemplates, onSave, onSaveTemplate, onCancel, onArchive }: {
-  initial: KnowledgeEntity; storyId: string; fieldTemplates: EntityFieldTemplate[];
+function WorldEntityForm({ initial, storyId, entityTypes, fieldTemplates, onSave, onSaveTemplate, onCancel, onArchive }: {
+  initial: KnowledgeEntity; storyId: string; entityTypes: Array<{id:string;label:string}>; fieldTemplates: EntityFieldTemplate[];
   onSave: (value: Omit<KnowledgeEntity, "id" | "createdAt" | "updatedAt">) => void;
   onSaveTemplate: (template: Omit<EntityFieldTemplate, "id">) => void;
   onCancel: () => void; onArchive?: () => void;
