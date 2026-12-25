@@ -196,6 +196,9 @@ export type AISettings = {
   includeChatMemory: boolean; protectSpoilers: boolean; profileInstructions?: string; apiEndpoint?: string;
   temperature?: number; maxOutputTokens?: number; requestTimeoutMs?: number;
   customProfiles?: AIProfile[]; storyOverrides?: Record<string, Partial<AISettings>>;
+  favoriteProfiles?: string[]; preferredAgents?: string[];
+  quickCommands?: Array<{ id: string; label: string; prompt: string }>;
+  compactWorkspace?: boolean;
 };
 
 export type StudioData = {
@@ -229,6 +232,8 @@ export type StudioData = {
   layouts?: LayoutPreset[];
   mapLayouts?: RelationshipMapLayout[];
   automationRules?: AutomationRule[];
+  aiWorkflows?: AIWorkflowDefinition[];
+  aiWorkflowRuns?: AIWorkflowRun[];
   auditLog?: AuditEntry[];
   revisions?: MaterialRevision[];
 };
