@@ -393,3 +393,41 @@
  .character-template-picker>div button{width:100%}
  .modal-character>.modal-header{padding-inline:14px}
 }
+
+
+/* Character editor: tabbed profile with editable, removable attributes. */
+.modal-character>.character-form{gap:14px}
+.character-form .character-form-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.character-form .character-template-picker{flex:1;min-width:0}
+.character-form .character-form-hint{max-width:420px}
+.character-form .character-form-section{padding:16px}
+.character-editor-tabs{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:7px;border:1px solid var(--ss-border);border-radius:13px;background:var(--ss-surface-raised)}
+.character-editor-tab{display:flex;align-items:center;gap:4px;min-width:0;padding:3px 5px;border:1px solid transparent;border-radius:9px}
+.character-editor-tab.active{background:var(--ss-surface);border-color:var(--ss-border-strong);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.character-editor-tab input{width:clamp(86px,10vw,140px);min-width:0;padding:7px 8px;border:0!important;background:transparent!important;color:var(--ss-muted)!important;font-size:12px;font-weight:650;text-align:center}
+.character-editor-tab.active input{color:var(--ss-text)!important}
+.character-editor-tab input:focus{outline:1px solid var(--ui-accent,#9274e8);border-radius:6px}
+.character-tab-remove{width:23px;height:23px;border:0;border-radius:6px;background:transparent;color:var(--ss-subtle);cursor:pointer}
+.character-tab-remove:hover{background:rgba(220,70,80,.12);color:#e06c75}
+.character-editor-add-tab{display:flex;align-items:center;gap:5px;min-width:0}
+.character-editor-add-tab input{width:130px;min-width:0;padding:7px 9px;border:1px dashed var(--ss-border-strong);border-radius:8px;background:transparent;color:var(--ss-text);font-size:11px}
+.character-editor-add-tab button{min-width:30px;padding:5px 9px}
+.character-unified-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.character-unified-field-head{align-items:center;flex-wrap:wrap}
+.character-unified-field-head>div{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.character-unified-field-head select{max-width:120px;min-width:0;padding:5px 7px;border:1px solid var(--ss-border);border-radius:7px;background:var(--ss-surface);color:var(--ss-muted);font-size:10px}
+.character-unified-field-head button[aria-label="Удалить поле"]{color:#d46b75;border-color:rgba(212,107,117,.3)}
+.character-unified-field-head button[aria-label="Удалить поле"]:hover{background:rgba(212,107,117,.12)}
+.character-form .character-field-settings-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+.character-form .character-field-settings-list label{grid-template-columns:16px minmax(0,1fr)}
+.character-form .character-field-settings-list label input:not([type=checkbox]){background:var(--ss-surface);color:var(--ss-text)}
+@media(max-width:760px){
+ .character-form .character-form-toolbar{align-items:stretch;flex-direction:column}
+ .character-form .character-form-hint{max-width:none}
+ .character-unified-fields{grid-template-columns:1fr}
+ .character-editor-tabs{gap:4px}
+ .character-editor-tab input{width:90px}
+ .character-editor-add-tab{width:100%}
+ .character-editor-add-tab input{flex:1;width:auto}
+ .character-form .character-field-settings-list{grid-template-columns:1fr}
+}
