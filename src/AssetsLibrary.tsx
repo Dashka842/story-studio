@@ -17,14 +17,15 @@ export default function AssetsLibrary({ data, storyId, onDataChange }: Props) {
   async function addFiles(files: FileList | null) {
     if (!files?.length) return;
     setError("");
+    let pendingSize = (data.assets ?? []).reduce((total, item) => total + item.size, 0);
     for (const file of Array.from(files)) {
       const isImage = file.type.startsWith("image/");
       const isText = /^(text\/|application\/(json|xml))/.test(file.type) || /\.(txt|md|csv|json|xml)$/i.test(file.name);
       if (!isImage && !isText) { setError("Пока поддерживаются изображения PNG, JPEG, WebP и текстовые файлы TXT, MD, CSV, JSON, XML. PDF и DOCX добавим отдельным импортёром."); continue; }
       if (isImage && !["image/png","image/jpeg","image/webp"].includes(file.type)) { setError("Для передачи изображений ИИ пока поддерживаются PNG, JPEG и WebP."); continue; }
       if (file.size > (isImage ? 700 * 1024 : 180 * 1024)) { setError(isImage ? "Изображение больше 700 КБ. Уменьши его перед загрузкой." : "Текстовый файл больше 180 КБ."); continue; }
-      const currentSize = (data.assets ?? []).reduce((total, item) => total + item.size, 0);
-      if (currentSize + file.size > 2_500 * 1024) { setError("Локальная библиотека ограничена 2,5 МБ, чтобы не переполнить хранилище браузера. Удали ненужные файлы или уменьши изображения."); continue; }
+      if (pendingSize + file.size > 2_500 * 1024) { setError("Локальная библиотека ограничена 2,5 МБ, чтобы не переполнить хранилище браузера. Удали ненужные файлы или уменьши изображения."); continue; }
+      pendingSize += file.size;
       const reader = new FileReader();
       reader.onload = () => {
         const asset: StudioAsset = { id: "asset-" + Date.now() + "-" + Math.random().toString(36).slice(2,7), storyId: storyId ?? undefined, name: file.name, mimeType: file.type || "text/plain", size: file.size, dataUrl: isImage ? String(reader.result) : undefined, textContent: isText ? String(reader.result).slice(0, 120000) : undefined, tags: [], createdAt: new Date().toISOString() };
