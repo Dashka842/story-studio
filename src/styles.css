@@ -768,3 +768,11 @@ body { font-size: 16px; line-height: 1.55; }
   .sidebar-library-mode .sidebar-books-list{max-height:32vh}
   .sidebar-book-mode .sidebar-book-switcher{margin-top:10px}
 }
+
+
+.sidebar-book-mode .main-nav{flex:1}
+.sidebar-book-mode .sidebar-book-switcher{flex-shrink:0}
+.sidebar-library-mode .main-nav{flex-shrink:0}
+.sidebar-book-mode .sidebar-bottom{flex-shrink:0}
+.sidebar-book-mode .book-current-switch .workspace-copy{min-width:0}
+.sidebar-book-mode .book-current-switch .workspace-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
