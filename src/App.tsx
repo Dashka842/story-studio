@@ -718,6 +718,7 @@ export default function App() {
     setData(prev => {
       const sceneIds = new Set((prev.scenes ?? []).filter(item => item.storyId === id).map(item => item.id));
       const betaIds = new Set((prev.betaTests ?? []).filter(item => item.storyId === id).map(item => item.id));
+      const universeIds = new Set((prev.universes ?? []).filter(item => item.storyId === id).map(item => item.id));
       const keepStory = <T extends { storyId?: string }>(items?: T[]) => (items ?? []).filter(item => item.storyId !== id);
       return {
         ...prev,
@@ -731,7 +732,7 @@ export default function App() {
         entityFieldTemplates: keepStory(prev.entityFieldTemplates),
         relations: keepStory(prev.relations),
         universes: keepStory(prev.universes),
-        universeOverrides: (prev.universeOverrides ?? []).filter(item => !sceneIds.has(item.entityId)),
+        universeOverrides: (prev.universeOverrides ?? []).filter(item => !universeIds.has(item.universeId)),
         scenes: keepStory(prev.scenes),
         choices: (prev.choices ?? []).filter(item => !sceneIds.has(item.sceneId)),
         plotVariables: keepStory(prev.plotVariables),
@@ -741,6 +742,7 @@ export default function App() {
         memories: keepStory(prev.memories),
         assets: keepStory(prev.assets),
         aiActionHistory: keepStory(prev.aiActionHistory),
+        aiSettings: prev.aiSettings ? { ...prev.aiSettings, storyOverrides: Object.fromEntries(Object.entries(prev.aiSettings.storyOverrides ?? {}).filter(([storyKey]) => storyKey !== id)) } : prev.aiSettings,
         comments: keepStory(prev.comments),
         publications: keepStory(prev.publications),
         betaTests: keepStory(prev.betaTests),
@@ -749,7 +751,7 @@ export default function App() {
         layouts: keepStory(prev.layouts),
         mapLayouts: keepStory(prev.mapLayouts),
         automationRules: keepStory(prev.automationRules),
-        aiWorkflows: keepStory(prev.aiWorkflows),
+        aiWorkflows: prev.aiWorkflows,
         aiWorkflowRuns: keepStory(prev.aiWorkflowRuns),
         auditLog: keepStory(prev.auditLog),
         revisions: keepStory(prev.revisions),
