@@ -59,7 +59,7 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
     const input = [{ role: "developer", content: systemPrompt }, ...messages.map((message, index) => ({
       role: message.role,
       content: [
-        { type: "input_text", text: message.content + (index === messages.length - 1 ? message.attachmentText : "") },
+        { type: message.role === "assistant" ? "output_text" : "input_text", text: message.content + (index === messages.length - 1 ? message.attachmentText : "") },
         ...(index === messages.length - 1 && message.role !== "assistant" ? imageParts.map(item => ({ type: "input_image", image_url: `data:${item.mimeType};base64,${item.data}` })) : []),
       ],
     }))];
@@ -68,7 +68,7 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
     url = "https://api.anthropic.com/v1/messages";
     headers = { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2026-10-21" };
     body = {
-      model: config.model, max_tokens: maxOutputTokens, temperature, system: systemPrompt,
+      model: config.model, max_tokens: maxOutputTokens, temperature: Math.min(1, temperature), system: systemPrompt,
       messages: messages.map((message, index) => ({
         role: message.role,
         content: [
