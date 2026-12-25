@@ -68,6 +68,9 @@ create trigger user_workspaces_default_backup_preferences
   after insert on public.user_workspaces
   for each row execute function public.ensure_workspace_backup_preferences();
 
+insert into public.workspace_backup_preferences(user_id)
+select user_id from public.user_workspaces on conflict (user_id) do nothing;
+
 create or replace function public.capture_workspace_revision()
 returns trigger language plpgsql security definer set search_path = public
 as $$
@@ -171,12 +174,16 @@ $$;
 create or replace function public.get_workspace_health()
 returns jsonb language plpgsql security definer set search_path = public
 as $$
-declare v_user uuid := auth.uid(); v_workspace_exists boolean; v_revision_count integer;
+declare v_user uuid := auth.uid(); v_workspace_exists boolean; v_revision_count integer; v_payload_valid boolean := false; v_schema_version integer; v_rls_enabled boolean := false;
 begin
   if v_user is null then raise exception 'Authentication required'; end if;
   select exists(select 1 from public.user_workspaces where user_id=v_user) into v_workspace_exists;
+  select coalesce(jsonb_typeof(workspace)='object' and jsonb_typeof(workspace->'stories')='array' and jsonb_typeof(workspace->'characters')='array' and jsonb_typeof(workspace->'notes')='array',false),
+         nullif(workspace->>'schemaVersion','')::integer into v_payload_valid,v_schema_version
+    from public.user_workspaces where user_id=v_user;
+  select relrowsecurity into v_rls_enabled from pg_class where oid='public.user_workspaces'::regclass;
   select count(*) into v_revision_count from public.workspace_revisions where user_id=v_user;
-  return jsonb_build_object('workspace_available',v_workspace_exists,
+  return jsonb_build_object('workspace_available',v_workspace_exists,'workspace_payload_valid',v_payload_valid,'workspace_schema_version',v_schema_version,'workspace_rls_enabled',v_rls_enabled,
     'revision_history_available',to_regclass('public.workspace_revisions') is not null,
     'backup_scheduler_available',to_regclass('public.workspace_backup_preferences') is not null,
     'device_registry_available',to_regclass('public.workspace_devices') is not null,
