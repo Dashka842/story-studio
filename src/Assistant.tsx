@@ -171,7 +171,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       contextSearch: { query: effectivePrompt, strategy: selectedIds.length ? "manual-selection" : "hybrid-ranked", includedMaterialIds: selectedContext.map(item => item.id), includedMaterialCount: selectedContext.length },
       relevantMaterials: selectedContext.map(item => ({ id: item.id, type: item.type, title: item.title, excerpt: item.text.slice(0, 1200) })),
       protectSpoilers: aiSettings.protectSpoilers,
-      attachments: (data.assets ?? []).filter(asset => attachedAssetIds.includes(asset.id) && (!asset.storyId || asset.storyId === activeChat.storyId)).slice(0, 6).map(asset => ({ id: asset.id, name: asset.name, mimeType: asset.mimeType, textContent: asset.textContent?.slice(0, 20000), dataUrl: asset.dataUrl })),
+      attachments: (() => { const picked = (data.assets ?? []).filter(asset => attachedAssetIds.includes(asset.id) && (!asset.storyId || asset.storyId === activeChat.storyId)); return [...picked.filter(asset => Boolean(asset.dataUrl)).slice(0, 2), ...picked.filter(asset => Boolean(asset.textContent)).slice(0, 2)].map(asset => ({ id: asset.id, name: asset.name, mimeType: asset.mimeType, textContent: asset.textContent?.slice(0, 20000), dataUrl: asset.dataUrl })); })(),
     };
 
     const timeoutId = window.setTimeout(() => controller.abort(), aiSettings.requestTimeoutMs ?? 90000);
@@ -247,7 +247,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     } else if (name === "create_character") {
       if (!stringValue("name").trim()) { setError("Не удалось создать персонажа: не указано имя."); return; }
       undoMeta = { targetCollection: "characters", createdRecordId: createdId };
-      onDataChange(prev => ({ ...prev, characters: [{ id: createdId, name: stringValue("name"), role: stringValue("role"), storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", traits: stringValue("traits"), notes: stringValue("biography") || stringValue("notes"), appearance: stringValue("appearance"), biography: stringValue("biography") || stringValue("notes"), goals: stringValue("goals"), fears: stringValue("fears"), secrets: stringValue("secrets") }, ...prev.characters] }));
+      onDataChange(prev => ({ ...prev, characters: [{ id: createdId, name: stringValue("name"), role: stringValue("role"), storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : activeChat?.storyId ?? "", traits: stringValue("traits"), notes: stringValue("biography") || stringValue("notes"), appearance: stringValue("appearance"), biography: stringValue("biography") || stringValue("notes"), goals: stringValue("goals"), fears: stringValue("fears"), secrets: stringValue("secrets") }, ...prev.characters] }));
     } else if (name === "update_character") {
       const id = stringValue("id");
       const before = data.characters.find(item => item.id === id);
