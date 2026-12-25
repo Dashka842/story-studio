@@ -2031,33 +2031,63 @@ function CharacterForm({ initial, stories, activeUniverseId, canonUniverseId, ac
   const [role,setRole]=useState(initial?.role??"");
   const [storyId,setStoryId]=useState(initial?.storyId??stories[0]?.id??"");
   const [traits,setTraits]=useState(initial?.traits??"");
-  // Older cards stored biography, goals, fears and secrets together in notes.
-  // Use that text as the initial biography so no existing author data disappears.
   const [appearance,setAppearance]=useState(initial?.appearance??"");
   const [biography,setBiography]=useState(initial?.biography??initial?.notes??"");
   const [goals,setGoals]=useState(initial?.goals??"");
   const [fears,setFears]=useState(initial?.fears??"");
   const [secrets,setSecrets]=useState(initial?.secrets??"");
   const [avatarImage,setAvatarImage]=useState(initial?.avatarImage ?? "");
+  const [customFields,setCustomFields]=useState<CustomEntityField[]>(() => (initial?.customFields ?? []).map(field => ({...field})));
+  const updateCustomField=(id:string, patch:Partial<CustomEntityField>)=>setCustomFields(current=>current.map(field=>field.id===id?{...field,...patch}:field));
+  const addCustomField=()=>setCustomFields(current=>[...current,{id:"field-"+uid(),name:"Новое поле",type:"text",value:""}]);
+  const removeCustomField=(id:string)=>setCustomFields(current=>current.filter(field=>field.id!==id));
+  const updateCustomFieldType=(field:CustomEntityField,type:CustomEntityField["type"])=>updateCustomField(field.id,{type,value:type==="boolean"?false:type==="number"?0:""});
   return <form onSubmit={e=>{e.preventDefault();if(name.trim())onSave({
-    name:name.trim(),role,storyId,traits,
-    notes:biography,
-    appearance,biography,goals,fears,secrets,avatarImage: avatarImage || undefined,
+    name:name.trim(),role,storyId,traits,notes:biography,appearance,biography,goals,fears,secrets,
+    customFields:customFields.filter(field=>field.name.trim()).map(field=>({...field,name:field.name.trim()})),
+    avatarImage: avatarImage || undefined,
     universeId: isAlternateUniverse && scope === "local" ? activeUniverseId : (canonUniverseId || undefined),
     baseCharacterId: isAlternateUniverse && scope === "local" ? (initial?.baseCharacterId ?? (initial?.id && initial.universeId !== activeUniverseId ? initial.id : undefined)) : undefined
   });}} className="form-body character-form">
-    <div className="character-form-intro">Заполни только то, что уже известно. Остальные детали можно добавить позже.</div>
-    <ImageField label="Портрет персонажа" value={avatarImage} onChange={setAvatarImage} shape="avatar" hint="Портрет будет виден в карточке, списках персонажей и связях."/>
-    <Field label="Имя персонажа"><input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="Имя и фамилия" required/></Field>
-    <Field label="Роль в истории"><input value={role} onChange={e=>setRole(e.target.value)} placeholder="Главная героиня, антагонист..."/></Field>
-    <Field label="История"><select value={storyId} onChange={e=>setStoryId(e.target.value)}><option value="">Без привязки</option>{stories.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></Field>
-    {isAlternateUniverse && <Field label="Где существует персонаж"><select value={scope} onChange={e=>setScope(e.target.value as "shared"|"local")}><option value="shared">Общий — канон и все альтернативы</option><option value="local">Только эта альтернатива: {activeUniverseName}</option></select><small className="field-hint">{scope === "shared" ? "Изменения будут видны во всех вселенных." : "Будет создана отдельная версия. Канонический персонаж останется без изменений."}</small></Field>}
-    <Field label="Внешность"><textarea value={appearance} onChange={e=>setAppearance(e.target.value)} rows={3} placeholder="Возраст, телосложение, черты лица, одежда, особые приметы..."/></Field>
-    <Field label="Характер и личность"><textarea value={traits} onChange={e=>setTraits(e.target.value)} rows={3} placeholder="Темперамент, привычки, сильные и слабые стороны..."/></Field>
-    <Field label="Биография"><textarea value={biography} onChange={e=>setBiography(e.target.value)} rows={4} placeholder="Прошлое персонажа и события, которые его сформировали..."/></Field>
-    <Field label="Цели и мотивация"><textarea value={goals} onChange={e=>setGoals(e.target.value)} rows={3} placeholder="Чего персонаж добивается и почему?"/></Field>
-    <Field label="Страхи и уязвимости"><textarea value={fears} onChange={e=>setFears(e.target.value)} rows={3} placeholder="Чего он боится, что может его сломать?"/></Field>
-    <Field label="Секреты"><textarea value={secrets} onChange={e=>setSecrets(e.target.value)} rows={3} placeholder="Что скрывает от других? Кто об этом знает?"/></Field>
+    <div className="character-form-intro">Карточка персонажа — твоя база знаний. Заполняй только известное, добавляй собственные характеристики и меняй порядок данных без ограничений.</div>
+    <section className="character-form-section character-form-identity">
+      <div className="character-form-section-heading"><div><b>Основное</b><small>Имя, роль и принадлежность к истории</small></div></div>
+      <div className="character-form-identity-grid">
+        <ImageField label="Портрет персонажа" value={avatarImage} onChange={setAvatarImage} shape="avatar" hint="Портрет будет виден в карточках и связях."/>
+        <div className="character-form-identity-fields">
+          <Field label="Имя персонажа"><input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="Имя и фамилия" required/></Field>
+          <Field label="Роль в истории"><input value={role} onChange={e=>setRole(e.target.value)} placeholder="Главная героиня, антагонист..."/></Field>
+          <Field label="История"><select value={storyId} onChange={e=>setStoryId(e.target.value)}><option value="">Без привязки</option>{stories.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></Field>
+          {isAlternateUniverse && <Field label="Где существует персонаж"><select value={scope} onChange={e=>setScope(e.target.value as "shared"|"local")}><option value="shared">Общий — канон и все альтернативы</option><option value="local">Только эта альтернатива: {activeUniverseName}</option></select><small className="field-hint">{scope === "shared" ? "Изменения будут видны во всех вселенных." : "Будет создана отдельная версия. Канонический персонаж останется без изменений."}</small></Field>}
+        </div>
+      </div>
+    </section>
+    <section className="character-form-section">
+      <div className="character-form-section-heading"><div><b>Личность и история</b><small>Основные сведения о персонаже</small></div></div>
+      <div className="character-form-fields-grid">
+        <Field label="Внешность"><textarea value={appearance} onChange={e=>setAppearance(e.target.value)} rows={4} placeholder="Возраст, телосложение, черты лица, одежда, особые приметы..."/></Field>
+        <Field label="Характер и личность"><textarea value={traits} onChange={e=>setTraits(e.target.value)} rows={4} placeholder="Темперамент, привычки, сильные и слабые стороны..."/></Field>
+        <Field label="Биография"><textarea value={biography} onChange={e=>setBiography(e.target.value)} rows={5} placeholder="Прошлое персонажа и события, которые его сформировали..."/></Field>
+        <Field label="Цели и мотивация"><textarea value={goals} onChange={e=>setGoals(e.target.value)} rows={4} placeholder="Чего персонаж добивается и почему?"/></Field>
+        <Field label="Страхи и уязвимости"><textarea value={fears} onChange={e=>setFears(e.target.value)} rows={4} placeholder="Чего он боится, что может его сломать?"/></Field>
+        <Field label="Секреты"><textarea value={secrets} onChange={e=>setSecrets(e.target.value)} rows={4} placeholder="Что скрывает от других? Кто об этом знает?"/></Field>
+      </div>
+    </section>
+    <section className="character-form-section character-custom-fields">
+      <div className="character-form-section-heading"><div><b>Собственные поля</b><small>Добавляй любые характеристики: привычки, голос, любимые вещи, навыки, отношения и что угодно ещё.</small></div><button type="button" className="secondary-button" onClick={addCustomField}><Plus size={14}/> Добавить поле</button></div>
+      {customFields.length===0 ? <div className="character-custom-empty">Пока нет дополнительных полей. Создай первое — оно сохранится в карточке этого персонажа.</div> :
+        <div className="character-custom-list">{customFields.map((field,index)=><div className="character-custom-field" key={field.id}>
+          <div className="character-custom-field-top"><span>ПОЛЕ {index+1}</span><button type="button" className="icon-button" onClick={()=>removeCustomField(field.id)} aria-label="Удалить поле" title="Удалить поле">×</button></div>
+          <div className="character-custom-field-grid">
+            <Field label="Название поля"><input value={field.name} onChange={e=>updateCustomField(field.id,{name:e.target.value})} placeholder="Например, Любимый напиток"/></Field>
+            <Field label="Тип данных"><select value={field.type} onChange={e=>updateCustomFieldType(field,e.target.value as CustomEntityField["type"])}><option value="text">Короткий текст</option><option value="longText">Развёрнутый текст</option><option value="number">Число</option><option value="date">Дата</option><option value="boolean">Да / нет</option><option value="select">Список вариантов</option></select></Field>
+          </div>
+          {field.type==="boolean" ? <label className="character-custom-boolean"><input type="checkbox" checked={Boolean(field.value)} onChange={e=>updateCustomField(field.id,{value:e.target.checked})}/> Да</label> :
+           field.type==="longText" ? <Field label="Значение"><textarea rows={3} value={String(field.value??"")} onChange={e=>updateCustomField(field.id,{value:e.target.value})} placeholder="Заполни значение..."/></Field> :
+           field.type==="select" ? <><Field label="Варианты через запятую"><input value={(field.options??[]).join(", ")} onChange={e=>updateCustomField(field.id,{options:e.target.value.split(",").map(x=>x.trim()).filter(Boolean)})} placeholder="Вариант 1, Вариант 2"/></Field><Field label="Значение"><select value={String(field.value??"")} onChange={e=>updateCustomField(field.id,{value:e.target.value})}><option value="">Не выбрано</option>{(field.options??[]).map(option=><option key={option} value={option}>{option}</option>)}</select></Field></> :
+           <Field label="Значение"><input type={field.type==="number"?"number":field.type==="date"?"date":"text"} value={String(field.value??"")} onChange={e=>updateCustomField(field.id,{value:field.type==="number"?(e.target.value===""?"":Number(e.target.value)):e.target.value})} placeholder="Заполни значение..."/></Field>}
+        </div>)}</div>}
+    </section>
     <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
 }
