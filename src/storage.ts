@@ -17,6 +17,7 @@ export const initialData: StudioData = {
     { id: "note-loop", title: "Правила повторной жизни", text: "После смерти героиня возвращается к началу истории. Часть памяти сохраняется, но мир может реагировать на изменения иначе.", category: "Механика", storyId: "story-demo", kind: "note" },
     { id: "note-video", title: "Вступительный ролик", text: "Показать короткую версию оригинального сюжета до того, как героиня попадёт в историю.", category: "Сцена", storyId: "story-demo", kind: "idea" }
   ],
+  tasks: [],
   chats: [],
   trash: [],
   entityTypes: [],
@@ -65,6 +66,7 @@ function normalize(value: unknown): StudioData | null {
       ...n,
       kind: n.kind ?? (n.category === "Идея" ? "idea" : "note")
     })),
+    tasks: asArray(v.tasks),
     chats: asArray(v.chats),
     trash: asArray(v.trash),
     entityTypes: asArray(v.entityTypes),
