@@ -12,7 +12,7 @@ import StudioWorkspace from "./StudioWorkspace";
 import ImportExportStudio from "./ImportExportStudio";
 import PreviewTestingStudio from "./PreviewTestingStudio";
 import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
-import { exportBackup, loadData, saveData } from "./storage";
+import { exportBackup, exportRecoveryCopy, hasRecoveryCopy, loadData, saveData } from "./storage";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "studio" | "assets" | "publishing" | "previewTesting" | "assistant" | "aiWorkbench" | "settings";
 
@@ -70,6 +70,7 @@ function uid() {
 export default function App() {
   const [data, setData] = useState(loadData);
   const [saveStatus, setSaveStatus] = useState<{ ok: boolean; bytes: number; savedAt?: string; error?: string }>({ ok: true, bytes: 0 });
+  const [recoveryAvailable] = useState(hasRecoveryCopy);
   const makeRevision = (record: Record<string, unknown>, collection: MaterialRevision["collection"], storyId: string, title: string, reason = "Перед изменением"): MaterialRevision => ({ id: uid(), storyId, universeId: typeof record.universeId === "string" ? record.universeId : undefined, collection, recordId: String(record.id ?? ""), title, snapshot: JSON.parse(JSON.stringify(record)) as Record<string, unknown>, createdAt: new Date().toISOString(), reason });
   const [section, setSection] = useState<Section>("overview");
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
@@ -614,6 +615,7 @@ export default function App() {
             <div className={`save-indicator ${saveStatus.ok ? "saved" : "save-error"}`} title={saveStatus.ok ? `Локально сохранено · ${(saveStatus.bytes / 1024).toFixed(0)} КБ` : saveStatus.error}>
               <span className="save-indicator-dot"/><span>{saveStatus.ok ? "Сохранено" : "Не сохранено"}</span>
               {!saveStatus.ok && <button onClick={() => exportBackup(data)}>Скачать backup</button>}
+              {recoveryAvailable && <button onClick={exportRecoveryCopy}>Повреждённые данные</button>}
             </div>
             <label className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по студии..."/><kbd>⌘ K</kbd></label>
             <div className="top-avatar">А</div>
