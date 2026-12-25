@@ -106,6 +106,9 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
   }, [data.chats, activeId, onDataChange]);
 
   const activeChat = data.chats.find(chat => chat.id === activeId);
+  const activeChatStory = data.stories.find(item => item.id === activeChat?.storyId);
+  const activeChatUniverse = (data.universes ?? []).find(item => item.id === activeChatStory?.activeUniverseId);
+  const activeChatUniverseIds = new Set([activeChatStory?.activeUniverseId, activeChatUniverse?.parentUniverseId].filter((id): id is string => Boolean(id)));
   const messages = activeChat?.messages ?? [];
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: busy ? "smooth" : "auto", block: "end" }); }, [messages.length, busy]);
   const baseAISettings = data.aiSettings ?? { mode: "coauthor" as const, profile: "literary-editor", autoMode: true, confirmationLevel: "important" as const, contextMaterialIds: [], includeChatMemory: true, protectSpoilers: true };
@@ -291,7 +294,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
               <option value="">Все книги / общий контекст</option>{data.stories.map(story => <option key={story.id} value={story.id}>{story.title}</option>)}
             </select>
             {activeChat?.storyId && <select aria-label="Активная сцена" value={activeChat.activeSceneId ?? ""} onChange={e => activeChat && onDataChange(prev => ({ ...prev, chats: prev.chats.map(chat => chat.id === activeChat.id ? { ...chat, activeSceneId: e.target.value || undefined } : chat) }))}>
-              <option value="">Без активной сцены</option>{(data.scenes ?? []).filter(scene => scene.storyId === activeChat.storyId && (!storyUniverseId || !scene.universeId || scene.universeId === storyUniverseId)).map(scene => <option key={scene.id} value={scene.id}>{scene.chapter ? scene.chapter + " · " : ""}{scene.title}</option>)}
+              <option value="">Без активной сцены</option>{(data.scenes ?? []).filter(scene => scene.storyId === activeChat.storyId && (!scene.universeId || activeChatUniverseIds.has(scene.universeId))).map(scene => <option key={scene.id} value={scene.id}>{scene.chapter ? scene.chapter + " · " : ""}{scene.title}</option>)}
             </select>}
             <button className={`assistant-settings-trigger ${settingsOpen ? "active" : ""}`} onClick={() => setSettingsOpen(value => !value)} aria-expanded={settingsOpen}><Sparkles size={14}/> Настройки ИИ</button>
           </div>
