@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bot, Send, Sparkles, User, RotateCcw, AlertCircle } from "lucide-react";
 import type { StudioData } from "./types";
+import { collectContextMaterials, selectContextMaterials } from "./aiContext";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
@@ -133,9 +134,12 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     abortRef.current = controller;
 
     const story = data.stories.find(item => item.id === activeChat.storyId);
-    const selectedIds = data.aiSettings?.contextMaterialIds ?? [];
-    const includeMaterial = (id: string) => selectedIds.length === 0 || selectedIds.includes(id);
+    const selectedIds = aiSettings.contextMaterialIds ?? [];
     const storyUniverseId = story?.activeUniverseId ?? (data.universes ?? []).find(item => item.storyId === story?.id && item.kind === "canon")?.id;
+    const bookMaterials = story ? collectContextMaterials(data, story.id, storyUniverseId) : [];
+    const selectedContext = story ? selectContextMaterials(bookMaterials, effectivePrompt, selectedIds, 24) : [];
+    const contextIds = new Set(selectedContext.map(item => item.id));
+    const includeMaterial = (id: string) => !story || contextIds.has(id);
     const studioContext = {
       selectedStory: story ? { title: story.title, genre: story.genre, description: story.description } : null,
       activeUniverseId: storyUniverseId,
@@ -145,12 +149,14 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       notes: data.notes.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id)),
       entities: (data.entities ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && !item.archived && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
       scenes: (data.scenes ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
-      relations: (data.relations ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
-      timelineEvents: (data.timelineEvents ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
+      relations: (data.relations ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
+      timelineEvents: (data.timelineEvents ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
       plotVariables: (data.plotVariables ?? []).filter(item => item.storyId === activeChat.storyId),
       choices: (data.choices ?? []).filter(choice => (data.scenes ?? []).some(scene => scene.id === choice.sceneId && scene.storyId === activeChat.storyId)),
-      memories: (data.memories ?? []).filter(item => item.storyId === activeChat.storyId && item.status === "confirmed" && !item.excludedFromContext && !item.archivedAt && (item.kind !== "chatMemory" || (aiSettings.includeChatMemory && (!item.chatId || item.chatId === activeChat.id)))),
+      memories: (data.memories ?? []).filter(item => item.storyId === activeChat.storyId && item.status === "confirmed" && !item.excludedFromContext && !item.archivedAt && includeMaterial(item.id) && (item.kind !== "chatMemory" || (aiSettings.includeChatMemory && (!item.chatId || item.chatId === activeChat.id)))),
       knowledgeClaims: (data.knowledgeClaims ?? []).filter(item => item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)).map(item => ({ ...item, spoilerProtected: Boolean(aiSettings.protectSpoilers && item.readerDisclosure === "hidden") })),
+      contextSearch: { query: effectivePrompt, strategy: selectedIds.length ? "manual-selection" : "hybrid-ranked", includedMaterialIds: selectedContext.map(item => item.id), includedMaterialCount: selectedContext.length },
+      relevantMaterials: selectedContext.map(item => ({ id: item.id, type: item.type, title: item.title, excerpt: item.text.slice(0, 1200) })),
       protectSpoilers: aiSettings.protectSpoilers,
     };
 
@@ -277,6 +283,15 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
               <option value="">Все книги / общий контекст</option>{data.stories.map(story => <option key={story.id} value={story.id}>{story.title}</option>)}
             </select>
             <button className={`assistant-settings-trigger ${settingsOpen ? "active" : ""}`} onClick={() => setSettingsOpen(value => !value)} aria-expanded={settingsOpen}><Sparkles size={14}/> Настройки ИИ</button>
+          </div>
+          <div className="writer-tool-strip" aria-label="Инструменты писателя">
+            <span>Быстрые инструменты</span>
+            <button type="button" onClick={() => setDraft("Продолжи текущую сцену, сохранив авторский стиль, характеры, канон и причинно-следственную логику. Сначала коротко обозначь, что учитываешь, затем напиши продолжение.")}>Продолжить сцену</button>
+            <button type="button" onClick={() => setDraft("Отредактируй следующий текст как литературный редактор: улучши ритм, ясность, выразительность и естественность диалогов. Сохрани мой голос и смысл. Покажи отредактированный вариант и кратко объясни ключевые изменения.")}>Литературная правка</button>
+            <button type="button" onClick={() => setDraft("Проанализируй сцену по драматургии: цель персонажа, конфликт, ставки, поворот, темп, эмоциональная динамика и функция в сюжете. Отдели реальные проблемы от субъективных рекомендаций.")}>Разбор сцены</button>
+            <button type="button" onClick={() => setDraft("Проверь текст и контекст книги на сюжетные дыры, противоречия канону, мотивации персонажей, хронологии и их знаниям. Для каждой находки укажи источник и степень уверенности; не выдумывай факты.")}>Проверка логики</button>
+            <button type="button" onClick={() => setDraft("Предложи три существенно разных варианта развития текущей сцены или сюжетной линии. Для каждого опиши драматический эффект, последствия для персонажей и возможные риски для канона.")}>Варианты сюжета</button>
+            <button type="button" onClick={() => setDraft("Напиши эмоционально насыщенную сцену с подтекстом и индивидуальными голосами персонажей. Учитывай их цели, страхи, отношения и то, что каждый из них знает или ошибочно предполагает.")}>Эмоциональная сцена</button>
           </div>
           {settingsOpen && <div className="assistant-settings-panel">
             <label>Режим работы<select value={aiSettings.mode} onChange={e => onDataChange(prev => ({ ...prev, aiSettings: { ...aiSettings, mode: e.target.value as typeof aiSettings.mode } }))}><option value="advisor">Советник</option><option value="coauthor">Соавтор</option><option value="executor">Исполнитель</option></select></label>
