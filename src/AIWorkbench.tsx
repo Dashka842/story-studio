@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { BookOpen, Brain, ShieldCheck, Sparkles, Plus, Trash2, Archive, Merge, EyeOff, Check, X } from "lucide-react";
 import type { AISettings, KnowledgeClaim, MemoryEntry, StudioData } from "./types";
 
@@ -222,6 +222,6 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
   </section>;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field"><span>{label}</span>{children}</label>;
 }
