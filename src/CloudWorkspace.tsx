@@ -18,6 +18,9 @@ export default function CloudWorkspace({ children }: Props) {
   const [ready, setReady] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showAccountSettings, setShowAccountSettings] = useState(false);
+  const [newEmail, setNewEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -210,6 +213,25 @@ export default function CloudWorkspace({ children }: Props) {
     } finally { setBusy(false); }
   }
 
+  async function updateAccount(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    if (!newEmail.trim() && !newPassword) { setMessage("Укажи новый адрес почты или новый пароль."); return; }
+    setBusy(true); setMessage("");
+    try {
+      const attributes: { email?: string; password?: string } = {};
+      if (newEmail.trim()) attributes.email = newEmail.trim();
+      if (newPassword) attributes.password = newPassword;
+      const { error } = await supabase.auth.updateUser(attributes);
+      if (error) throw error;
+      const notices = [newEmail.trim() ? "Для смены почты проверь письмо подтверждения." : "", newPassword ? "Пароль обновлён." : ""].filter(Boolean);
+      setMessage(notices.join(" "));
+      setNewEmail(""); setNewPassword("");
+      if (!newEmail.trim()) setShowAccountSettings(false);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Не удалось обновить данные аккаунта."); }
+    finally { setBusy(false); }
+  }
+
   async function signOut() {
     if (!supabase) return;
     setBusy(true);
@@ -223,7 +245,9 @@ export default function CloudWorkspace({ children }: Props) {
   if (!user) return <main className="cloud-gate"><section className="cloud-card"><div className="cloud-brand"><Cloud size={24}/><span>Story Studio</span></div><h1>{mode === "signin" ? "Вход в мастерскую" : "Создать аккаунт"}</h1><p>Войди, чтобы открывать свои книги на компьютере и телефоне.</p><form onSubmit={submit} className="cloud-form"><label>Электронная почта<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required/></label><label>Пароль<input type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} value={password} onChange={event => setPassword(event.target.value)} required/></label><button className="cloud-primary" disabled={busy}>{busy ? "Подождите…" : mode === "signin" ? "Войти" : "Зарегистрироваться"}</button></form>{mode === "signin" && <button className="cloud-link" disabled={busy} onClick={requestPasswordReset}>Забыли пароль?</button>}<button className="cloud-link" onClick={() => {setMode(mode === "signin" ? "signup" : "signin");setMessage("");}}>{mode === "signin" ? "Нет аккаунта? Зарегистрироваться" : "Уже есть аккаунт? Войти"}</button>{message && <p className="cloud-message">{message}</p>}<small>Данные хранятся в личном пространстве Supabase и защищены политиками доступа.</small></section></main>;
   if (!ready) return <main className="cloud-gate"><section className="cloud-card"><Cloud size={30}/><h1>Подключаем твою мастерскую</h1>{cloudData ? <><p>В облаке уже есть рабочее пространство. Локальные данные останутся в этом браузере, пока ты не выберешь источник.</p><div className="cloud-choice"><button className="cloud-primary" disabled={busy} onClick={() => chooseSource("cloud")}>Загрузить данные из облака</button><button className="cloud-secondary" disabled={busy} onClick={() => chooseSource("local")}>Заменить облако локальными данными</button></div></> : <p>{busy ? "Проверяем и переносим локальную мастерскую в облако…" : "Подготовка синхронизации…"}</p>}{message && <p className="cloud-message">{message}</p>}</section></main>;
 
-  return <><div className="cloud-account-bar"><span><ShieldCheck size={15}/> {user.email}</span><span className={syncStatus === "error" ? "cloud-status error" : syncStatus === "conflict" ? "cloud-status conflict" : "cloud-status"}>{syncStatus === "error" ? "Облако: ошибка" : syncStatus === "conflict" ? "Нужно разрешить конфликт" : "Облако синхронизировано"}</span><button onClick={signOut} disabled={busy}><LogOut size={14}/> Выйти</button></div>
-    {message && <div className={syncStatus === "conflict" ? "cloud-warning cloud-conflict" : "cloud-warning"}><span>{message}</span>{pendingRemote && <div className="cloud-conflict-actions"><button className="cloud-primary" disabled={busy} onClick={() => resolveConflict("cloud")}><RefreshCw size={14}/> Использовать облачную версию</button><button className="cloud-secondary" disabled={busy} onClick={() => resolveConflict("local")}>Оставить версию этого устройства</button></div>}</div>}
+  return <><div className="cloud-account-bar"><span><ShieldCheck size={15}/> {user.email}</span><span className={syncStatus === "error" ? "cloud-status error" : syncStatus === "conflict" ? "cloud-status conflict" : "cloud-status"}>{syncStatus === "error" ? "Облако: ошибка" : syncStatus === "conflict" ? "Нужно разрешить конфликт" : "Облако синхронизировано"}</span><button onClick={() => { setShowAccountSettings(value => !value); setMessage(""); }} disabled={busy}>Настройки аккаунта</button><button onClick={signOut} disabled={busy}><LogOut size={14}/> Выйти</button></div>
+    {showAccountSettings && <section className="cloud-account-settings"><form onSubmit={updateAccount}><strong>Безопасность аккаунта</strong><label>Новая электронная почта<input type="email" autoComplete="email" placeholder={user.email ?? "Новый адрес"} value={newEmail} onChange={event => setNewEmail(event.target.value)}/></label><label>Новый пароль<input type="password" autoComplete="new-password" minLength={8} placeholder="Не менее 8 символов" value={newPassword} onChange={event => setNewPassword(event.target.value)}/></label><div><button className="cloud-primary" disabled={busy}>{busy ? "Сохраняем…" : "Сохранить изменения"}</button><button type="button" className="cloud-secondary" onClick={() => setShowAccountSettings(false)}>Закрыть</button></div></form></section>}
+    {message && !pendingRemote && <div className="cloud-account-notice">{message}</div>}
+    {message && (syncStatus !== "synced" || pendingRemote) && <div className={syncStatus === "conflict" ? "cloud-warning cloud-conflict" : "cloud-warning"}><span>{message}</span>{pendingRemote && <div className="cloud-conflict-actions"><button className="cloud-primary" disabled={busy} onClick={() => resolveConflict("cloud")}><RefreshCw size={14}/> Использовать облачную версию</button><button className="cloud-secondary" disabled={busy} onClick={() => resolveConflict("local")}>Оставить версию этого устройства</button></div>}</div>}
     {children}</>;
 }
