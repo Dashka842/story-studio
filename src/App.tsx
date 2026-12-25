@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen, Users, GitBranch, Globe2, Lightbulb, Image, Settings, FlaskConical,
   Search, Plus, ChevronDown, Sparkles, PanelLeftClose, Menu,
@@ -14,6 +14,8 @@ import PreviewTestingStudio from "./PreviewTestingStudio";
 import type { StudioData, Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
 import { exportBackup, exportRecoveryCopy, hasRecoveryCopy, loadData, loadDataAsync, parseBackup, saveDataAsync } from "./storage";
 import { loadWorkspacePreferences, saveWorkspacePreferences } from "./workspaceState";
+import WorkspaceSettings from "./WorkspaceSettings";
+import { applyLayoutPreset, loadLayoutPreferences, saveLayoutPreferences, type LayoutPresetName } from "./layoutPreferences";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "studio" | "assets" | "publishing" | "previewTesting" | "assistant" | "aiWorkbench" | "settings";
 
@@ -37,6 +39,7 @@ const bookNavItems: { id: Section; label: string; icon: typeof LayoutDashboard }
   { id: "previewTesting", label: "Предпросмотр и бета", icon: FlaskConical },
   { id: "assistant", label: "Чаты с ИИ", icon: Bot },
   { id: "aiWorkbench", label: "Память и правила ИИ", icon: Brain },
+  { id: "settings", label: "Настройки книги", icon: Settings },
 ];
 
 const WORLD_ENTITY_TYPES = [
@@ -79,6 +82,9 @@ export default function App() {
   const [recoveryAvailable] = useState(hasRecoveryCopy);
   const makeRevision = (record: Record<string, unknown>, collection: MaterialRevision["collection"], storyId: string, title: string, reason = "Перед изменением"): MaterialRevision => ({ id: uid(), storyId, universeId: typeof record.universeId === "string" ? record.universeId : undefined, collection, recordId: String(record.id ?? ""), title, snapshot: JSON.parse(JSON.stringify(record)) as Record<string, unknown>, createdAt: new Date().toISOString(), reason });
   const [workspacePreferences] = useState(loadWorkspacePreferences);
+  const [layoutConfig, setLayoutConfig] = useState(() => loadLayoutPreferences(workspacePreferences.selectedStoryId));
+  const layoutScopeRef = useRef<string | null>(workspacePreferences.selectedStoryId);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [section, setSection] = useState<Section>(() => workspacePreferences.selectedStoryId
     ? (workspacePreferences.bookSections[workspacePreferences.selectedStoryId] as Section) || "book"
     : (workspacePreferences.librarySection as Section) || "overview");
@@ -634,7 +640,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={["app-shell",`layout-theme-${layoutConfig.theme}`,`layout-side-${layoutConfig.sidebarSide}`,layoutConfig.sidebarCollapsed?"layout-sidebar-collapsed":"",layoutConfig.sidebarHidden?"layout-sidebar-hidden":"",layoutConfig.density==="compact"?"layout-density-compact":"",`layout-font-${layoutConfig.fontFamily}`].filter(Boolean).join(" ")} style={{"--sidebar-width":(layoutConfig.sidebarCollapsed?76:layoutConfig.sidebarWidth)+"px","--accent":layoutConfig.accent,"--font-scale":layoutConfig.fontScale} as React.CSSProperties}>
       {mobileOpen && <button className="mobile-scrim" aria-label="Закрыть меню" onClick={() => setMobileOpen(false)} />}
       <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""} ${selectedStory ? "sidebar-book-mode" : "sidebar-library-mode"}`}>
         <div className="brand">
@@ -705,7 +711,7 @@ export default function App() {
               {!saveStatus.ok && <button onClick={() => exportBackup(data)}>Скачать backup</button>}
               {recoveryAvailable && <button onClick={exportRecoveryCopy}>Повреждённые данные</button>}
             </div>
-            <label className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по студии..."/><kbd>⌘ K</kbd></label>
+            <label className="search-box"><Search size={16}/><input ref={searchInputRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по всей мастерской..."/><kbd>⌘ K</kbd></label>
             <div className="top-avatar">А</div>
           </div>
         </header>
@@ -733,7 +739,7 @@ export default function App() {
             <div className="panel book-settings-panel"><StoryForm initial={selectedStory} onSave={form => setData(prev => ({ ...prev, stories: prev.stories.map(story => story.id === selectedStory.id ? { ...story, ...form, updatedAt: new Date().toISOString() } : story) }))} onCancel={() => navigateBookSection("book")}/></div>
             <div className="panel book-settings-info"><h3>Изоляция проекта</h3><p>Персонажи, сцены, заметки, материалы мира, связи, альтернативы и чаты ИИ остаются привязаны к этой книге. Общие идеи и заметки находятся в библиотеке и не переносятся сюда автоматически.</p></div>
           </section>}
-          {section === "settings" && !selectedStory && <SettingsPage data={data} onExport={() => exportBackup(data)} onRestore={setData} onReset={() => { if (confirm("Вернуть демонстрационные данные? Текущие данные будут заменены.")) setData((awaitlessInitial())); }}/>}
+          {section === "settings" && !selectedStory && <><WorkspaceSettings value={layoutConfig} onChange={setLayoutConfig}/><SettingsPage data={data} onExport={() => exportBackup(data)} onRestore={setData} onReset={() => { if (confirm("Вернуть демонстрационные данные? Текущие данные будут заменены.")) setData((awaitlessInitial())); }}/></>}
         </div>
       </main>
 
