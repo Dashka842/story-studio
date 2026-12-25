@@ -268,6 +268,16 @@ function Assistant({ data, onDataChange, storyId = null }: { data: StudioData; o
     if (!["propose_memory", "create_character", "update_character", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"].includes(name)) { setError("Это действие не входит в разрешённый список. Ничего не изменено."); setPendingAction(null); return; }
     if ((data.aiSettings?.confirmationLevel ?? "important") === "all" || name.startsWith("update_")) { if (!confirm("Подтвердить изменение материалов Story Studio?")) return; }
     const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
+    if ((name === "create_character" || name === "update_character") && typeof args.customFields === "string") {
+      try {
+        const parsed = JSON.parse(args.customFields);
+        if (!Array.isArray(parsed)) throw new Error("Ожидается массив полей.");
+        args.customFields = parsed;
+      } catch {
+        setError("Не удалось прочитать пользовательские поля. Проверь JSON в предпросмотре; изменения не применены.");
+        return;
+      }
+    }
     const createdId = "ai-record-" + Date.now();
     const activeStoryForAction = data.stories.find(item => item.id === activeChat?.storyId);
     const activeUniverseForAction = (data.universes ?? []).find(item => item.id === activeStoryForAction?.activeUniverseId);
