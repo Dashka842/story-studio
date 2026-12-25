@@ -334,7 +334,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         storyTitle:typeof parsed.storyTitle==="string"?parsed.storyTitle.trim():undefined,
         storyDescription:typeof parsed.storyDescription==="string"?parsed.storyDescription.trim():undefined,
         originalWork:parsed.originalWork&&typeof parsed.originalWork.title==="string"?parsed.originalWork:undefined,
-        characters:Array.isArray(parsed.characters)?parsed.characters.filter(x=>x&&typeof x.name==="string"):[],
+        characters:Array.isArray(parsed.characters)?Array.from(new Map(parsed.characters.filter(x=>x&&typeof x.name==="string"&&x.name.trim()).map(x=>[x.name.trim().toLocaleLowerCase(),{...x,name:x.name.trim()}])).values()):[],
         entities:Array.isArray(parsed.entities)?parsed.entities.filter(x=>x&&typeof x.title==="string"):[],
         relations:Array.isArray(parsed.relations)?parsed.relations.filter(x=>x&&typeof x.from==="string"&&typeof x.to==="string"):[],
         scenes:Array.isArray(parsed.scenes)?parsed.scenes.filter(x=>x&&typeof x.title==="string"&&typeof x.body==="string"):[],
@@ -499,7 +499,8 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
                       <summary>Посмотреть полный структурированный разбор</summary>
                       <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:420,overflow:"auto"}}>{JSON.stringify(preview.importPlan, null, 2)}</pre>
                     </details>
-                    <p className="publishing-warning">Ничего не сохранено. При подтверждении будут добавлены только новые записи; совпадающие материалы пропускаются. Существующий канон не перезаписывается.</p>
+                    <details><summary>Список персонажей, которые попадут в книгу ({preview.importPlan.characters.length})</summary><ol>{preview.importPlan.characters.map((character,index)=><li key={character.name+index}>{character.name}{character.biography?.trim()?" — биография заполнена":""}</li>)}</ol></details>
+                    <p className="publishing-warning">Ничего не сохранено. При подтверждении будут добавлены только записи из этого плана ИИ; локальный разбор повторно не запускается. Совпадающие материалы пропускаются. Существующий канон не перезаписывается.</p>
                   </>
                 ) : null}
               </div>
