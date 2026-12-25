@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Image, FileText, Paperclip, Sparkles, Trash2, Copy, Link2, Search } from "lucide-react";
+import { Image, FileText, Paperclip, Sparkles, Trash2, Copy, Search } from "lucide-react";
 import type { StudioAsset, StudioData } from "./types";
 
 type Props = { data: StudioData; storyId: string | null; onDataChange: (next: StudioData | ((prev: StudioData) => StudioData)) => void };
@@ -22,6 +22,8 @@ export default function AssetsLibrary({ data, storyId, onDataChange }: Props) {
       const isText = /^(text\/|application\/(json|xml))/.test(file.type) || /\.(txt|md|csv|json|xml)$/i.test(file.name);
       if (!isImage && !isText) { setError("Пока поддерживаются изображения и текстовые файлы TXT, MD, CSV, JSON, XML. PDF и DOCX добавим отдельным импортёром."); continue; }
       if (file.size > (isImage ? 700 * 1024 : 180 * 1024)) { setError(isImage ? "Изображение больше 700 КБ. Уменьши его перед загрузкой." : "Текстовый файл больше 180 КБ."); continue; }
+      const currentSize = (data.assets ?? []).reduce((total, item) => total + item.size, 0);
+      if (currentSize + file.size > 3_500 * 1024) { setError("Локальная библиотека ограничена 3,5 МБ, чтобы не переполнить хранилище браузера. Удали ненужные файлы или уменьши изображения."); continue; }
       const reader = new FileReader();
       reader.onload = () => {
         const asset: StudioAsset = { id: "asset-" + Date.now() + "-" + Math.random().toString(36).slice(2,7), storyId: storyId ?? undefined, name: file.name, mimeType: file.type || "text/plain", size: file.size, dataUrl: isImage ? String(reader.result) : undefined, textContent: isText ? String(reader.result).slice(0, 120000) : undefined, tags: [], createdAt: new Date().toISOString() };
