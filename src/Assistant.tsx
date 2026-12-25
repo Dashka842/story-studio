@@ -236,6 +236,9 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     if ((data.aiSettings?.confirmationLevel ?? "important") === "all" || name.startsWith("update_")) { if (!confirm("Подтвердить изменение материалов Story Studio?")) return; }
     const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
     const createdId = "ai-record-" + Date.now();
+    const activeStoryForAction = data.stories.find(item => item.id === activeChat?.storyId);
+    const activeUniverseForAction = (data.universes ?? []).find(item => item.id === activeStoryForAction?.activeUniverseId);
+    const isInheritedCanonRecord = (record: { universeId?: string }) => activeUniverseForAction?.kind === "alternate" && record.universeId !== activeUniverseForAction.id;
     let undoMeta: Record<string, unknown> = {};
     if (name === "propose_memory") {
       const content = stringValue("content").trim();
@@ -247,11 +250,12 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     } else if (name === "create_character") {
       if (!stringValue("name").trim()) { setError("Не удалось создать персонажа: не указано имя."); return; }
       undoMeta = { targetCollection: "characters", createdRecordId: createdId };
-      onDataChange(prev => ({ ...prev, characters: [{ id: createdId, name: stringValue("name"), role: stringValue("role"), storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : activeChat?.storyId ?? "", traits: stringValue("traits"), notes: stringValue("biography") || stringValue("notes"), appearance: stringValue("appearance"), biography: stringValue("biography") || stringValue("notes"), goals: stringValue("goals"), fears: stringValue("fears"), secrets: stringValue("secrets") }, ...prev.characters] }));
+      onDataChange(prev => ({ ...prev, characters: [{ id: createdId, name: stringValue("name"), role: stringValue("role"), universeId: activeStoryForAction?.activeUniverseId, storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : activeChat?.storyId ?? "", traits: stringValue("traits"), notes: stringValue("biography") || stringValue("notes"), appearance: stringValue("appearance"), biography: stringValue("biography") || stringValue("notes"), goals: stringValue("goals"), fears: stringValue("fears"), secrets: stringValue("secrets") }, ...prev.characters] }));
     } else if (name === "update_character") {
       const id = stringValue("id");
       const before = data.characters.find(item => item.id === id);
       if (!before) { setError("Не удалось найти персонажа для изменения. Ничего не сохранено."); return; }
+      if (isInheritedCanonRecord(before)) { setError("Этот персонаж наследуется из канона. Создай override в редакторе альтернативы, чтобы ИИ не изменил каноническую версию."); return; }
       const after = { ...before, name: stringValue("name") || before.name, role: stringValue("role") || before.role, traits: stringValue("traits") || before.traits, notes: stringValue("biography") || stringValue("notes") || before.notes, appearance: args.appearance === undefined ? before.appearance : stringValue("appearance"), biography: args.biography === undefined ? before.biography : stringValue("biography"), goals: args.goals === undefined ? before.goals : stringValue("goals"), fears: args.fears === undefined ? before.fears : stringValue("fears"), secrets: args.secrets === undefined ? before.secrets : stringValue("secrets") };
       undoMeta = { targetCollection: "characters", targetId: id, beforeSnapshot: before, afterSnapshot: after };
       onDataChange(prev => ({ ...prev, characters: prev.characters.map(item => item.id === id ? after : item) }));
@@ -267,6 +271,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       const id = stringValue("id");
       const before = (data.scenes ?? []).find(item => item.id === id && item.storyId === activeChat?.storyId);
       if (!before) { setError("Не удалось найти сцену для изменения."); return; }
+      if (isInheritedCanonRecord(before)) { setError("Эта сцена наследуется из канона. Сначала создай отдельную версию сцены в текущей альтернативе."); return; }
       const after = { ...before, title: stringValue("title") || before.title, body: args.body === undefined ? before.body : stringValue("body"), format: ["prose","script","interactive"].includes(stringValue("format")) ? stringValue("format") as "prose" | "script" | "interactive" : before.format, chapter: args.chapter === undefined ? before.chapter : stringValue("chapter"), tags: Array.isArray(args.tags) ? args.tags.filter((tag): tag is string => typeof tag === "string") : before.tags, updatedAt: new Date().toISOString() };
       undoMeta = { targetCollection: "scenes", targetId: id, beforeSnapshot: before, afterSnapshot: after };
       onDataChange(prev => ({ ...prev, scenes: (prev.scenes ?? []).map(item => item.id === id ? after : item) }));
@@ -278,6 +283,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       const id = stringValue("id");
       const before = (data.timelineEvents ?? []).find(item => item.id === id && item.storyId === activeChat?.storyId);
       if (!before) { setError("Не удалось найти событие хронологии для изменения."); return; }
+      if (isInheritedCanonRecord(before)) { setError("Это событие наследуется из канона. Сначала создай override события в текущей альтернативе."); return; }
       const after = { ...before, title: stringValue("title") || before.title, description: args.description === undefined ? before.description : stringValue("description"), dateValue: args.dateValue === undefined ? before.dateValue : stringValue("dateValue"), datePrecision: ["exact","approximate","unknown","range"].includes(stringValue("datePrecision")) ? stringValue("datePrecision") as "exact" | "approximate" | "unknown" | "range" : before.datePrecision, endDateValue: args.endDateValue === undefined ? before.endDateValue : stringValue("endDateValue") };
       undoMeta = { targetCollection: "timelineEvents", targetId: id, beforeSnapshot: before, afterSnapshot: after };
       onDataChange(prev => ({ ...prev, timelineEvents: (prev.timelineEvents ?? []).map(item => item.id === id ? after : item) }));
