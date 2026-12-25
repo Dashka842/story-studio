@@ -143,7 +143,7 @@ export type TextComment = {
   parentId?: string; authorLabel?: string; createdAt: string;
 };
 export type StudioAsset = { id: string; storyId?: string; name: string; mimeType: string; size: number; dataUrl?: string; textContent?: string; description?: string; tags: string[]; createdAt: string; linkedEntityId?: string; linkedSceneId?: string; };
-export type AIActionProposal = { id: string; storyId?: string; chatId?: string; name: string; args: Record<string, unknown>; status: "proposed" | "approved" | "rejected" | "undone"; createdAt: string; reviewedAt?: string; summary: string; targetCollection?: "characters" | "notes" | "memories"; targetId?: string; createdRecordId?: string; beforeSnapshot?: Record<string, unknown>; afterSnapshot?: Record<string, unknown>; };
+export type AIActionProposal = { id: string; storyId?: string; chatId?: string; name: string; args: Record<string, unknown>; status: "proposed" | "approved" | "rejected" | "undone"; createdAt: string; reviewedAt?: string; summary: string; targetCollection?: "characters" | "notes" | "memories" | "scenes" | "timelineEvents"; targetId?: string; createdRecordId?: string; beforeSnapshot?: Record<string, unknown>; afterSnapshot?: Record<string, unknown>; };
 
 export type PublicationSnapshot = {
   id: string; storyId: string; universeId?: string; name: string;
