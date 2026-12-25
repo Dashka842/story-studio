@@ -58,6 +58,7 @@ export default function CloudWorkspace({ children }: Props) {
       const detail = (event as CustomEvent<{status?: string; message?: string; data?: StudioData; updatedAt?: string}>).detail;
       if (detail?.status === "synced") {
         setSyncStatus("synced");
+        setLastSyncAt(detail.updatedAt ?? new Date().toISOString());
         if (detail.data) lastSyncedData.current = detail.data;
         setMessage("");
       } else if (detail?.status === "conflict") {
