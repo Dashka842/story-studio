@@ -738,8 +738,7 @@ export default function App() {
         <div className="brand">
           <div className="brand-mark"><Library size={19} /></div>
           <div className="brand-copy"><strong>Story Studio</strong><span>{selectedStory ? "Мастерская книги" : "Творческая мастерская"}</span></div>
-          <button className="icon-button desktop-nav-toggle" onClick={() => setLayoutConfig(current => ({ ...current, sidebarCollapsed: !current.sidebarCollapsed, sidebarHidden: false }))} aria-label={layoutConfig.sidebarCollapsed ? "Развернуть навигацию" : "Свернуть навигацию"} title={layoutConfig.sidebarCollapsed ? "Развернуть навигацию" : "Свернуть навигацию"}><PanelLeftClose size={17}/></button>
-          <button className="icon-button collapse-button" onClick={() => setMobileOpen(false)} aria-label="Закрыть меню"><PanelLeftClose size={17}/></button>
+          <button className="icon-button desktop-nav-toggle" onClick={() => { if (mobileOpen) setMobileOpen(false); else setLayoutConfig(current => ({ ...current, sidebarCollapsed: !current.sidebarCollapsed, sidebarHidden: false })); }} aria-label={mobileOpen ? "Закрыть навигацию" : layoutConfig.sidebarCollapsed ? "Развернуть навигацию" : "Свернуть навигацию"} title={mobileOpen ? "Закрыть навигацию" : layoutConfig.sidebarCollapsed ? "Развернуть навигацию" : "Свернуть навигацию"}><PanelLeftClose size={17}/></button>
         </div>
 
         {selectedStory ? <>
