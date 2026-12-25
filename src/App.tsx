@@ -611,6 +611,10 @@ export default function App() {
             <span className="breadcrumb">Моя студия</span><span className="crumb-sep">/</span><b>{sectionTitles[section]}</b>
           </div>
           <div className="topbar-right">
+            <div className={`save-indicator ${saveStatus.ok ? "saved" : "save-error"}`} title={saveStatus.ok ? `Локально сохранено · ${(saveStatus.bytes / 1024).toFixed(0)} КБ` : saveStatus.error}>
+              <span className="save-indicator-dot"/><span>{saveStatus.ok ? "Сохранено" : "Не сохранено"}</span>
+              {!saveStatus.ok && <button onClick={() => exportBackup(data)}>Скачать backup</button>}
+            </div>
             <label className="search-box"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по студии..."/><kbd>⌘ K</kbd></label>
             <div className="top-avatar">А</div>
           </div>
@@ -634,11 +638,7 @@ export default function App() {
           {section === "previewTesting" && <PreviewTestingStudio data={data} onDataChange={setData} storyId={selectedStoryId ?? data.stories[0]?.id ?? null}/>}
           {section === "assistant" && <Assistant data={data} onDataChange={setData}/>}
           {section === "aiWorkbench" && <AIWorkbench data={data} onDataChange={setData} storyId={selectedStoryId ?? data.stories[0]?.id ?? null} onStoryChange={setSelectedStoryId} universeId={selectedStory?.activeUniverseId ?? (data.universes ?? []).find(item => item.storyId === (selectedStoryId ?? data.stories[0]?.id) && item.kind === "canon")?.id ?? ""}/> }
-          {section === "settings" && <SettingsPage onExport={() => {
-            const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a"); a.href = url; a.download = "story-studio-backup.json"; a.click(); URL.revokeObjectURL(url);
-          }} onImport={(file) => { const reader = new FileReader(); reader.onload = () => { try { const parsed = JSON.parse(String(reader.result)); if (!parsed || !Array.isArray(parsed.stories) || !Array.isArray(parsed.characters) || !Array.isArray(parsed.notes)) throw new Error("Неверный формат"); setData({ ...parsed, chats: Array.isArray(parsed.chats) ? parsed.chats : [], trash: Array.isArray(parsed.trash) ? parsed.trash : [], notes: parsed.notes.map((n: Note) => ({ ...n, kind: n.kind ?? (n.category === "Идея" ? "idea" : "note") })) }); alert("Резервная копия успешно импортирована."); } catch { alert("Не удалось импортировать файл. Выбери резервную копию Story Studio в формате JSON."); } }; reader.readAsText(file); }} onReset={() => { if (confirm("Вернуть демонстрационные данные? Текущие данные будут заменены.")) setData((awaitlessInitial())); }}/>}
+          {section === "settings" && <SettingsPage onExport={() => exportBackup(data)} onImport={(file) => { const reader = new FileReader(); reader.onload = () => { try { const parsed = JSON.parse(String(reader.result)); if (!parsed || !Array.isArray(parsed.stories) || !Array.isArray(parsed.characters) || !Array.isArray(parsed.notes)) throw new Error("Неверный формат"); setData({ ...parsed, chats: Array.isArray(parsed.chats) ? parsed.chats : [], trash: Array.isArray(parsed.trash) ? parsed.trash : [], notes: parsed.notes.map((n: Note) => ({ ...n, kind: n.kind ?? (n.category === "Идея" ? "idea" : "note") })) }); alert("Резервная копия успешно импортирована."); } catch { alert("Не удалось импортировать файл. Выбери резервную копию Story Studio в формате JSON."); } }; reader.readAsText(file); }} onReset={() => { if (confirm("Вернуть демонстрационные данные? Текущие данные будут заменены.")) setData((awaitlessInitial())); }}/>}
         </div>
       </main>
 
