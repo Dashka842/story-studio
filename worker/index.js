@@ -31,7 +31,7 @@ function errorMessage(provider, result, status) {
   return result.error?.message || result.message || result.error?.type || `${provider} API error ${status}.`;
 }
 function shouldFailover(status) {
-  return status === 408 || status === 409 || status === 425 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504 || status === 529;
+  return status === 408 || status === 409 || status === 413 || status === 425 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504 || status === 529;
 }
 async function callProvider(provider, env, systemPrompt, messages, imageParts, generation, signal) {
   const config = PROVIDERS[provider];
@@ -58,14 +58,16 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
     body = {
       model: config.model,
       messages: [
-        { role: "system", content: systemPrompt.slice(0, 18000) },
-        ...messages.slice(-2).map((message, index, recent) => ({
-          role: message.role,
-          content: (message.content + (index === recent.length - 1 ? message.attachmentText : "")).slice(0, 120000),
-        })),
+        { role: "system", content: systemPrompt.slice(0, 7000) },
+        ...messages.slice(-2).map((message, index, recent) => {
+          const attachment = index === recent.length - 1 ? message.attachmentText : "";
+          const instruction = message.content.slice(0, 10000);
+          const attachmentBudget = Math.max(0, 18000 - instruction.length);
+          return { role: message.role, content: instruction + attachment.slice(0, attachmentBudget) };
+        }),
       ],
       temperature,
-      max_completion_tokens: Math.min(8192, maxOutputTokens),
+      max_completion_tokens: Math.min(1536, maxOutputTokens),
       response_format: { type: "json_object" },
     };
   }
@@ -99,7 +101,7 @@ export default {
       const attachments = Array.isArray(input.studioContext.attachments) ? input.studioContext.attachments.slice(0, 6) : [];
       const imageParts = attachments.filter(item => typeof item.dataUrl === "string").map(item => parseDataUrl(item.dataUrl)).filter(Boolean).slice(0, 2);
       const attachmentText = attachments.filter(item => typeof item.textContent === "string").map(item => "\n\n[Файл: " + String(item.name || "материал").slice(0,120) + "]\n" + item.textContent.slice(0,80000)).join("").slice(0,80000);
-      const safeContext = { ...input.studioContext, attachments: attachments.map(item => ({ id: item.id, name: item.name, mimeType: item.mimeType, textContent: item.textContent?.slice(0,20000) })) };
+      const safeContext = { ...input.studioContext, attachments: attachments.map(item => ({ id: item.id, name: item.name, mimeType: item.mimeType })) };
       const messages = input.messages.slice(-16).map(message => ({
         role: message?.role === "assistant" ? "assistant" : "user",
         content: String(message?.content || "").slice(0, 20000),
