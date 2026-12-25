@@ -67,11 +67,11 @@ export default function CloudWorkspace({ children }: Props) {
   useEffect(() => {
     if (!user || !supabase || ready || localData) return;
     let active = true;
+    setCloudUser(user);
     setBusy(true);
     Promise.all([loadDataAsync(), readCloudWorkspace(user.id)]).then(([local, cloud]) => {
       if (!active) return;
       if (!cloud) {
-        setCloudUser(user);
         return saveDataAsync(local).then(result => {
           if (!result.ok) throw new Error(result.error || "Не удалось сохранить локальные данные.");
           lastSyncedData.current = local;
