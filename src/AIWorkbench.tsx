@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { BookOpen, Brain, ShieldCheck, Sparkles, Plus, Trash2, Archive, Merge, EyeOff, Check, X } from "lucide-react";
+import { BookOpen, Brain, ShieldCheck, Sparkles, Plus, Trash2, Archive, Merge, EyeOff, Check, X, Search } from "lucide-react";
 import type { AIProfile, AISettings, KnowledgeClaim, MemoryEntry, StudioData } from "./types";
 import AIContextPanel from "./AIContextPanel";
 
