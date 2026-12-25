@@ -1,8 +1,7 @@
 const ALLOWED_ORIGIN = "https://dashka842.github.io";
 const PROVIDERS = {
   gemini: { model: "gemini-3.8-flash", key: "GEMINI_API_KEY" },
-  openai: { model: "gpt-6.3-astra", key: "OPENAI_API_KEY" },
-  anthropic: { model: "claude-opus-5-6", key: "ANTHROPIC_API_KEY" },
+  groq: { model: "openai/gpt-oss-120b", key: "GROQ_API_KEY" },
 };
 const MAX_BODY_BYTES = 2_500_000;
 
@@ -26,8 +25,7 @@ function parseDataUrl(value) {
 }
 function extractText(provider, result) {
   if (provider === "gemini") return result.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("") || "";
-  if (provider === "openai") return result.output?.flatMap(item => item.content || []).filter(item => item.type === "output_text").map(item => item.text || "").join("") || result.output_text || "";
-  return result.content?.filter(item => item.type === "text").map(item => item.text || "").join("") || "";
+  return result.choices?.[0]?.message?.content || "";
 }
 function errorMessage(provider, result, status) {
   return result.error?.message || result.message || result.error?.type || `${provider} API error ${status}.`;
@@ -53,29 +51,22 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
       })),
       generationConfig: { temperature, maxOutputTokens, responseMimeType: "application/json" },
     };
-  } else if (provider === "openai") {
-    url = "https://api.openai.com/v1/responses";
-    headers = { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` };
-    const input = [{ role: "developer", content: systemPrompt }, ...messages.map((message, index) => ({
-      role: message.role,
-      content: [
-        { type: message.role === "assistant" ? "output_text" : "input_text", text: message.content + (index === messages.length - 1 ? message.attachmentText : "") },
-        ...(index === messages.length - 1 && message.role !== "assistant" ? imageParts.map(item => ({ type: "input_image", image_url: `data:${item.mimeType};base64,${item.data}` })) : []),
-      ],
-    }))];
-    body = { model: config.model, input, max_output_tokens: maxOutputTokens, text: { format: { type: "json_object" } } };
   } else {
-    url = "https://api.anthropic.com/v1/messages";
-    headers = { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2026-10-21" };
+    url = "https://api.groq.com/openai/v1/chat/completions";
+    headers = { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` };
+    if (imageParts.length) return { skipped: true, reason: "Groq fallback не обрабатывает изображения в выбранной текстовой модели." };
     body = {
-      model: config.model, max_tokens: maxOutputTokens, temperature: Math.min(1, temperature), system: systemPrompt,
-      messages: messages.map((message, index) => ({
-        role: message.role,
-        content: [
-          { type: "text", text: message.content + (index === messages.length - 1 ? message.attachmentText : "") },
-          ...(index === messages.length - 1 && message.role !== "assistant" ? imageParts.map(item => ({ type: "image", source: { type: "base64", media_type: item.mimeType, data: item.data } })) : []),
-        ],
-      })),
+      model: config.model,
+      messages: [
+        { role: "system", content: systemPrompt.slice(0, 18000) },
+        ...messages.slice(-2).map((message, index, recent) => ({
+          role: message.role,
+          content: (message.content + (index === recent.length - 1 ? message.attachmentText : "")).slice(-4000),
+        })),
+      ],
+      temperature,
+      max_completion_tokens: Math.min(2048, maxOutputTokens),
+      response_format: { type: "json_object" },
     };
   }
   const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal });
@@ -124,8 +115,8 @@ export default {
 Правила: отвечай на языке автора; используй контекст книги и не выдумывай факты о её каноне; явно отделяй факты от гипотез и предложений; соблюдай знания персонажей; не раскрывай читателю факты с readerDisclosure="hidden"; не используй исключённую память.
 В режиме advisor только анализируй и рекомендуй, action всегда null. В режиме coauthor предлагай варианты и черновики, action обычно null. В режиме executor можешь предложить только безопасное действие из разрешённого автором списка: ${requestedActions.join(", ") || "нет разрешённых действий"}. Не удаляй данные, не выполняй массовые действия. Изменения канона и альтернатив предлагай только как отдельные черновики/сцены и никогда не переноси их в канон автоматически. Для создания/изменения сцен используй create_scene или update_scene (title, body, format, chapter, status, tags; для обновления обязательно id). Для событий времени используй create_timeline_event или update_timeline_event (title, description, dateValue, datePrecision, endDateValue; для обновления обязательно id).
 Верни строго один JSON-объект без Markdown: {"reply":"текст ответа","action":null}. Если нужно предложить безопасное действие, action должен иметь вид {"name":"propose_memory","args":{"content":"...","kind":"workingHypothesis","sourceDescription":"..."}}, или одно из разрешённых действий с корректными полями. Никогда не утверждай, что действие уже выполнено: оно лишь ожидает подтверждения автора.`;
-      const requestedProvider = ["auto", "gemini", "openai", "anthropic"].includes(input.provider) ? input.provider : "auto";
-      const preferred = requestedProvider === "auto" ? ["gemini", "openai", "anthropic"] : [requestedProvider, ...["gemini", "openai", "anthropic"].filter(name => name !== requestedProvider)];
+      const requestedProvider = ["auto", "gemini", "groq"].includes(input.provider) ? input.provider : "auto";
+      const preferred = requestedProvider === "auto" ? ["gemini", "groq"] : [requestedProvider, ...["gemini", "groq"].filter(name => name !== requestedProvider)];
       const attempted = [];
       let chosen = null;
       for (const provider of preferred) {
