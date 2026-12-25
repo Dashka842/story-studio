@@ -2086,7 +2086,7 @@ function CharacterForm({ initial, stories, templates, onSaveTemplate, activeUniv
     const assignments:Record<string,string>={};
     for(const key of Object.keys(standard))assignments[key]=validTab(template.fieldTabAssignments?.[key]??preferredTabs[key]);
     template.fields.forEach((def,index)=>{assignments["custom:"+nextFields[index].id]=validTab(template.fieldTabAssignments?.["custom:"+def.id]);});
-    const idRemap=new Map(template.fields.map((def,index)=>["custom:"+def.id,"custom:"+nextFields[index].id]));
+    const idRemap=new Map<string,string>(template.fields.map((def,index)=>["custom:"+def.id,"custom:"+nextFields[index].id] as [string,string]));
     const nextOrder=(template.fieldOrder?.length?template.fieldOrder:defaultOrder).map(key=>idRemap.get(key)??key);
     setFieldLabels({...template.standardFieldLabels});
     setHiddenFields([...(template.hiddenStandardFields??[])]);
