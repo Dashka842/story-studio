@@ -138,6 +138,43 @@ export default function App() {
   }, [selectedStoryId, librarySection, bookSections]);
 
   useEffect(() => {
+    saveLayoutPreferences(selectedStoryId, layoutConfig);
+  }, [selectedStoryId, layoutConfig]);
+
+  useEffect(() => {
+    const handleWorkspaceKeys = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = Boolean(target && (target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(target.tagName)));
+      const command = event.ctrlKey || event.metaKey;
+      if (command && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+        return;
+      }
+      if (event.key === "Escape") {
+        setQuery("");
+        setMobileOpen(false);
+        if (target instanceof HTMLElement) target.blur();
+        return;
+      }
+      if (typing) return;
+      if (command && event.shiftKey && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        setLayoutConfig(current => ({ ...current, sidebarCollapsed: !current.sidebarCollapsed, sidebarHidden: false }));
+        return;
+      }
+      if (event.altKey && /^[1-5]$/.test(event.key)) {
+        event.preventDefault();
+        const presets: LayoutPresetName[] = ["Написание", "Персонажи", "Сюжет", "Редактирование", "Мир"];
+        setLayoutConfig(current => applyLayoutPreset(presets[Number(event.key) - 1], current));
+      }
+    };
+    window.addEventListener("keydown", handleWorkspaceKeys);
+    return () => window.removeEventListener("keydown", handleWorkspaceKeys);
+  }, []);
+
+  useEffect(() => {
     if (!storageReady || !selectedStoryId || data.stories.some(story => story.id === selectedStoryId)) return;
     setSelectedStoryId(null);
     setSection(librarySection);
@@ -373,6 +410,59 @@ export default function App() {
     [data.stories, query]
   );
 
+  const globalSearchResults = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase("ru");
+    if (!needle) return [];
+    const matches: Array<{ id: string; title: string; detail: string; storyId: string | null; section: Section }> = [];
+    const add = (id: string, title: string, detail: string, storyId: string | null, target: Section) => {
+      if (title.toLocaleLowerCase("ru").includes(needle) || detail.toLocaleLowerCase("ru").includes(needle)) {
+        matches.push({ id, title, detail, storyId, section: target });
+      }
+    };
+    data.stories.forEach(item => add(item.id, item.title, item.genre || "Книга", null, "stories"));
+    data.characters.forEach(item => add(item.id, item.name, "Персонаж", item.storyId, "characters"));
+    (data.entities ?? []).forEach(item => add(item.id, item.title, item.typeId || "Материал мира", item.storyId, "world"));
+    data.notes.forEach(item => add(item.id, item.title, "Заметка", item.storyId || null, item.storyId ? "ideas" : "commonNotes"));
+    (data.scenes ?? []).forEach(item => add(item.id, item.title, "Сцена", item.storyId, "studio"));
+    (data.timelineEvents ?? []).forEach(item => add(item.id, item.title, "Событие хронологии", item.storyId, "book"));
+    return matches.slice(0, 12);
+  }, [data, query]);
+
+  function openGlobalSearchResult(result: { storyId: string | null; section: Section }) {
+    if (result.storyId) {
+      setSelectedStoryId(result.storyId);
+      setSection(result.section);
+      setBookSections(previous => ({ ...previous, [result.storyId!]: result.section }));
+      setLayoutConfig(loadLayoutPreferences(result.storyId));
+    } else {
+      setSelectedStoryId(null);
+      setSection(result.section);
+      setLibrarySection(result.section);
+      setLayoutConfig(loadLayoutPreferences(null));
+    }
+    setQuery("");
+    setMobileOpen(false);
+  }
+
+  function startSidebarResize(event: React.MouseEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = layoutConfig.sidebarWidth;
+    const direction = layoutConfig.sidebarSide === "left" ? 1 : -1;
+    const move = (moveEvent: MouseEvent) => {
+      const next = Math.max(190, Math.min(480, startWidth + (moveEvent.clientX - startX) * direction));
+      setLayoutConfig(current => ({ ...current, sidebarWidth: Math.round(next) }));
+    };
+    const stop = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", stop);
+      document.body.classList.remove("resizing-sidebar");
+    };
+    document.body.classList.add("resizing-sidebar");
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", stop);
+  }
+
   function openEntity(entity?: KnowledgeEntity) {
     setEditingEntity(entity ?? { id: "", storyId: selectedStoryId ?? data.stories[0]?.id ?? "", universeId: section === "book" ? (activeUniverseId || undefined) : undefined, typeId: "location", title: "", fields: { description: "" }, tags: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
     setModal("entity");
@@ -411,6 +501,7 @@ export default function App() {
   }
 
   function openBook(story: Story) {
+    setLayoutConfig(loadLayoutPreferences(story.id));
     setSelectedStoryId(story.id);
     setSection(bookSections[story.id] ?? "book");
     setQuery("");
@@ -418,6 +509,7 @@ export default function App() {
   }
 
   function returnToLibrary() {
+    setLayoutConfig(loadLayoutPreferences(null));
     setSelectedStoryId(null);
     setSection(librarySection);
     setMobileOpen(false);
@@ -645,7 +737,8 @@ export default function App() {
       <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""} ${selectedStory ? "sidebar-book-mode" : "sidebar-library-mode"}`}>
         <div className="brand">
           <div className="brand-mark"><Library size={19} /></div>
-          <div><strong>Story Studio</strong><span>{selectedStory ? "Мастерская книги" : "Творческая мастерская"}</span></div>
+          <div className="brand-copy"><strong>Story Studio</strong><span>{selectedStory ? "Мастерская книги" : "Творческая мастерская"}</span></div>
+          <button className="icon-button desktop-nav-toggle" onClick={() => setLayoutConfig(current => ({ ...current, sidebarCollapsed: !current.sidebarCollapsed, sidebarHidden: false }))} aria-label={layoutConfig.sidebarCollapsed ? "Развернуть навигацию" : "Свернуть навигацию"} title={layoutConfig.sidebarCollapsed ? "Развернуть навигацию" : "Свернуть навигацию"}><PanelLeftClose size={17}/></button>
           <button className="icon-button collapse-button" onClick={() => setMobileOpen(false)} aria-label="Закрыть меню"><PanelLeftClose size={17}/></button>
         </div>
 
@@ -697,6 +790,7 @@ export default function App() {
           {!selectedStory && <button className={`nav-item ${section === "settings" ? "active" : ""}`} onClick={() => { setLibrarySection("settings"); setSection("settings"); setMobileOpen(false); }}><Settings size={17}/><span>Настройки студии</span></button>}
           <div className="profile-row"><div className="profile-avatar">А</div><div><b>Автор</b><small>Личный аккаунт</small></div><MoreHorizontal size={18}/></div>
         </div>
+        {!layoutConfig.sidebarHidden && !layoutConfig.sidebarCollapsed && <div className="sidebar-resize-handle" role="separator" aria-orientation="vertical" aria-label="Изменить ширину навигации" onMouseDown={startSidebarResize} />}
       </aside>
 
       <main className="main-area">
@@ -712,6 +806,10 @@ export default function App() {
               {recoveryAvailable && <button onClick={exportRecoveryCopy}>Повреждённые данные</button>}
             </div>
             <label className="search-box" onClick={()=>searchInputRef.current?.focus()}><Search size={16}/><input ref={searchInputRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по всей мастерской..."/><kbd>⌘ K</kbd></label>
+            {query.trim() && <div className="global-search-results">
+              <div className="global-search-heading">Результаты поиска <span>{globalSearchResults.length}</span><button onClick={() => setQuery("")}>Очистить</button></div>
+              {globalSearchResults.length ? globalSearchResults.map(result => <button key={result.section + result.id} onClick={() => openGlobalSearchResult(result)}><span><b>{result.title}</b><small>{result.detail}</small></span><em>{result.storyId ? "Открыть книгу" : "Открыть"}</em></button>) : <p>Ничего не найдено. Попробуй другое название.</p>}
+            </div>}
             <div className="top-avatar">А</div>
           </div>
         </header>
