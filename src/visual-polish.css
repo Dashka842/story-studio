@@ -262,3 +262,48 @@
   .book-workspace .book-tab-content .notes-grid{grid-template-columns:1fr}
   .book-workspace .book-tab-content .note-card{min-height:150px}
 }
+
+
+/* Dedicated, readable review window for AI-proposed book changes. */
+.assistant-action-overlay {
+  position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center;
+  padding: 20px; background: rgba(8, 10, 16, .78); backdrop-filter: blur(7px);
+}
+.assistant-action-dialog {
+  width: min(920px, 100%); max-height: min(88vh, 900px); display: flex; flex-direction: column;
+  overflow: hidden; border: 1px solid var(--border, rgba(255,255,255,.14));
+  border-radius: 18px; background: var(--panel, #171923); color: var(--text, #f3f4f6);
+  box-shadow: 0 24px 80px rgba(0,0,0,.48);
+}
+.assistant-action-dialog-header, .assistant-action-dialog-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 18px 22px; border-bottom: 1px solid var(--border, rgba(255,255,255,.12));
+}
+.assistant-action-dialog-header h2 { margin: 5px 0 0; font-size: 20px; }
+.assistant-action-close {
+  width: 36px; height: 36px; border: 0; border-radius: 10px;
+  color: inherit; background: rgba(255,255,255,.08); font-size: 24px; cursor: pointer;
+}
+.assistant-action-dialog-intro { margin: 0; padding: 14px 22px; color: var(--muted, #a4a8b5); line-height: 1.55; }
+.assistant-action-dialog-body { overflow: auto; padding: 0 22px 18px; }
+.assistant-action-change { padding: 16px 0; border-top: 1px solid var(--border, rgba(255,255,255,.1)); }
+.assistant-action-change h3 { margin: 0 0 10px; font-size: 14px; }
+.assistant-action-change-columns { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+.assistant-action-change-columns > div, .assistant-action-change-columns > label { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.assistant-action-change-columns span { color: var(--muted, #9da3b2); font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+.assistant-action-change-columns pre, .assistant-action-change-columns textarea {
+  box-sizing: border-box; width: 100%; min-height: 90px; max-height: 280px; overflow: auto;
+  margin: 0; padding: 11px; border: 1px solid var(--border, rgba(255,255,255,.12));
+  border-radius: 10px; background: rgba(0,0,0,.16); color: inherit;
+  font: inherit; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.assistant-action-change-columns textarea { resize: vertical; }
+.assistant-action-dialog-footer { border-top: 1px solid var(--border, rgba(255,255,255,.12)); border-bottom: 0; justify-content: flex-end; }
+@media (max-width: 680px) {
+  .assistant-action-overlay { padding: 8px; }
+  .assistant-action-dialog { max-height: 94vh; border-radius: 14px; }
+  .assistant-action-change-columns { grid-template-columns: 1fr; }
+  .assistant-action-dialog-header, .assistant-action-dialog-footer { padding: 14px; }
+  .assistant-action-dialog-body { padding: 0 14px 14px; }
+  .assistant-action-dialog-intro { padding: 12px 14px; }
+}

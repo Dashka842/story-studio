@@ -66,28 +66,42 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
     const rulesStart = systemPrompt.indexOf(rulesMarker);
     const systemHeader = contextStart >= 0 ? systemPrompt.slice(0, contextStart) : "";
     const systemRules = rulesStart >= 0 ? systemPrompt.slice(rulesStart) : systemPrompt.slice(-5000);
+    const bookContext = contextStart >= 0 && rulesStart > contextStart
+      ? systemPrompt.slice(contextStart + contextMarker.length, rulesStart).slice(0, 9000)
+      : "";
     const groqSystem = [
       systemHeader.slice(0, 1200),
       systemRules.slice(0, 5200),
-      'Формат ответа обязателен: верни один корректный JSON-объект без Markdown строго с полями "reply" (строка) и "action" (объект или null). Не добавляй текст до или после JSON.'
-    ].filter(Boolean).join("\n\n").slice(0, 7000);
-    const bookContext = contextStart >= 0 && rulesStart > contextStart
-      ? systemPrompt.slice(contextStart + contextMarker.length, rulesStart).slice(0, 14000)
-      : "";
-    const lastMessage = messages[messages.length - 1];
-    const userContent = [
-      bookContext ? "Контекст выбранной книги (используй как справочный материал, не повторяй целиком):\n" + bookContext : "",
-      "Сообщение автора:\n" + String(lastMessage?.content || "").slice(0, 6000),
-      String(lastMessage?.attachmentText || "").slice(0, 5000)
-    ].filter(Boolean).join("\n\n").slice(0, 26000);
+      'Формат ответа обязателен: верни один корректный JSON-объект без Markdown строго с полями "reply" (строка) и "action" (объект или null). Не добавляй текст до или после JSON.',
+      bookContext ? "Контекст книги и материалов (справочно, не пересказывай целиком):\n" + bookContext : ""
+    ].filter(Boolean).join("\n\n").slice(0, 17000);
+    // Groq previously received only the final user message, so it forgot the
+    // conversation even though the browser sent the full recent chat history.
+    // Keep the newest turns first within a bounded free-tier token budget.
+    const recent = messages.slice(-12);
+    let historyBudget = 9000;
+    const groqMessages = [];
+    for (let index = recent.length - 1; index >= 0; index -= 1) {
+      const message = recent[index];
+      const isLatest = index === recent.length - 1;
+      const textLimit = Math.min(isLatest ? 4500 : 1000, historyBudget);
+      if (textLimit <= 0) break;
+      const content = String(message?.content || "").slice(0, textLimit);
+      const attachment = isLatest ? String(message?.attachmentText || "").slice(0, Math.min(2500, Math.max(0, historyBudget - content.length))) : "";
+      const combined = [content, attachment].filter(Boolean).join("\n\n");
+      if (combined) {
+        groqMessages.unshift({ role: message.role === "assistant" ? "assistant" : "user", content: combined });
+        historyBudget -= combined.length;
+      }
+    }
     body = {
       model: config.model,
       messages: [
         { role: "system", content: groqSystem },
-        { role: "user", content: userContent },
+        ...groqMessages,
       ],
       temperature,
-      max_completion_tokens: Math.min(1600, maxOutputTokens),
+      max_completion_tokens: Math.min(2400, maxOutputTokens),
       response_format: { type: "json_object" },
     };
   }
@@ -135,7 +149,7 @@ export default {
 Режим работы: ${String(input.studioContext.mode || "coauthor")}. Профиль: ${String(input.studioContext.profile || "literary-editor")}. Дополнительные инструкции: ${String(input.studioContext.profileInstructions || "нет")}.
 Контекст книги и материалы (JSON): ${context}
 Правила: отвечай на языке автора; используй контекст книги и не выдумывай факты о её каноне; явно отделяй факты от гипотез и предложений; соблюдай знания персонажей; не раскрывай читателю факты с readerDisclosure="hidden"; не используй исключённую память.
-В режиме advisor только анализируй и рекомендуй, action всегда null. В режиме coauthor предлагай варианты и черновики, action обычно null. В режиме executor можешь предложить только безопасное действие из разрешённого автором списка: ${requestedActions.join(", ") || "нет разрешённых действий"}. Не удаляй данные, не выполняй массовые действия. Изменения канона и альтернатив предлагай только как отдельные черновики/сцены и никогда не переноси их в канон автоматически. Для создания/изменения сцен используй create_scene или update_scene (title, body, format, chapter, status, tags; для обновления обязательно id). Для событий времени используй create_timeline_event или update_timeline_event (title, description, dateValue, datePrecision, endDateValue; для обновления обязательно id).
+В режиме advisor только анализируй и рекомендуй, action всегда null. В режиме coauthor предлагай варианты и черновики, action обычно null. В режиме executor можешь предложить только безопасное действие из разрешённого автором списка: ${requestedActions.join(", ") || "нет разрешённых действий"}. Не удаляй данные, не выполняй массовые действия. Изменения канона и альтернатив предлагай только как отдельные черновики/сцены и никогда не переноси их в канон автоматически. Для персонажей используй create_character (name, role, traits, biography, appearance, goals, fears, secrets) или update_character (обязательный id и только изменяемые поля). Для заметок используй create_note (title, text, category, kind) или update_note (обязательный id и только изменяемые поля title, text, category, kind). Для создания/изменения сцен используй create_scene или update_scene (title, body, format, chapter, status, tags; для обновления обязательно id). Для событий времени используй create_timeline_event или update_timeline_event (title, description, dateValue, datePrecision, endDateValue; для обновления обязательно id).
 Верни строго один JSON-объект без Markdown: {"reply":"текст ответа","action":null}. Если нужно предложить безопасное действие, action должен иметь вид {"name":"propose_memory","args":{"content":"...","kind":"workingHypothesis","sourceDescription":"..."}}, или одно из разрешённых действий с корректными полями. Никогда не утверждай, что действие уже выполнено: оно лишь ожидает подтверждения автора.`;
       const requestedProvider = ["auto", "gemini", "groq"].includes(input.provider) ? input.provider : "auto";
       const preferred = requestedProvider === "auto" ? ["gemini", "groq"] : [requestedProvider, ...["gemini", "groq"].filter(name => name !== requestedProvider)];
