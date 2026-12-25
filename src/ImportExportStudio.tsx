@@ -187,7 +187,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
     if(!preview)return;
     if(preview.backup) {
       if(replaceBackup) { if(!window.confirm("Точно заменить все текущие данные резервной копией? Сначала скачай текущую копию."))return; onDataChange({...preview.backup,schemaVersion:6}); }
-      else { const incoming=preview.backup; onDataChange(prev=>{ const merged={...prev} as StudioData; for(const key of Object.keys(incoming) as Array<keyof StudioData>){ const current=prev[key] as unknown, added=incoming[key] as unknown; if(Array.isArray(current)&&Array.isArray(added)){ (merged as Record<string,unknown>)[key as string]=[...current,...added.filter((item:any)=>!current.some((existing:any)=>item?.id && existing?.id===item.id))]; } else if(current===undefined && added!==undefined){ (merged as Record<string,unknown>)[key as string]=added; } } return merged; }); }
+      else { const incoming=preview.backup; onDataChange(prev=>{ const merged={...prev} as StudioData; for(const key of Object.keys(incoming) as Array<keyof StudioData>){ const current=prev[key] as unknown, added=incoming[key] as unknown; if(Array.isArray(current)&&Array.isArray(added)){ (merged as unknown as Record<string,unknown>)[key as string]=[...current,...added.filter((item:any)=>!current.some((existing:any)=>item?.id && existing?.id===item.id))]; } else if(current===undefined && added!==undefined){ (merged as Record<string,unknown>)[key as string]=added; } } return merged; }); }
       setPreview(null);return;
     }
     if(preview.kind==="IMAGE") {
