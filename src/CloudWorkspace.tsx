@@ -3,9 +3,10 @@ import type { FormEvent, ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { Cloud, CloudOff, LogOut, LoaderCircle, ShieldCheck, RefreshCw } from "lucide-react";
 import { loadDataAsync, saveDataAsync } from "./storage";
+import CloudManagementPanel from "./CloudManagementPanel";
 import {
   fetchCloudWorkspaceSnapshot, getCloudRevision, isCloudConfigured, readCloudWorkspace,
-  setCloudRevision, setCloudUser, supabase
+  setCloudRevision, setCloudUser, supabase, registerCloudDevice, heartbeatCloudDevice, fetchCloudWorkspaceSnapshot
 } from "./cloud";
 import type { StudioData } from "./types";
 
@@ -28,6 +29,8 @@ export default function CloudWorkspace({ children }: Props) {
   const [localData, setLocalData] = useState<StudioData | null>(null);
   const [cloudData, setCloudData] = useState<StudioData | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("synced");
+  const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
+  const [manualSyncBusy, setManualSyncBusy] = useState(false);
   const [pendingRemote, setPendingRemote] = useState<StudioData | null>(null);
   const [pendingRevision, setPendingRevision] = useState<string | null>(null);
   const lastSyncedData = useRef<StudioData | null>(null);
@@ -79,7 +82,7 @@ export default function CloudWorkspace({ children }: Props) {
       if (!cloud) {
         return saveDataAsync(local).then(result => {
           if (!result.ok) throw new Error(result.error || "Не удалось сохранить локальные данные.");
-          lastSyncedData.current = local;
+          lastSyncedData.current = local;\n        setLastSyncAt(new Date().toISOString());
           if (active) setReady(true);
         });
       }
@@ -106,7 +109,7 @@ export default function CloudWorkspace({ children }: Props) {
           setCloudRevision(snapshot.updatedAt);
           const saved = await saveDataAsync(snapshot.workspace, { syncCloud: false });
           if (!saved.ok) throw new Error(saved.error || "Не удалось применить облачную версию.");
-          lastSyncedData.current = snapshot.workspace;
+          lastSyncedData.current = snapshot.workspace;\n          setLastSyncAt(snapshot.updatedAt);
           window.dispatchEvent(new CustomEvent("story-studio-remote-workspace", { detail: { workspace: snapshot.workspace } }));
           setSyncStatus("synced");
           setMessage("");
@@ -176,7 +179,7 @@ export default function CloudWorkspace({ children }: Props) {
       if (source === "cloud") {
         const result = await saveDataAsync(chosen, { syncCloud: false });
         if (!result.ok) throw new Error(result.error || "Не удалось загрузить данные из облака.");
-        lastSyncedData.current = chosen;
+        lastSyncedData.current = chosen;\n        setLastSyncAt(new Date().toISOString());
         window.dispatchEvent(new CustomEvent("story-studio-remote-workspace", { detail: { workspace: chosen } }));
       } else {
         const result = await saveDataAsync(chosen);
@@ -197,7 +200,7 @@ export default function CloudWorkspace({ children }: Props) {
       if (source === "cloud") {
         const result = await saveDataAsync(pendingRemote, { syncCloud: false });
         if (!result.ok) throw new Error(result.error || "Не удалось применить облачную версию.");
-        lastSyncedData.current = pendingRemote;
+        lastSyncedData.current = pendingRemote;\n        setLastSyncAt(pendingRevision);
         window.dispatchEvent(new CustomEvent("story-studio-remote-workspace", { detail: { workspace: pendingRemote } }));
       } else {
         const local = await loadDataAsync();
@@ -212,6 +215,60 @@ export default function CloudWorkspace({ children }: Props) {
       setMessage(error instanceof Error ? error.message : "Не удалось разрешить конфликт.");
     } finally { setBusy(false); }
   }
+
+  async function manualSync() {
+    if (!user || manualSyncBusy) return;
+    setManualSyncBusy(true); setMessage("");
+    try {
+      const [local, remote] = await Promise.all([loadDataAsync(), fetchCloudWorkspaceSnapshot(user.id)]);
+      if (remote.workspace && remote.updatedAt && remote.updatedAt !== getCloudRevision()) {
+        if (lastSyncedData.current && JSON.stringify(local) === JSON.stringify(lastSyncedData.current)) {
+          setCloudRevision(remote.updatedAt);
+          const saved = await saveDataAsync(remote.workspace, { syncCloud: false });
+          if (!saved.ok) throw new Error(saved.error || "Не удалось загрузить облачную версию.");
+          lastSyncedData.current = remote.workspace;
+          setLastSyncAt(remote.updatedAt);
+          window.dispatchEvent(new CustomEvent("story-studio-remote-workspace", { detail: { workspace: remote.workspace } }));
+          setSyncStatus("synced"); setMessage("Получены последние изменения из облака.");
+        } else {
+          setPendingRemote(remote.workspace); setPendingRevision(remote.updatedAt);
+          setSyncStatus("conflict"); setMessage("Изменения есть и на этом устройстве, и в облаке. Выбери версию для разрешения конфликта.");
+        }
+      } else {
+        const saved = await saveDataAsync(local);
+        if (!saved.ok) throw new Error(saved.error || "Не удалось сохранить данные.");
+        setMessage("Синхронизация завершена.");
+      }
+    } catch (error) {
+      setSyncStatus("error");
+      setMessage(error instanceof Error ? error.message : "Не удалось выполнить синхронизацию.");
+    } finally { setManualSyncBusy(false); }
+  }
+
+  useEffect(() => {
+    if (!user || !ready) return;
+    let active = true;
+    let deviceKey = "";
+    const register = async () => {
+      try {
+        deviceKey = await registerCloudDevice();
+        const allowed = await heartbeatCloudDevice(deviceKey);
+        if (!allowed && active) await supabase?.auth.signOut();
+      } catch (error) { if (active) setMessage(error instanceof Error ? error.message : "Не удалось зарегистрировать устройство."); }
+    };
+    void register();
+    const interval = window.setInterval(async () => {
+      if (!deviceKey || !active) return;
+      try {
+        const allowed = await heartbeatCloudDevice(deviceKey);
+        if (!allowed && active) {
+          setMessage("Доступ этого устройства отозван. Выполняем выход.");
+          await supabase?.auth.signOut();
+        }
+      } catch { /* A temporary network loss must not sign the author out. */ }
+    }, 30000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [user, ready]);
 
   async function updateAccount(event: FormEvent) {
     event.preventDefault();
@@ -245,9 +302,10 @@ export default function CloudWorkspace({ children }: Props) {
   if (!user) return <main className="cloud-gate"><section className="cloud-card"><div className="cloud-brand"><Cloud size={24}/><span>Story Studio</span></div><h1>{mode === "signin" ? "Вход в мастерскую" : "Создать аккаунт"}</h1><p>Войди, чтобы открывать свои книги на компьютере и телефоне.</p><form onSubmit={submit} className="cloud-form"><label>Электронная почта<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required/></label><label>Пароль<input type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} value={password} onChange={event => setPassword(event.target.value)} required/></label><button className="cloud-primary" disabled={busy}>{busy ? "Подождите…" : mode === "signin" ? "Войти" : "Зарегистрироваться"}</button></form>{mode === "signin" && <button className="cloud-link" disabled={busy} onClick={requestPasswordReset}>Забыли пароль?</button>}<button className="cloud-link" onClick={() => {setMode(mode === "signin" ? "signup" : "signin");setMessage("");}}>{mode === "signin" ? "Нет аккаунта? Зарегистрироваться" : "Уже есть аккаунт? Войти"}</button>{message && <p className="cloud-message">{message}</p>}<small>Данные хранятся в личном пространстве Supabase и защищены политиками доступа.</small></section></main>;
   if (!ready) return <main className="cloud-gate"><section className="cloud-card"><Cloud size={30}/><h1>Подключаем твою мастерскую</h1>{cloudData ? <><p>В облаке уже есть рабочее пространство. Локальные данные останутся в этом браузере, пока ты не выберешь источник.</p><div className="cloud-choice"><button className="cloud-primary" disabled={busy} onClick={() => chooseSource("cloud")}>Загрузить данные из облака</button><button className="cloud-secondary" disabled={busy} onClick={() => chooseSource("local")}>Заменить облако локальными данными</button></div></> : <p>{busy ? "Проверяем и переносим локальную мастерскую в облако…" : "Подготовка синхронизации…"}</p>}{message && <p className="cloud-message">{message}</p>}</section></main>;
 
-  return <><div className="cloud-account-bar"><span><ShieldCheck size={15}/> {user.email}</span><span className={syncStatus === "error" ? "cloud-status error" : syncStatus === "conflict" ? "cloud-status conflict" : "cloud-status"}>{syncStatus === "error" ? "Облако: ошибка" : syncStatus === "conflict" ? "Нужно разрешить конфликт" : "Облако синхронизировано"}</span><button onClick={() => { setShowAccountSettings(value => !value); setMessage(""); }} disabled={busy}>Настройки аккаунта</button><button onClick={signOut} disabled={busy}><LogOut size={14}/> Выйти</button></div>
+  return <><div className="cloud-account-bar"><span><ShieldCheck size={15}/> {user.email}</span><span className={syncStatus === "error" ? "cloud-status error" : syncStatus === "conflict" ? "cloud-status conflict" : "cloud-status"}>{syncStatus === "error" ? "Облако: ошибка" : syncStatus === "conflict" ? "Нужно разрешить конфликт" : "Облако синхронизировано"}</span><small className="cloud-last-sync">{lastSyncAt ? "Обмен: "+new Date(lastSyncAt).toLocaleString("ru-RU") : "Обмен ещё не отмечен"}</small><button onClick={manualSync} disabled={busy || manualSyncBusy}><RefreshCw size={14}/> {manualSyncBusy ? "Синхронизация…" : "Синхронизировать"}</button><button onClick={() => { setShowAccountSettings(value => !value); setMessage(""); }} disabled={busy}>Настройки аккаунта</button><button onClick={signOut} disabled={busy}><LogOut size={14}/> Выйти</button></div>
     {showAccountSettings && <section className="cloud-account-settings"><form onSubmit={updateAccount}><strong>Безопасность аккаунта</strong><label>Новая электронная почта<input type="email" autoComplete="email" placeholder={user.email ?? "Новый адрес"} value={newEmail} onChange={event => setNewEmail(event.target.value)}/></label><label>Новый пароль<input type="password" autoComplete="new-password" minLength={8} placeholder="Не менее 8 символов" value={newPassword} onChange={event => setNewPassword(event.target.value)}/></label><div><button className="cloud-primary" disabled={busy}>{busy ? "Сохраняем…" : "Сохранить изменения"}</button><button type="button" className="cloud-secondary" onClick={() => setShowAccountSettings(false)}>Закрыть</button></div></form></section>}
     {message && !pendingRemote && <div className="cloud-account-notice">{message}</div>}
+    <CloudManagementPanel userId={user.id} onRestore={async data => { const result = await saveDataAsync(data); if (!result.ok) throw new Error(result.error || "Не удалось сохранить восстановленную мастерскую."); lastSyncedData.current = data; setLastSyncAt(new Date().toISOString()); setSyncStatus("synced"); window.dispatchEvent(new CustomEvent("story-studio-remote-workspace", { detail: { workspace: data } })); }}/>
     {message && (syncStatus !== "synced" || pendingRemote) && <div className={syncStatus === "conflict" ? "cloud-warning cloud-conflict" : "cloud-warning"}><span>{message}</span>{pendingRemote && <div className="cloud-conflict-actions"><button className="cloud-primary" disabled={busy} onClick={() => resolveConflict("cloud")}><RefreshCw size={14}/> Использовать облачную версию</button><button className="cloud-secondary" disabled={busy} onClick={() => resolveConflict("local")}>Оставить версию этого устройства</button></div>}</div>}
     {children}</>;
 }
