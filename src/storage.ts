@@ -1,4 +1,5 @@
 import type { StudioData } from "./types";
+import { writeCloudWorkspace } from "./cloud";
 
 const KEY = "story-studio-data-v1";
 const RECOVERY_KEY = `${KEY}.recovery`;
@@ -173,6 +174,12 @@ export async function saveDataAsync(data: StudioData): Promise<SaveResult> {
       localStorage.setItem(KEY, JSON.stringify(normalized));
     } catch {
       // IndexedDB is the primary store and is not affected by localStorage quota failures.
+    }
+    try {
+      await writeCloudWorkspace(normalized);
+    } catch (cloudError) {
+      // Keep the local save successful; CloudWorkspace displays the sync warning.
+      console.warn("Story Studio: локальные данные сохранены, облачная синхронизация не завершилась.", cloudError);
     }
     return { ok: true, bytes, savedAt: new Date().toISOString() };
   } catch (error) {
