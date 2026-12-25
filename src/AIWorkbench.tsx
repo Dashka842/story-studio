@@ -116,9 +116,11 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
       auditLog: [...(prev.auditLog ?? []), audit("ai.memory.delete", "Запись памяти удалена", entry.id)] }));
   }
   function mergeMemories() {
-    const selected = memories.filter(item => item.status === "confirmed" && !item.excludedFromContext).slice(0, 2);
-    if (selected.length < 2) { alert("Для объединения нужны хотя бы две подтверждённые записи, разрешённые для контекста."); return; }
-    const [first, second] = selected;
+    const eligible = memories.filter(item => item.status === "confirmed" && !item.excludedFromContext);
+    const first = eligible[0];
+    const second = first && eligible.find(item => item.id !== first.id && item.kind === first.kind && item.chatId === first.chatId && item.universeId === first.universeId);
+    if (!first || !second) { alert("Для объединения нужны две подтверждённые записи одного уровня памяти, чата и вселенной."); return; }
+    const selected = [first, second];
     if (!confirm(`Объединить две записи в одну? Исходные записи будут сохранены в архиве.\n\n1. ${first.content}\n\n2. ${second.content}`)) return;
     const now = new Date().toISOString();
     onDataChange(prev => ({ ...prev, memories: [...(prev.memories ?? []).map(item => selected.some(chosen => chosen.id === item.id) ? { ...item, archivedAt: now, excludedFromContext: true } : item),
@@ -126,8 +128,11 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
       auditLog: [...(prev.auditLog ?? []), audit("ai.memory.merge", "Объединены две записи памяти; оригиналы сохранены в архиве")] }));
   }
   function flagConflict() {
-    const pair = memories.filter(item => item.status === "confirmed" && !item.excludedFromContext).slice(0, 2);
-    if (pair.length < 2) { alert("Для фиксации противоречия нужны две подтверждённые записи."); return; }
+    const eligible = memories.filter(item => item.status === "confirmed" && !item.excludedFromContext);
+    const first = eligible[0];
+    const second = first && eligible.find(item => item.id !== first.id && item.kind === first.kind && item.chatId === first.chatId && item.universeId === first.universeId);
+    const pair = first && second ? [first, second] : [];
+    if (pair.length < 2) { alert("Для фиксации противоречия нужны две подтверждённые записи одного уровня памяти, чата и вселенной."); return; }
     const group = uid();
     onDataChange(prev => ({ ...prev, memories: (prev.memories ?? []).map(item => pair.some(entry => entry.id === item.id) ? { ...item, conflictGroupId: group, updatedAt: new Date().toISOString() } : item),
       auditLog: [...(prev.auditLog ?? []), audit("ai.memory.conflict", "Зафиксировано противоречие между двумя записями памяти")] }));
@@ -174,7 +179,7 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
         <Field label="Источник / основание"><input value={memorySource} onChange={event => setMemorySource(event.target.value)} placeholder="Глава, сцена, заметка или решение автора"/></Field>
         <Field label="Уверенность (0–1)"><input type="number" min="0" max="1" step="0.05" value={memoryConfidence} onChange={event => setMemoryConfidence(event.target.value)}/></Field>
         {memoryKind === "chatMemory" && <Field label="Отдельный чат"><select value={memoryChatId} onChange={event => setMemoryChatId(event.target.value)}><option value="">Память всех чатов книги</option>{data.chats.filter(chat => chat.storyId === storyId).map(chat => <option key={chat.id} value={chat.id}>{chat.title}</option>)}</select></Field>}
-        <div className="section-actions"><button className="primary-button" disabled={!memoryText.trim() || !story} onClick={saveMemory}><Check size={14}/> {editingMemory ? "Сохранить" : "Добавить в память"}</button>{editingMemory && <button className="secondary-button" onClick={() => { setEditingMemory(null); setMemoryText(""); setMemorySource(""); }}>Отмена</button>}</div>
+        <div className="section-actions"><button className="primary-button" disabled={!memoryText.trim() || !story} onClick={saveMemory}><Check size={14}/> {editingMemory ? "Сохранить" : "Добавить в память"}</button>{editingMemory && <button className="secondary-button" onClick={() => { setEditingMemory(null); setMemoryText(""); setMemorySource(""); setMemoryChatId(""); setMemoryConfidence("0.8"); setEditingMemory(null); }}>Отмена</button>}</div>
       </div>
       <div className="panel book-panel">
         <div className="panel-heading"><div><h3>Память книги</h3><p>{memories.length} записей · подтверждённые факты и рабочие гипотезы</p></div><div className="section-actions"><button className="text-button" onClick={() => setShowArchived(value => !value)}>{showArchived ? "Активная память" : "Архив"}</button><button className="text-button" onClick={mergeMemories}><Merge size={14}/> Объединить две</button><button className="text-button" onClick={flagConflict}>Зафиксировать противоречие</button></div></div>
