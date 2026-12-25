@@ -240,7 +240,11 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
     if(exportScope==="timeline")body=base.timelineEvents.map(x=>`## ${x.title}\n\n${x.description??""}`).join("\n\n");
     if(format==="json"){download(new Blob([JSON.stringify(exportScope==="book"?{...data,stories:[selectedStory],characters:base.characters,notes:base.notes,entities:base.entities,relations:base.relations,scenes:base.scenes,timelineEvents:base.timelineEvents}:base,null,2)],{type:"application/json"}),`${title}-backup.json`);return;}
     if(format==="md"){download(new Blob([`# ${title}\n\n${body}`],{type:"text/markdown;charset=utf-8"}),`${title}.md`);return;}
-    if(format==="html"){download(new Blob([`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${esc(title)}</title><body><main><h1>${esc(title)}</h1>${body.split(/\r?\n\r?\n/).map(p=>`<p>${esc(p).replace(/\n/g,"<br>")}</p>`).join("")}</main></body></html>`],{type:"text/html;charset=utf-8"}),`${title}.html`);return;}
+    if(format==="html"){
+      if(exportScope==="book"||exportScope==="scenes") download(new Blob([interactiveHtml(title,base.scenes,base.choices)],{type:"text/html;charset=utf-8"}),title+"-interactive.html");
+      else { const html="<!doctype html><html lang=\"ru\"><meta charset=\"utf-8\"><title>"+esc(title)+"</title><body><main><h1>"+esc(title)+"</h1>"+body.split("\n\n").map(p=>"<p>"+esc(p).replace(/\n/g,"<br>")+"</p>").join("")+"</main></body></html>"; download(new Blob([html],{type:"text/html;charset=utf-8"}),title+".html"); }
+      return;
+    }
     if(format==="docx"){download(docxBlob(title,body),`${title}.docx`);return;}
     if(format==="epub"){download(epubBlob(title,body),`${title}.epub`);return;}
     if(format==="pdf"){const w=window.open("","_blank");if(!w){setError("Разреши всплывающие окна для печати в PDF.");return;}w.document.write(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:16px/1.65 Georgia,serif;max-width:760px;margin:60px auto;white-space:pre-wrap}h1{font-size:28px}</style><h1>${esc(title)}</h1><article>${esc(body)}</article><script>window.onload=()=>window.print()<\/script></html>`);w.document.close();return;}
@@ -254,8 +258,10 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
     onDataChange(prev=>({...prev,publications:[...(prev.publications??[]),item]}));setError("");
   }
   function downloadPublication(item:PublicationSnapshot) {
-    const body=snapshotText(item.snapshot);
-    download(new Blob([`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${esc(item.name)}</title><body><h1>${esc(item.name)}</h1><article>${body.split(/\r?\n\r?\n/).map(p=>`<p>${esc(p).replace(/\n/g,"<br>")}</p>`).join("")}</article></body></html>`],{type:"text/html;charset=utf-8"}),`${item.name}.html`);
+    const scenes=(item.snapshot.scenes as Array<{id:string;title:string;body:string;isEnding?:boolean}>|undefined)??[];
+    const choices=(item.snapshot.choices as Array<{sceneId:string;label:string;targetSceneId?:string}>|undefined)??[];
+    const assets=(item.snapshot.assets as Array<{name:string;dataUrl?:string}>|undefined)??[];
+    download(new Blob([interactiveHtml(item.name,scenes,choices,assets)],{type:"text/html;charset=utf-8"}),item.name+".html");
   }
   function unpublish(id:string) { onDataChange(prev=>({...prev,publications:(prev.publications??[]).map(item=>item.id===id?{...item,status:"unpublished" as const}:item)})); }
   return <section className="publishing-studio">
