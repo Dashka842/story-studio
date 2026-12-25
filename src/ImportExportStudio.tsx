@@ -97,13 +97,9 @@ function isLikelyHeading(line: string, previous = "", next = "") {
   if(classifyHeading(raw)) return true;
   const cleaned=cleanHeading(raw);
   if(/^[А-ЯЁ0-9][А-ЯЁ0-9\s—–:,.()«»"№#/-]{2,}$/.test(cleaned) && cleaned.length<100) return true;
-  // Plain title-case headings are accepted only at paragraph boundaries to avoid
-  // splitting ordinary prose or character biographies into false sections.
-  const words=cleaned.split(/\s+/);
-  const titleCase=words.length>=1 && words.length<=7 && words.every((word,index)=>index===0
-    ? /^[А-ЯЁA-Z][\p{L}\p{M}'’.-]*$/u.test(word)
-    : /^(?:[А-ЯЁA-Z][\p{L}\p{M}'’.-]*|де|ван|фон|дер|да|del|de|van|von)$/u.test(word));
-  return titleCase && cleaned.length<=85 && (!previous.trim() || !next.trim()) && !/[.!?…]$/.test(cleaned);
+  // Unknown mixed-case lines stay in the current section. This is deliberate:
+  // character names and short biography lines must never become accidental headings.
+  return false;
 }
 function parseLocalStructure(text: string): { sections: LocalSection[]; plan: ImportPlan; title?: string } {
   const lines=text.replace(/\r/g,"").replace(/^\uFEFF/,"").split("\n");
