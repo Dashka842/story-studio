@@ -431,3 +431,151 @@
  .character-editor-add-tab input{flex:1;width:auto}
  .character-form .character-field-settings-list{grid-template-columns:1fr}
 }
+
+
+/* Final character-dialog layout reset: isolate the modal from legacy form rules. */
+.modal-backdrop:has(>.modal.modal-character){
+  display:flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  overflow:auto !important;
+  padding:12px !important;
+}
+.modal.modal-character{
+  box-sizing:border-box !important;
+  display:flex !important;
+  flex-direction:column !important;
+  width:min(1040px, calc(100vw - 24px)) !important;
+  max-width:1040px !important;
+  height:auto !important;
+  max-height:calc(100dvh - 24px) !important;
+  min-height:0 !important;
+  overflow:hidden !important;
+  margin:auto !important;
+  flex:0 1 1040px !important;
+}
+.modal.modal-character > .modal-header{
+  flex:0 0 58px !important;
+  min-height:58px !important;
+}
+.modal.modal-character > form.character-form{
+  display:flex !important;
+  flex:1 1 auto !important;
+  flex-direction:column !important;
+  align-items:stretch !important;
+  gap:14px !important;
+  width:100% !important;
+  min-width:0 !important;
+  min-height:0 !important;
+  max-height:none !important;
+  overflow-x:hidden !important;
+  overflow-y:auto !important;
+  padding:16px 20px 20px !important;
+}
+.modal.modal-character .character-form-toolbar{
+  display:grid !important;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;
+  align-items:center !important;
+  width:100% !important;
+  min-width:0 !important;
+  gap:12px !important;
+}
+.modal.modal-character .character-template-picker,
+.modal.modal-character .character-form-hint{
+  min-width:0 !important;
+  max-width:none !important;
+  width:100% !important;
+}
+.modal.modal-character .character-form-section{
+  display:block !important;
+  position:relative !important;
+  width:100% !important;
+  min-width:0 !important;
+  flex:0 0 auto !important;
+  overflow:visible !important;
+}
+.modal.modal-character .character-form-identity-grid{
+  display:grid !important;
+  grid-template-columns:minmax(120px,170px) minmax(0,1fr) !important;
+  align-items:start !important;
+  gap:16px !important;
+}
+.modal.modal-character .character-form-identity-fields{
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  min-width:0 !important;
+}
+.modal.modal-character .character-editor-tabs{
+  display:flex !important;
+  position:relative !important;
+  flex-wrap:wrap !important;
+  align-items:center !important;
+  width:100% !important;
+  min-width:0 !important;
+  margin:10px 0 14px !important;
+}
+.modal.modal-character .character-unified-fields{
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  align-items:start !important;
+  width:100% !important;
+  min-width:0 !important;
+}
+.modal.modal-character .character-unified-field{
+  display:block !important;
+  position:relative !important;
+  width:100% !important;
+  min-width:0 !important;
+  max-width:100% !important;
+}
+.modal.modal-character .character-unified-field-head{
+  display:flex !important;
+  position:relative !important;
+  flex-wrap:wrap !important;
+  align-items:center !important;
+  justify-content:space-between !important;
+  gap:8px !important;
+}
+.modal.modal-character .character-unified-field-head>div{
+  display:flex !important;
+  position:static !important;
+  flex-wrap:wrap !important;
+  align-items:center !important;
+  gap:4px !important;
+}
+.modal.modal-character .form-field,
+.modal.modal-character .form-field input,
+.modal.modal-character .form-field textarea,
+.modal.modal-character .form-field select{
+  display:block !important;
+  position:relative !important;
+  box-sizing:border-box !important;
+  width:100% !important;
+  min-width:0 !important;
+  max-width:100% !important;
+}
+.modal.modal-character .character-form .form-actions{
+  display:flex !important;
+  position:static !important;
+  flex:0 0 auto !important;
+  justify-content:flex-end !important;
+  flex-wrap:wrap !important;
+  width:calc(100% + 40px) !important;
+  margin:0 -20px -20px !important;
+  padding:14px 20px calc(14px + env(safe-area-inset-bottom)) !important;
+  background:var(--ss-surface,#1a1b22) !important;
+  border-top:1px solid var(--ss-border,#393b47) !important;
+  box-shadow:none !important;
+}
+@media(max-width:700px){
+  .modal-backdrop:has(>.modal.modal-character){padding:6px !important;align-items:flex-start !important}
+  .modal.modal-character{width:calc(100vw - 12px) !important;max-height:calc(100dvh - 12px) !important;margin:auto !important}
+  .modal.modal-character > form.character-form{padding:12px 12px 16px !important;gap:12px !important}
+  .modal.modal-character .character-form-toolbar{grid-template-columns:minmax(0,1fr) !important}
+  .modal.modal-character .character-form-identity-grid{grid-template-columns:minmax(0,1fr) !important}
+  .modal.modal-character .character-form-identity-fields,
+  .modal.modal-character .character-unified-fields,
+  .modal.modal-character .character-template-save-grid,
+  .modal.modal-character .character-field-settings-list{grid-template-columns:minmax(0,1fr) !important}
+  .modal.modal-character .character-form .form-actions{width:calc(100% + 24px) !important;margin:0 -12px -16px !important;padding:12px 12px calc(12px + env(safe-area-inset-bottom)) !important}
+}
