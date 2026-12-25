@@ -47,7 +47,15 @@ async function unzipEntries(file: File): Promise<Map<string, Uint8Array>> {
 function htmlToText(source: string) {
   const doc = new DOMParser().parseFromString(source, "text/html");
   doc.querySelectorAll("script,style,nav,header,footer").forEach(node => node.remove());
-  return (doc.body.textContent ?? "").replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n/g, "\n\n").trim();
+  const blocks = [...doc.body.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,blockquote,section,article,div")];
+  const rows = blocks.filter(node => ![...node.children].some(child => blocks.includes(child as Element) && ["SECTION","ARTICLE","DIV"].includes(child.tagName)))
+    .map(node => {
+      const value = (node.textContent ?? "").replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ").trim();
+      if (!value) return "";
+      const heading = node.tagName.match(/^H([1-6])$/);
+      return heading ? "#".repeat(Number(heading[1])) + " " + value : value;
+    }).filter(Boolean);
+  return (rows.length ? rows : [(doc.body.textContent ?? "").replace(/\u00a0/g, " ")]).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 function splitChapters(text: string) {
   const lines = text.split(/\r?\n/);
@@ -176,7 +184,15 @@ async function parseDocument(file: File): Promise<{ text: string; kind: string }
       const xml = entries.get("word/document.xml");
       if (!xml) throw new Error("В DOCX не найден основной текст документа.");
       const doc = new DOMParser().parseFromString(bytesToText(xml), "application/xml");
-      const paragraphs = [...doc.getElementsByTagName("w:p")].map(p => [...p.getElementsByTagName("w:t")].map(t => t.textContent ?? "").join(""));
+      const paragraphs = [...doc.getElementsByTagName("w:p")].map(p => {
+        const value = [...p.getElementsByTagName("w:t")].map(t => t.textContent ?? "").join("").trim();
+        if (!value) return "";
+        const style = p.getElementsByTagName("w:pStyle")[0]?.getAttribute("w:val")?.toLowerCase() ?? "";
+        const headingLevel = style.match(/(?:heading|заголовок|title)([1-6])?/i);
+        if (headingLevel) return "#".repeat(Number(headingLevel[1] ?? 1)) + " " + value;
+        const hasNumbering = p.getElementsByTagName("w:numPr").length > 0;
+        return hasNumbering ? "- " + value : value;
+      }).filter(Boolean);
       return { text: paragraphs.join("\n"), kind: "DOCX" };
     }
     if (ext === "epub") {
