@@ -82,7 +82,8 @@ export default function CloudWorkspace({ children }: Props) {
       if (!cloud) {
         return saveDataAsync(local).then(result => {
           if (!result.ok) throw new Error(result.error || "Не удалось сохранить локальные данные.");
-          lastSyncedData.current = local;\n        setLastSyncAt(new Date().toISOString());
+          lastSyncedData.current = local;
+        setLastSyncAt(new Date().toISOString());
           if (active) setReady(true);
         });
       }
@@ -179,7 +180,8 @@ export default function CloudWorkspace({ children }: Props) {
       if (source === "cloud") {
         const result = await saveDataAsync(chosen, { syncCloud: false });
         if (!result.ok) throw new Error(result.error || "Не удалось загрузить данные из облака.");
-        lastSyncedData.current = chosen;\n        setLastSyncAt(new Date().toISOString());
+        lastSyncedData.current = chosen;
+        setLastSyncAt(new Date().toISOString());
         window.dispatchEvent(new CustomEvent("story-studio-remote-workspace", { detail: { workspace: chosen } }));
       } else {
         const result = await saveDataAsync(chosen);
@@ -200,7 +202,8 @@ export default function CloudWorkspace({ children }: Props) {
       if (source === "cloud") {
         const result = await saveDataAsync(pendingRemote, { syncCloud: false });
         if (!result.ok) throw new Error(result.error || "Не удалось применить облачную версию.");
-        lastSyncedData.current = pendingRemote;\n        setLastSyncAt(pendingRevision);
+        lastSyncedData.current = pendingRemote;
+        setLastSyncAt(pendingRevision);
         window.dispatchEvent(new CustomEvent("story-studio-remote-workspace", { detail: { workspace: pendingRemote } }));
       } else {
         const local = await loadDataAsync();
