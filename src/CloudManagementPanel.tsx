@@ -14,13 +14,14 @@ const dateLabel = (value: string) => new Date(value).toLocaleString("ru-RU", { d
 const bytesLabel = (value: number) => value < 1024*1024 ? (value/1024).toFixed(1)+" КБ" : (value/(1024*1024)).toFixed(2)+" МБ";
 
 function mergeStoryBackup(current: StudioData, backup: StudioData, storyId: string): StudioData {
-  const keys = ["characters","notes","tasks","chats","entityTypes","entities","entityFieldTemplates","relations","universes","universeOverrides","scenes","choices","plotVariables","calendars","timelineEvents","knowledgeClaims","memories","assets","comments","publications","betaTests","betaParticipants","betaFeedback","automationRules","aiWorkflows","aiWorkflowRuns","auditLog","revisions"] as const;
+  const keys = ["characters","notes","tasks","chats","entityTypes","entities","entityFieldTemplates","relations","universes","universeOverrides","scenes","choices","plotVariables","calendars","timelineEvents","knowledgeClaims","memories","assets","comments","publications","betaTests","betaParticipants","betaFeedback","automationRules","aiWorkflows","aiWorkflowRuns","aiActionHistory","auditLog","revisions","layouts","mapLayouts"] as const;
   const result = { ...current, stories: current.stories.filter(item => item.id !== storyId).concat(backup.stories.filter(item => item.id === storyId)) } as StudioData;
   const sceneIds = new Set([...(current.scenes ?? []), ...(backup.scenes ?? [])].filter(item => item.storyId === storyId).map(item => item.id));
+  const betaTestIds = new Set([...(current.betaTests ?? []), ...(backup.betaTests ?? [])].filter(item => item.storyId === storyId).map(item => item.id));
   for (const key of keys) {
     const currentRows = ((current[key] ?? []) as unknown as Array<Record<string, unknown>>);
     const backupRows = ((backup[key] ?? []) as unknown as Array<Record<string, unknown>>);
-    const belongs = (row: Record<string, unknown>) => row.storyId === storyId || (key === "choices" && sceneIds.has(String(row.sceneId)));
+    const belongs = (row: Record<string, unknown>) => row.storyId === storyId || (key === "choices" && sceneIds.has(String(row.sceneId))) || ((key === "betaParticipants" || key === "betaFeedback") && betaTestIds.has(String(row.betaTestId))) || ((key === "layouts" || key === "mapLayouts") && row.storyId === storyId);
     (result as unknown as Record<string, unknown>)[key] = currentRows.filter(row => !belongs(row)).concat(backupRows.filter(belongs));
   }
   result.trash = [...current.trash.filter(item => !("storyId" in item.payload) || item.payload.storyId !== storyId), ...backup.trash.filter(item => "storyId" in item.payload && item.payload.storyId === storyId)];
