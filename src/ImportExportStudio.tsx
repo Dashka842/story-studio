@@ -3,7 +3,7 @@ import { Archive, BookOpen, Check, Download, FileArchive, FileText, Globe, Impor
 import type { PublicationSnapshot, StudioData } from "./types";
 
 type Props = { data: StudioData; onDataChange: React.Dispatch<React.SetStateAction<StudioData>>; storyId: string | null };
-type ImportPreview = { name: string; kind: string; text: string; chapters: Array<{ title: string; body: string }>; characters: string[]; backup?: StudioData; warnings: string[] };
+type ImportPreview = { name: string; kind: string; text: string; chapters: Array<{ title: string; body: string }>; characters: string[]; backup?: StudioData; warnings: string[]; file?: File };
 const uid = () => `ss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const esc = (value: unknown) => String(value ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const xmlText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -136,9 +136,9 @@ function epubBlob(title:string,body:string) {
 }
 function safeSnapshot(data:StudioData,storyId:string,universeId?:string,includeTimeline=true,includeImages=true) {
   const story=data.stories.find(item=>item.id===storyId);
-  const scenes=(data.scenes??[]).filter(item=>item.storyId===storyId && (!universeId || !item.universeId || item.universeId===universeId));
+  const scenes=(data.scenes??[]).filter(item=>item.storyId===storyId && item.status==="ready" && (!universeId || !item.universeId || item.universeId===universeId));
   const sceneIds=new Set(scenes.map(item=>item.id));
-  return { format:"story-studio-publication",version:1,story,characters:data.characters.filter(item=>item.storyId===storyId && (!universeId || !item.universeId || item.universeId===universeId)).map(({secrets,...item})=>({...item,secrets:undefined})),entities:(data.entities??[]).filter(item=>item.storyId===storyId),relations:(data.relations??[]).filter(item=>item.storyId===storyId && item.visibility!=="author"),scenes,choices:(data.choices??[]).filter(item=>sceneIds.has(item.sceneId)),timelineEvents:includeTimeline?(data.timelineEvents??[]).filter(item=>item.storyId===storyId):[],assets:includeImages?(data.assets??[]).filter(item=>item.storyId===storyId && item.mimeType.startsWith("image/")).map(({dataUrl,...item})=>({...item,dataUrl})):[] };
+  return { format:"story-studio-publication",version:1,story,characters:data.characters.filter(item=>item.storyId===storyId && (!universeId || !item.universeId || item.universeId===universeId)).map(({secrets,notes,fears,...item})=>({...item,secrets:undefined,notes:undefined,fears:undefined})),entities:(data.entities??[]).filter(item=>item.storyId===storyId && !item.archived).map(item=>({...item,fields:Object.fromEntries(Object.entries(item.fields??{}).filter(([key])=>!/(secret|private|author|note|hidden|spoiler|draft|internal)/i.test(key))),customFields:(item.customFields??[]).filter(field=>!/(secret|private|author|note|hidden|spoiler|draft|internal)/i.test(field.name))})),relations:(data.relations??[]).filter(item=>item.storyId===storyId && !item.hidden && item.visibility==="reader"),scenes,choices:(data.choices??[]).filter(item=>sceneIds.has(item.sceneId)),timelineEvents:includeTimeline?(data.timelineEvents??[]).filter(item=>item.storyId===storyId):[],assets:includeImages?(data.assets??[]).filter(item=>item.storyId===storyId && item.mimeType.startsWith("image/")).map(({dataUrl,...item})=>({...item,dataUrl})):[] };
 }
 function snapshotText(snapshot:Record<string,unknown>) {
   const story=snapshot.story as {title?:string;description?:string}|undefined;
@@ -169,7 +169,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
     setError("");setPreview(null);setBusy(true);
     try {
       const parsed=await parseDocument(file);
-      if(parsed.kind==="IMAGE"){setPreview({name:file.name,kind:parsed.kind,text:"",chapters:[],characters:[],warnings:["Изображение будет добавлено в библиотеку материалов."]});return;}
+      if(parsed.kind==="IMAGE"){setPreview({name:file.name,kind:parsed.kind,text:"",chapters:[],characters:[],file,warnings:["Изображение будет добавлено в библиотеку материалов."]});return;}
       if(parsed.kind.startsWith("JSON")) {
         const value=JSON.parse(parsed.text);
         if(value && Array.isArray(value.stories) && Array.isArray(value.characters)) {
@@ -191,7 +191,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       setPreview(null);return;
     }
     if(preview.kind==="IMAGE") {
-      const file=inputRef.current?.files?.[0];if(!file)return;
+      const file=preview.file;if(!file)return;
       if(file.size>650000){setError("Изображение больше 650 КБ. Уменьши его перед добавлением, чтобы не переполнить локальное хранилище.");return;}
       const dataUrl=await new Promise<string>(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.readAsDataURL(file);});
       onDataChange(prev=>({...prev,assets:[...(prev.assets??[]),{id:uid(),storyId:targetStory||undefined,name:file.name,mimeType:file.type||"image/*",size:file.size,dataUrl,tags:["import"],createdAt:new Date().toISOString()}]}));setPreview(null);return;
@@ -209,7 +209,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
   }
   function exportBook(format=exportFormat) {
     if(!selectedStory)return;
-    const base={story:selectedStory,characters:data.characters.filter(x=>x.storyId===targetStory),notes:data.notes.filter(x=>x.storyId===targetStory),entities:(data.entities??[]).filter(x=>x.storyId===targetStory),relations:(data.relations??[]).filter(x=>x.storyId===targetStory),scenes:(data.scenes??[]).filter(x=>x.storyId===targetStory),choices:(data.choices??[]),timelineEvents:(data.timelineEvents??[]).filter(x=>x.storyId===targetStory)};
+    const base={story:selectedStory,characters:data.characters.filter(x=>x.storyId===targetStory),notes:data.notes.filter(x=>x.storyId===targetStory),entities:(data.entities??[]).filter(x=>x.storyId===targetStory),relations:(data.relations??[]).filter(x=>x.storyId===targetStory),scenes:(data.scenes??[]).filter(x=>x.storyId===targetStory),choices:(data.choices??[]).filter(choice=>(data.scenes??[]).some(scene=>scene.id===choice.sceneId&&scene.storyId===targetStory)),timelineEvents:(data.timelineEvents??[]).filter(x=>x.storyId===targetStory)};
     const title=selectedStory.title;
     let body="";
     if(exportScope==="book")body=snapshotText(base as unknown as Record<string,unknown>);
@@ -261,7 +261,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       {!selectedStory?<p>Выбери книгу для подготовки публикации.</p>:<>
         <div className="publishing-form-grid"><label>Название публикации<input value={publishName} onChange={e=>setPublishName(e.target.value)} placeholder={selectedStory.title}/></label><label>Канон или альтернатива<select value={publishUniverse} onChange={e=>setPublishUniverse(e.target.value)}><option value="">Текущие общие материалы</option>{(data.universes??[]).filter(u=>u.storyId===targetStory).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label></div>
         <div className="publishing-checks"><label className="publishing-check"><input type="checkbox" checked={includeTimeline} onChange={e=>setIncludeTimeline(e.target.checked)}/> Включить хронологию</label><label className="publishing-check"><input type="checkbox" checked={includeImages} onChange={e=>setIncludeImages(e.target.checked)}/> Включить иллюстрации</label><label className="publishing-check"><input type="checkbox" checked={rightsConfirmed} onChange={e=>setRightsConfirmed(e.target.checked)}/> Я проверила права на текст и изображения и состав публикации</label></div>
-        <div className="publishing-safety"><ShieldCheck size={18}/><div><b>Приватные данные исключаются автоматически</b><p>В снимок не входят авторские заметки, секреты персонажей, чаты ИИ, память, комментарии, корзина, рабочие гипотезы и неопубликованные материалы. Публикация создаётся как локальный HTML-файл; онлайн-хостинг, парольная защита и аналитика требуют отдельного серверного сервиса.</p></div></div>
+        <div className="publishing-safety"><ShieldCheck size={18}/><div><b>Приватные данные исключаются автоматически</b><p>В снимок входят только сцены со статусом «Готово», связи для читателя и общедоступные поля энциклопедии. Не входят авторские заметки, секреты персонажей, чаты ИИ, память, комментарии, корзина, рабочие гипотезы и черновики. Публикация создаётся как локальный HTML-файл; онлайн-хостинг, парольная защита и аналитика требуют отдельного серверного сервиса.</p></div></div>
         <div className="publishing-stats"><span>{stats.scenes} сцен</span><span>{stats.characters} персонажей</span><span>{stats.entities} сущностей</span><span>{includeTimeline?stats.events:0} событий</span></div>
         <div className="publishing-actions"><button className="secondary-button" onClick={()=>createPublication("draft")}><Plus size={15}/> Сохранить черновик</button><button className="primary-button" onClick={()=>createPublication("published")}><Globe size={15}/> Создать снимок публикации</button></div>
       </>}
