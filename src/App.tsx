@@ -832,7 +832,7 @@ export default function App() {
               const Icon = item.icon;
               return <button key={item.id} className={`nav-item ${section === item.id ? "active" : ""}`} onClick={() => navigateBookSection(item.id)}>
                 <Icon size={17}/><span>{item.label}</span>
-                {item.id === "characters" && <em>{data.characters.filter(character => character.storyId === selectedStory.id).length}</em>}
+                {item.id === "bookCharacters" && <em>{data.characters.filter(character => character.storyId === selectedStory.id).length}</em>}
               </button>;
             })}
           </nav>
