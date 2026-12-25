@@ -163,6 +163,8 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     if (!pendingAction) return;
     if ((data.aiSettings?.mode ?? "coauthor") === "advisor") { setError("В режиме «Советник» изменения запрещены. Переключи режим, если хочешь применить предложение."); setPendingAction(null); return; }
     const { name, args } = pendingAction;
+    if (!["propose_memory", "create_character", "update_character", "create_note", "update_note"].includes(name)) { setError("Это действие не входит в разрешённый список. Ничего не изменено."); setPendingAction(null); return; }
+    if ((data.aiSettings?.confirmationLevel ?? "important") === "all" || name.startsWith("update_")) { if (!confirm("Подтвердить изменение материалов Story Studio?")) return; }
     const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
     if (name === "propose_memory") {
       const content = stringValue("content").trim();
@@ -185,6 +187,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       if (!data.notes.some(item => item.id === id)) { setError("Не удалось найти заметку для изменения. Ничего не сохранено."); return; }
       onDataChange(prev => ({ ...prev, notes: prev.notes.map(item => item.id === id ? { ...item, title: stringValue("title") || item.title, text: stringValue("text") || item.text, category: stringValue("category") || item.category, storyId: args.storyId === undefined ? item.storyId : (prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : ""), kind: stringValue("kind") === "note" ? "note" : stringValue("kind") === "idea" ? "idea" : item.kind } : item) }));
     }
+    onDataChange(prev => ({ ...prev, auditLog: [...(prev.auditLog ?? []), { id: `audit-${Date.now()}`, storyId: activeChat?.storyId || undefined, actor: "assistant", action: `ai.${name}`, targetType: "assistant-action", summary: `Автор подтвердил действие ИИ: ${name}`, createdAt: new Date().toISOString() }] }));
     setPendingAction(null);
 
   }
