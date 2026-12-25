@@ -72,6 +72,8 @@ export type CustomEntityField = {
   id: string; name: string; type: "text" | "longText" | "number" | "date" | "boolean" | "select";
   value: string | number | boolean; options?: string[];
 };
+export type CharacterFieldTab = { id: string; name: string };
+
 export type CharacterTemplate = { id: string; storyId: string; name: string; description?: string; fields: Array<Pick<CustomEntityField, "id" | "name" | "type" | "options">>; standardFieldLabels?: Record<string, string>; hiddenStandardFields?: string[]; fieldOrder?: string[]; };
 export type EntityFieldTemplate = {
   id: string; storyId: string; typeId: string; name: string;
