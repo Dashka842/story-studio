@@ -43,7 +43,7 @@ export default {
         parts: [{ text: String(message?.content || "").slice(0, 20000) + (index === list.length - 1 ? attachmentText : "") }, ...(index === list.length - 1 && message?.role !== "assistant" ? imageParts : [])],
       }));
       const context = JSON.stringify(safeContext).slice(0, 180000);
-      const requestedActions = Array.isArray(input.studioContext.allowedActions) ? input.studioContext.allowedActions.filter(name => ["propose_memory", "create_character", "update_character", "create_note", "update_note"].includes(name)) : [];
+      const requestedActions = Array.isArray(input.studioContext.allowedActions) ? input.studioContext.allowedActions.filter(name => ["propose_memory", "create_character", "update_character", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"].includes(name)) : [];
       const generation = input.studioContext.generation && typeof input.studioContext.generation === "object" ? input.studioContext.generation : {};
       const temperature = Math.max(0, Math.min(1.5, Number(generation.temperature ?? 0.75)));
       const maxOutputTokens = Math.max(256, Math.min(8192, Math.round(Number(generation.maxOutputTokens ?? 4096))));
