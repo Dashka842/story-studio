@@ -9,8 +9,7 @@ const uid = () => "ss-" + Date.now().toString(36) + "-" + Math.random().toString
 const now = () => new Date().toISOString();
 function evaluate(rule: RuleExpression, vars: Vars): boolean {
   if (rule.op === "literal") return Boolean(rule.value);
-  if (rule.op === "and") return rule.args.every(x => evaluate(x, vars));
-  if (rule.op === "or") return rule.args.some(x => evaluate(x, vars));
+  if (rule.op === "and" || rule.op === "or") return rule.op === "and" ? rule.args.every(x => evaluate(x, vars)) : rule.args.some(x => evaluate(x, vars));
   if (rule.op === "not") return !evaluate(rule.arg, vars);
   const key = rule.path.replace(/^variables\./, ""), value = vars[key];
   if (rule.op === "exists") return value !== undefined && value !== null && value !== "";
