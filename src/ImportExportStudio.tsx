@@ -3,7 +3,7 @@ import { Archive, BookOpen, Check, Download, FileArchive, FileText, Globe, Impor
 import type { PublicationSnapshot, StudioData } from "./types";
 
 type Props = { data: StudioData; onDataChange: React.Dispatch<React.SetStateAction<StudioData>>; storyId: string | null };
-type ImportPreview = { name: string; kind: string; text: string; chapters: Array<{ title: string; body: string }>; characters: string[]; backup?: StudioData; warnings: string[]; file?: File };
+type ImportPreview = { name: string; kind: string; text: string; chapters: Array<{ title: string; body: string }>; characters: string[]; backup?: StudioData; warnings: string[]; file?: File; aiAnalysis?: string };
 const uid = () => `ss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const esc = (value: unknown) => String(value ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const xmlText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -152,7 +152,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
   const [targetStory,setTargetStory]=useState(storyId??data.stories[0]?.id??"");
   const [importMode,setImportMode]=useState<"scenes"|"notes"|"backup">("scenes");
   const [replaceBackup,setReplaceBackup]=useState(false);
-  const [busy,setBusy]=useState(false);
+  const [busy,setBusy]=useState(false);\n  const [aiBusy,setAiBusy]=useState(false);
   const [error,setError]=useState("");
   const [exportScope,setExportScope]=useState<"book"|"scenes"|"characters"|"knowledge"|"timeline">("book");
   const [exportFormat,setExportFormat]=useState("docx");
@@ -182,6 +182,17 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       setPreview({name:file.name,kind:parsed.kind,text:parsed.text,chapters,characters:names,warnings:[`Распознано частей: ${chapters.length}. Имена ниже — только гипотезы по заглавным буквам, их нужно проверить.`,"Импорт не изменит канон, пока ты не подтвердишь создание материалов."]});
     } catch(e) { setError(e instanceof Error?e.message:"Не удалось прочитать файл."); }
     finally {setBusy(false);}
+  }
+  async function analyzeImport() {
+    if(!preview || !preview.text.trim())return;
+    setAiBusy(true);setError("");
+    try {
+      const response=await fetch("https://story-studio-gemini.dashahromova842.workers.dev/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:[{role:"user",content:"Проанализируй импортированный текст как редактор художественной книги. Предложи вероятные главы и сцены, персонажей с краткими ролями, диалоги, локации и сомнительные места структуры. Ничего не считай подтверждённым фактом. Верни структурированный список предложений на русском, не создавай действия.\n\nФайл: "+preview.name+"\n\n"+preview.text.slice(0,42000)}],studioContext:{mode:"advisor",profile:"import-analyzer",profileInstructions:"Это предварительный разбор рукописи. Не выдумывай отсутствующие данные, отмечай неопределённость, отделяй цитаты от гипотез.",allowedActions:[],generation:{temperature:0.25,maxOutputTokens:4096},attachments:[]}})});
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(payload.error||"ИИ-сервис не ответил.");
+      setPreview(current=>current?{...current,aiAnalysis:typeof payload.reply==="string"?payload.reply:"ИИ не вернул текстовый анализ."}:current);
+    }catch(e){setError(e instanceof Error?e.message:"Не удалось выполнить анализ.");}
+    finally{setAiBusy(false);}
   }
   async function confirmImport() {
     if(!preview)return;
@@ -247,7 +258,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       <button className="publishing-drop" onClick={()=>inputRef.current?.click()}><FileArchive size={28}/><b>{busy?"Читаю файл…":"Выбрать файл или архив"}</b><span>Рукописи, таблицы, изображения или JSON-резервная копия</span><em><Upload size={14}/> Обзор файлов</em></button>
       {preview&&<div className="import-preview"><div className="publishing-panel-title"><div><span className="eyebrow">ПРЕДПРОСМОТР</span><h3>{preview.name}</h3><p>{preview.kind} · {preview.text.length.toLocaleString("ru-RU")} символов</p></div><button className="icon-button" onClick={()=>setPreview(null)}><Trash2 size={15}/></button></div>
         {preview.backup?<><p className="publishing-warning">Это резервная копия: {preview.backup.stories.length} книг, {preview.backup.characters.length} персонажей.</p><label className="publishing-check"><input type="checkbox" checked={replaceBackup} onChange={e=>setReplaceBackup(e.target.checked)}/> Полностью заменить текущие данные (иначе объединить без дубликатов ID)</label></>:preview.kind==="IMAGE"?<p>Изображение будет сохранено в библиотеку текущей книги.</p>:<><div className="import-preview-text">{preview.text.slice(0,1600)}{preview.text.length>1600?"…":""}</div><div className="import-proposals"><b>Предложенная структура</b><span>{preview.chapters.length} глав / частей</span><span>{preview.characters.length} возможных имён персонажей</span></div><label className="publishing-radio"><input type="radio" checked={importMode==="scenes"} onChange={()=>setImportMode("scenes")}/> Создать сцены из глав и персонажей из найденных имён</label><label className="publishing-radio"><input type="radio" checked={importMode==="notes"} onChange={()=>setImportMode("notes")}/> Сохранить весь текст одной заметкой</label></>}
-        {preview.warnings.map(w=><p className="publishing-warning" key={w}>{w}</p>)}<button className="primary-button" onClick={()=>void confirmImport()}><Check size={15}/> Подтвердить импорт</button>
+        {preview.warnings.map(w=><p className="publishing-warning" key={w}>{w}</p>)}{preview.text.trim()&&<div className="import-ai-box"><button className="secondary-button" disabled={aiBusy} onClick={()=>void analyzeImport()}><BookOpen size={14}/>{aiBusy?"ИИ анализирует…":"Предложить разбор с ИИ"}</button>{preview.aiAnalysis&&<div className="import-ai-analysis"><b>Предложения ИИ — проверь перед импортом</b><p>{preview.aiAnalysis}</p></div>}</div>}<button className="primary-button" onClick={()=>void confirmImport()}><Check size={15}/> Подтвердить импорт</button>
       </div>}
     </div>}
     {activeTab==="export"&&<div className="publishing-panel">
