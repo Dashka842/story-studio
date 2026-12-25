@@ -101,6 +101,8 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
 
   const activeChat = data.chats.find(chat => chat.id === activeId);
   const messages = activeChat?.messages ?? [];
+  const aiSettings = data.aiSettings ?? { mode: "coauthor" as const, profile: "literary-editor", autoMode: true, confirmationLevel: "important" as const, contextMaterialIds: [], includeChatMemory: true, protectSpoilers: true };
+  const profileOptions = [["proofreader","Корректор"],["literary-editor","Литературный редактор"],["dialogue-editor","Редактор диалогов"],["analyst","Аналитик"],["canon-keeper","Хранитель канона"],["branch-architect","Архитектор ветвлений"],["continuity-checker","Детектор противоречий"],["worldbuilder","Архитектор мира"]];
 
   function createChat() {
     const id = `chat-${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
@@ -120,16 +122,26 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     setDraft(""); setError(""); setPendingAction(null); setBusy(true);
 
     const story = data.stories.find(item => item.id === activeChat.storyId);
+    const selectedIds = data.aiSettings?.contextMaterialIds ?? [];
+    const includeMaterial = (id: string) => selectedIds.length === 0 || selectedIds.includes(id);
+    const storyUniverseId = story?.activeUniverseId;
     const studioContext = {
       selectedStory: story ? { title: story.title, genre: story.genre, description: story.description } : null,
+      activeUniverseId: storyUniverseId,
+      mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: aiSettings.profileInstructions,
       stories: activeChat.storyId ? data.stories.filter(item => item.id === activeChat.storyId) : data.stories,
-      characters: data.characters.filter(item => !activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId),
-      notes: data.notes.filter(item => !activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId),
-      entities: (data.entities ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && !item.archived),
+      characters: data.characters.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
+      notes: data.notes.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id)),
+      entities: (data.entities ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && !item.archived && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
+      scenes: (data.scenes ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
+      memories: (data.memories ?? []).filter(item => item.storyId === activeChat.storyId && item.status === "confirmed" && !item.excludedFromContext && !item.archivedAt && (item.kind !== "chatMemory" || aiSettings.includeChatMemory)),
+      knowledgeClaims: (data.knowledgeClaims ?? []).filter(item => item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)).map(item => ({ ...item, spoilerProtected: Boolean(aiSettings.protectSpoilers && item.readerDisclosure === "hidden") })),
+      protectSpoilers: aiSettings.protectSpoilers,
     };
 
     try {
-      const response = await fetch("/.netlify/functions/chat", {
+      if (!aiSettings.apiEndpoint?.trim()) throw new Error("ИИ-сервер пока не подключён. В разделе «Память и правила ИИ» укажи адрес защищённого серверного прокси. API-ключ нельзя хранить в браузере или GitHub Pages.");
+      const response = await fetch(aiSettings.apiEndpoint.trim(), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: next.slice(-16).map(({ role, content }) => ({ role, content })), studioContext }),
       });
@@ -172,8 +184,12 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     if (title?.trim()) onDataChange(prev => ({ ...prev, chats: prev.chats.map(item => item.id === id ? { ...item, title: title.trim() } : item) }));
   }
   function deleteChat(id: string) {
-    if (!confirm("Удалить этот диалог без возможности восстановления?")) return;
-    onDataChange(prev => ({ ...prev, chats: prev.chats.filter(item => item.id !== id) }));
+    const chatMemories = (data.memories ?? []).filter(item => item.chatId === id && !item.archivedAt);
+    const archive = chatMemories.length ? confirm("В этом диалоге есть записи памяти. Архивировать их перед удалением чата? Нажми «Отмена», чтобы не удалять диалог.") : true;
+    if (!archive || !confirm("Удалить этот диалог? Архивированная память сохранится в памяти книги.")) return;
+    onDataChange(prev => ({ ...prev, chats: prev.chats.filter(item => item.id !== id),
+      memories: (prev.memories ?? []).map(item => item.chatId === id ? { ...item, chatId: undefined, archivedAt: new Date().toISOString(), excludedFromContext: true, updatedAt: new Date().toISOString() } : item),
+      auditLog: [...(prev.auditLog ?? []), ...(chatMemories.length ? [{ id: `audit-${Date.now()}`, storyId: data.chats.find(item => item.id === id)?.storyId || undefined, actor: "author" as const, action: "ai.chat.archive-memory", targetType: "chat", targetId: id, summary: `Архивировано записей памяти перед удалением чата: ${chatMemories.length}`, createdAt: new Date().toISOString() }] : [])] }));
     if (activeId === id) setActiveId(data.chats.find(item => item.id !== id)?.id ?? "");
   }
 
@@ -198,6 +214,12 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
           <div className="assistant-chat-top"><div className="assistant-avatar"><Sparkles size={17}/></div><div><b>{activeChat?.title ?? "Диалог"}</b><span><i/> Gemini · творческий режим</span></div>
             <select aria-label="Книга для контекста" value={activeChat?.storyId ?? ""} onChange={e => activeChat && onDataChange(prev => ({ ...prev, chats: prev.chats.map(chat => chat.id === activeChat.id ? { ...chat, storyId: e.target.value } : chat) }))}>
               <option value="">Все книги / общий контекст</option>{data.stories.map(story => <option key={story.id} value={story.id}>{story.title}</option>)}
+            </select>
+            <select aria-label="Режим ИИ" value={aiSettings.mode} onChange={e => onDataChange(prev => ({ ...prev, aiSettings: { ...aiSettings, mode: e.target.value as typeof aiSettings.mode } }))}>
+              <option value="advisor">Советник</option><option value="coauthor">Соавтор</option><option value="executor">Исполнитель</option>
+            </select>
+            <select aria-label="Профиль ИИ" value={aiSettings.profile} onChange={e => onDataChange(prev => ({ ...prev, aiSettings: { ...aiSettings, profile: e.target.value } }))}>
+              {profileOptions.map(([value,label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </div>
           <div className="assistant-messages" aria-live="polite">
