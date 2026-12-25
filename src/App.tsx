@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  BookOpen, Users, GitBranch, Globe2, Lightbulb, Image, Settings,
+  BookOpen, Users, GitBranch, Globe2, Lightbulb, Image, Settings, FlaskConical,
   Search, Plus, ChevronDown, Sparkles, PanelLeftClose, Menu,
   MoreHorizontal, Clock3, ArrowUpRight, X, Save, Trash2, Library,
   LayoutDashboard, FileText, Bot, Brain, PanelsTopLeft, Archive
@@ -10,10 +10,11 @@ import AIWorkbench from "./AIWorkbench";
 import AssetsLibrary from "./AssetsLibrary";
 import StudioWorkspace from "./StudioWorkspace";
 import ImportExportStudio from "./ImportExportStudio";
+import PreviewTestingStudio from "./PreviewTestingStudio";
 import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
 import { loadData, saveData } from "./storage";
 
-type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "studio" | "assets" | "publishing" | "assistant" | "aiWorkbench" | "settings";
+type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "studio" | "assets" | "publishing" | "previewTesting" | "assistant" | "aiWorkbench" | "settings";
 
 const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Обзор", icon: LayoutDashboard },
@@ -28,6 +29,7 @@ const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: "trash", label: "Корзина", icon: Trash2 },
   { id: "assets", label: "Иллюстрации", icon: Image },
   { id: "publishing", label: "Импорт и публикация", icon: Archive },
+  { id: "previewTesting", label: "Предпросмотр и бета", icon: FlaskConical },
   { id: "assistant", label: "ИИ-помощник", icon: Bot },
   { id: "aiWorkbench", label: "Память и правила ИИ", icon: Brain },
 ];
@@ -55,6 +57,7 @@ const sectionTitles: Record<Section, string> = {
   trash: "Корзина",
   assets: "Иллюстрации",
   publishing: "Импорт и публикация",
+  previewTesting: "Предпросмотр и тестирование",
   assistant: "ИИ-помощник",
   aiWorkbench: "Память и правила ИИ",
   settings: "Настройки",
@@ -627,6 +630,7 @@ export default function App() {
           {section === "world" && <Placeholder icon={Globe2} title="Энциклопедия мира" description="Собирай в одном месте страны, города, правила магии, исторические события и локации." detail="Раздел будет связан с историями и персонажами."/>}
           {section === "assets" && <AssetsLibrary data={data} storyId={selectedStoryId ?? data.stories[0]?.id ?? null} onDataChange={setData}/>}
           {section === "publishing" && <ImportExportStudio data={data} onDataChange={setData} storyId={selectedStoryId ?? data.stories[0]?.id ?? null}/>}
+          {section === "previewTesting" && <PreviewTestingStudio data={data} onDataChange={setData} storyId={selectedStoryId ?? data.stories[0]?.id ?? null}/>}
           {section === "assistant" && <Assistant data={data} onDataChange={setData}/>}
           {section === "aiWorkbench" && <AIWorkbench data={data} onDataChange={setData} storyId={selectedStoryId ?? data.stories[0]?.id ?? null} onStoryChange={setSelectedStoryId} universeId={selectedStory?.activeUniverseId ?? (data.universes ?? []).find(item => item.storyId === (selectedStoryId ?? data.stories[0]?.id) && item.kind === "canon")?.id ?? ""}/> }
           {section === "settings" && <SettingsPage onExport={() => {

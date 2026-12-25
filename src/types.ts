@@ -155,14 +155,15 @@ export type BetaTest = {
   id: string; storyId: string; publicationId: string; name: string;
   status: "draft" | "active" | "closed"; accessMode: "invite" | "link";
   anonymousFeedback: boolean; collectAnalytics: boolean; createdAt: string;
+  expiresAt?: string; spoilerProtection?: boolean; consentText?: string;
 };
 export type BetaParticipant = {
   id: string; betaTestId: string; displayName?: string;
-  role: "reader" | "reviewer" | "tester"; accessStatus: "invited" | "active" | "revoked";
+  role: "reader" | "reviewer" | "tester"; accessStatus: "invited" | "active" | "revoked"; invitedAt?: string;
 };
 export type BetaFeedback = {
   id: string; betaTestId: string; participantId?: string; sceneId?: string;
-  kind: "comment" | "issue" | "rating" | "survey"; body: string; createdAt: string;
+  kind: "comment" | "issue" | "rating" | "survey"; body: string; createdAt: string; source?: "author-preview" | "participant";
 };
 export type LayoutPreset = {
   id: string; storyId?: string; name: string;
