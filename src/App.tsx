@@ -1063,7 +1063,7 @@ function BookWorkspace({ initialTab = "overview", onTabChange, story, activeUniv
     </>}
     {tab === "characters" && <section className="book-tab-content">
       <div className="section-title-row"><div><h2>Персонажи книги</h2><p>В этой подборке только герои выбранной истории.</p></div><button className="primary-button" onClick={onNewCharacter}><Plus size={15}/> Новый персонаж</button></div>
-      {characters.length ? <div className="character-grid">{characters.map((item,index) => <CharacterCard key={item.id} character={item} index={index} templates={characterTemplates} onOpen={() => onEditCharacter(item)} onSaveLayout={layout => onUpdateCharacterLayout(item, layout)}/>)}</div> : <EmptyState title="В этой книге пока нет персонажей" text="Добавь первого героя — он появится только в этой истории."/>}
+      {characters.length ? <div className="character-grid">{characters.map((item,index) => <CharacterCard key={item.id} character={item} index={index} onOpen={() => onEditCharacter(item)} onSaveLayout={layout => onUpdateCharacterLayout(item, layout)}/>)}</div> : <EmptyState title="В этой книге пока нет персонажей" text="Добавь первого героя — он появится только в этой истории."/>}
     </section>}
     {tab === "notes" && <section className="book-tab-content">
       <div className="section-title-row"><div><h2>Заметки и идеи</h2><p>Материалы, привязанные к этой книге.</p></div><button className="primary-button" onClick={onNewNote}><Plus size={15}/> Новая заметка</button></div>
@@ -1092,7 +1092,7 @@ function BookWorkspace({ initialTab = "overview", onTabChange, story, activeUniv
 
 type CharacterCardBlock = "portrait" | "role" | "name" | "traits" | "custom";
 const DEFAULT_CHARACTER_CARD_ORDER: CharacterCardBlock[] = ["portrait","role","name","traits","custom"];
-function CharacterCard({ character, index, templates, onOpen, onSaveLayout }: { character: Character; index: number; templates: CharacterTemplate[]; onOpen: () => void; onSaveLayout: (layout: { order: string[]; hidden: string[] }) => void }) {
+function CharacterCard({ character, index, onOpen, onSaveLayout }: { character: Character; index: number; onOpen: () => void; onSaveLayout: (layout: { order: string[]; hidden: string[] }) => void }) {
   const [editingLayout, setEditingLayout] = useState(false);
   const layout = character.cardLayout ?? { order: DEFAULT_CHARACTER_CARD_ORDER, hidden: [] };
   const order = [...layout.order.filter(key => DEFAULT_CHARACTER_CARD_ORDER.includes(key as CharacterCardBlock)), ...DEFAULT_CHARACTER_CARD_ORDER.filter(key => !layout.order.includes(key))];
@@ -1130,7 +1130,7 @@ function CharacterCard({ character, index, templates, onOpen, onSaveLayout }: { 
         <label><input type="checkbox" checked={!hidden.has(key)} onChange={event => toggle(key,event.target.checked)}/><span>{labels[key as CharacterCardBlock]}</span></label>
         <div><button type="button" disabled={position===0} onClick={() => move(key,-1)} aria-label={`Переместить ${labels[key as CharacterCardBlock]} выше`}>↑</button><button type="button" disabled={position===order.length-1} onClick={() => move(key,1)} aria-label={`Переместить ${labels[key as CharacterCardBlock]} ниже`}>↓</button></div>
       </div>)}
-      <label className="character-card-template-link">Изменить шаблон и поля<select value="" onChange={() => onOpen()}><option value="">Открыть редактор персонажа…</option>{templates.map(template=><option key={template.id} value={template.id}>{template.name}</option>)}</select></label>
+      <button type="button" className="secondary-button character-card-template-link" onClick={onOpen}>Изменить шаблон и поля</button>
     </div>}
   </article>;
 }
