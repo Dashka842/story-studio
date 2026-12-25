@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { BookOpen, Brain, ShieldCheck, Sparkles, Plus, Trash2, Archive, Merge, EyeOff, Check, X } from "lucide-react";
 import type { AIProfile, AISettings, KnowledgeClaim, MemoryEntry, StudioData } from "./types";
+import AIContextPanel from "./AIContextPanel";
 
 type Props = {
   data: StudioData;
@@ -31,10 +32,12 @@ const claimStatuses: Array<[KnowledgeClaim["truthStatus"], string]> = [
 function uid() { return `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; }
 
 export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange, universeId }: Props) {
-  const [tab, setTab] = useState<"memory" | "behavior" | "knowledge" | "safety">("memory");
+  const [tab, setTab] = useState<"memory" | "behavior" | "knowledge" | "safety" | "context">("memory");
   const [memoryText, setMemoryText] = useState("");
   const [memoryKind, setMemoryKind] = useState<MemoryEntry["kind"]>("canonFact");
   const [memorySource, setMemorySource] = useState("");
+  const [memoryChatId, setMemoryChatId] = useState("");
+  const [memoryConfidence, setMemoryConfidence] = useState("0.8");
   const [editingMemory, setEditingMemory] = useState<string | null>(null);
   const [claimText, setClaimText] = useState("");
   const [claimSubject, setClaimSubject] = useState("");
@@ -82,16 +85,17 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
         kind: memoryKind, status: current?.status ?? "confirmed", sourceDescription: memorySource.trim() || undefined,
         entityIds: current?.entityIds ?? [], universeId: universeId || undefined,
         sourceMaterialId: current?.sourceMaterialId, sourceMaterialType: current?.sourceMaterialType,
-        excludedFromContext: current?.excludedFromContext ?? false, confidence: current?.confidence,
+        chatId: memoryKind === "chatMemory" ? (memoryChatId || undefined) : undefined,
+        excludedFromContext: current?.excludedFromContext ?? false, confidence: Math.max(0, Math.min(1, Number(memoryConfidence) || 0)),
         createdAt: current?.createdAt ?? now, updatedAt: now,
       };
       return { ...prev, memories: editingMemory ? (prev.memories ?? []).map(item => item.id === editingMemory ? entry : item) : [...(prev.memories ?? []), entry],
         auditLog: [...(prev.auditLog ?? []), audit(editingMemory ? "ai.memory.update" : "ai.memory.create", `Сохранена запись памяти: ${entry.content.slice(0, 90)}`, entry.id)] };
     });
-    setMemoryText(""); setMemorySource(""); setEditingMemory(null);
+    setMemoryText(""); setMemorySource(""); setMemoryChatId(""); setMemoryConfidence("0.8"); setEditingMemory(null);
   }
   function editMemory(entry: MemoryEntry) {
-    setEditingMemory(entry.id); setMemoryText(entry.content); setMemoryKind(entry.kind); setMemorySource(entry.sourceDescription ?? "");
+    setEditingMemory(entry.id); setMemoryText(entry.content); setMemoryKind(entry.kind); setMemorySource(entry.sourceDescription ?? ""); setMemoryChatId(entry.chatId ?? ""); setMemoryConfidence(String(entry.confidence ?? 0.8));
   }
   function setMemoryStatus(entry: MemoryEntry, status: MemoryEntry["status"]) {
     onDataChange(prev => ({ ...prev, memories: (prev.memories ?? []).map(item => item.id === entry.id ? { ...item, status, updatedAt: new Date().toISOString() } : item),
@@ -156,8 +160,11 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
       <button className={tab === "memory" ? "active" : ""} onClick={() => setTab("memory")}><Brain size={15}/> Память</button>
       <button className={tab === "behavior" ? "active" : ""} onClick={() => setTab("behavior")}><Sparkles size={15}/> Режимы и профили</button>
       <button className={tab === "knowledge" ? "active" : ""} onClick={() => setTab("knowledge")}><BookOpen size={15}/> Знания и секреты</button>
-      <button className={tab === "safety" ? "active" : ""} onClick={() => setTab("safety")}><ShieldCheck size={15}/> Контекст и безопасность</button>
+      <button className={tab === "safety" ? "active" : ""} onClick={() => setTab("safety")}><ShieldCheck size={15}/> Безопасность</button>
+      <button className={tab === "context" ? "active" : ""} onClick={() => setTab("context")}><Search size={15}/> Контекст и поиск</button>
     </div>
+
+    {tab === "context" && <AIContextPanel data={data} storyId={storyId} universeId={universeId} selectedIds={settings.contextMaterialIds ?? []} onChange={ids => updateSettings({ contextMaterialIds: ids })}/>}
 
     {tab === "memory" && <div className="ai-workbench-grid">
       <div className="panel book-panel">
@@ -165,13 +172,15 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
         <Field label="Содержание"><textarea rows={4} value={memoryText} onChange={event => setMemoryText(event.target.value)} placeholder="Например: Александр знает о катастрофе, но скрывает источник информации…"/></Field>
         <Field label="Тип записи"><select value={memoryKind} onChange={event => setMemoryKind(event.target.value as MemoryEntry["kind"])}>{memoryKinds.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
         <Field label="Источник / основание"><input value={memorySource} onChange={event => setMemorySource(event.target.value)} placeholder="Глава, сцена, заметка или решение автора"/></Field>
+        <Field label="Уверенность (0–1)"><input type="number" min="0" max="1" step="0.05" value={memoryConfidence} onChange={event => setMemoryConfidence(event.target.value)}/></Field>
+        {memoryKind === "chatMemory" && <Field label="Отдельный чат"><select value={memoryChatId} onChange={event => setMemoryChatId(event.target.value)}><option value="">Память всех чатов книги</option>{data.chats.filter(chat => chat.storyId === storyId).map(chat => <option key={chat.id} value={chat.id}>{chat.title}</option>)}</select></Field>}
         <div className="section-actions"><button className="primary-button" disabled={!memoryText.trim() || !story} onClick={saveMemory}><Check size={14}/> {editingMemory ? "Сохранить" : "Добавить в память"}</button>{editingMemory && <button className="secondary-button" onClick={() => { setEditingMemory(null); setMemoryText(""); setMemorySource(""); }}>Отмена</button>}</div>
       </div>
       <div className="panel book-panel">
         <div className="panel-heading"><div><h3>Память книги</h3><p>{memories.length} записей · подтверждённые факты и рабочие гипотезы</p></div><div className="section-actions"><button className="text-button" onClick={() => setShowArchived(value => !value)}>{showArchived ? "Активная память" : "Архив"}</button><button className="text-button" onClick={mergeMemories}><Merge size={14}/> Объединить две</button><button className="text-button" onClick={flagConflict}>Зафиксировать противоречие</button></div></div>
         {memories.length ? memories.map(entry => <article className="ai-memory-card" key={entry.id}>
           <div className="ai-memory-card-head"><span className={`memory-kind-pill ${entry.kind}`}>{memoryKinds.find(([value]) => value === entry.kind)?.[1] ?? entry.kind}</span><span className="memory-status">{entry.status === "confirmed" ? "Подтверждено" : entry.status === "proposed" ? "Ожидает решения" : entry.status === "rejected" ? "Отклонено" : "Устарело"}</span></div>
-          <p>{entry.content}</p>{entry.sourceDescription && <small>Источник: {entry.sourceDescription}</small>}
+          <p>{entry.content}</p>{entry.sourceDescription && <small>Источник: {entry.sourceDescription}</small>}<small>Уверенность: {Math.round((entry.confidence ?? 0.8) * 100)}% · {entry.chatId ? "Привязана к отдельному чату" : entry.kind === "chatMemory" ? "Общая память чатов книги" : "Память книги"}</small>
           {entry.excludedFromContext && <small className="ai-excluded-note">Исключено из контекста ИИ</small>}{entry.conflictGroupId && <small className="ai-excluded-note">Есть противоречие с другой записью памяти</small>}
           <div className="section-actions">
             {entry.status === "proposed" && <><button className="text-button" onClick={() => setMemoryStatus(entry, "confirmed")}>Подтвердить</button><button className="text-button" onClick={() => setMemoryStatus(entry, "rejected")}>Отклонить</button></>}
