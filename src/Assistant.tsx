@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bot, Send, Sparkles, User, RotateCcw, AlertCircle } from "lucide-react";
 import type { StudioData } from "./types";
 
@@ -90,6 +90,11 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [pendingAction, setPendingAction] = useState<{ name: string; args: Record<string, unknown> } | null>(null);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editingText, setEditingText] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!data.chats.length) {
@@ -101,6 +106,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
 
   const activeChat = data.chats.find(chat => chat.id === activeId);
   const messages = activeChat?.messages ?? [];
+  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: busy ? "smooth" : "auto", block: "end" }); }, [messages.length, busy]);
   const aiSettings = data.aiSettings ?? { mode: "coauthor" as const, profile: "literary-editor", autoMode: true, confirmationLevel: "important" as const, contextMaterialIds: [], includeChatMemory: true, protectSpoilers: true };
   const profileOptions = [["proofreader","Корректор"],["literary-editor","Литературный редактор"],["dialogue-editor","Редактор диалогов"],["analyst","Аналитик"],["canon-keeper","Хранитель канона"],["branch-architect","Архитектор ветвлений"],["continuity-checker","Детектор противоречий"],["worldbuilder","Архитектор мира"]];
 
@@ -114,12 +120,15 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     onDataChange(prev => ({ ...prev, chats: prev.chats.map(chat => chat.id === chatId ? { ...chat, messages: nextMessages, title: title || chat.title, updatedAt: new Date().toISOString() } : chat) }));
   }
 
-  async function sendMessage(text = draft) {
+  async function sendMessage(text = draft, historyOverride?: ChatMessage[]) {
     const prompt = text.trim();
-    if (!prompt || busy || !activeChat) return;
-    const next = [...messages, { role: "user" as const, content: prompt }];
+    if ((!prompt && !historyOverride) || busy || !activeChat) return;
+    const next: ChatMessage[] = historyOverride ? [...historyOverride] : [...messages, { role: "user" as const, content: prompt }];
+    const effectivePrompt = prompt || [...next].reverse().find(item => item.role === "user")?.content || "";
     updateMessages(activeChat.id, next, activeChat.title === "Новый диалог" ? prompt.slice(0, 42) : undefined);
     setDraft(""); setError(""); setPendingAction(null); setBusy(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     const story = data.stories.find(item => item.id === activeChat.storyId);
     const selectedIds = data.aiSettings?.contextMaterialIds ?? [];
@@ -147,7 +156,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       let reply = "";
       let proposedAction: { name: string; args: Record<string, unknown> } | null = null;
       const response = await fetch("https://story-studio-gemini.dashahromova842.workers.dev/api/chat", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
         body: JSON.stringify({ messages: next.slice(-16).map(({ role, content }) => ({ role, content })), studioContext }),
       });
       const payload = await response.json().catch(() => ({}));
@@ -155,11 +164,42 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       reply = typeof payload.reply === "string" ? payload.reply : "";
       proposedAction = payload.action ?? null;
       if (!reply.trim()) throw new Error("Помощник вернул пустой ответ.");
-      updateMessages(activeChat.id, [...next, { role: "assistant", content: reply }], activeChat.title === "Новый диалог" ? prompt.slice(0, 42) : undefined);
+      updateMessages(activeChat.id, [...next, { role: "assistant", content: reply }], activeChat.title === "Новый диалог" ? effectivePrompt.slice(0, 42) : undefined);
       if (proposedAction && typeof proposedAction.name === "string" && proposedAction.args && typeof proposedAction.args === "object") setPendingAction(proposedAction);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Неизвестная ошибка соединения.");
-    } finally { setBusy(false); }
+      if (!(err instanceof DOMException && err.name === "AbortError")) setError(err instanceof Error ? err.message : "Неизвестная ошибка соединения.");
+    } finally { if (abortRef.current === controller) abortRef.current = null; setBusy(false); }
+  }
+
+
+  function stopGeneration() { abortRef.current?.abort(); }
+  function retryLastRequest() {
+    if (busy || !activeChat) return;
+    const lastUserIndex = messages.map(item => item.role).lastIndexOf("user");
+    if (lastUserIndex < 0) return;
+    void sendMessage("", messages.slice(0, lastUserIndex + 1));
+  }
+  function regenerateAnswer(index: number) {
+    if (busy || !activeChat || messages[index]?.role !== "assistant") return;
+    const history = messages.slice(0, index);
+    if (!history.some(item => item.role === "user")) return;
+    void sendMessage("", history);
+  }
+  function beginEdit(index: number) {
+    if (busy || messages[index]?.role !== "user") return;
+    setEditingIndex(index); setEditingText(messages[index].content);
+  }
+  function submitEdit() {
+    if (editingIndex === null || !editingText.trim() || busy) return;
+    const history = messages.slice(0, editingIndex);
+    const revised = editingText.trim();
+    if (activeChat) onDataChange(prev => ({ ...prev, chats: [...prev.chats, { ...activeChat, id: `chat-branch-${Date.now()}`, title: `${activeChat.title} · исходная версия`, messages: [...activeChat.messages], updatedAt: new Date().toISOString() }] }));
+    setEditingIndex(null); setEditingText("");
+    void sendMessage(revised, history);
+  }
+  async function copyMessage(content: string) {
+    try { await navigator.clipboard.writeText(content); }
+    catch { setError("Не удалось скопировать сообщение. Проверь разрешение браузера."); }
   }
 
   function applyPendingAction() {
@@ -232,25 +272,30 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
             <select aria-label="Книга для контекста" value={activeChat?.storyId ?? ""} onChange={e => activeChat && onDataChange(prev => ({ ...prev, chats: prev.chats.map(chat => chat.id === activeChat.id ? { ...chat, storyId: e.target.value } : chat) }))}>
               <option value="">Все книги / общий контекст</option>{data.stories.map(story => <option key={story.id} value={story.id}>{story.title}</option>)}
             </select>
-            <select aria-label="Режим ИИ" value={aiSettings.mode} onChange={e => onDataChange(prev => ({ ...prev, aiSettings: { ...aiSettings, mode: e.target.value as typeof aiSettings.mode } }))}>
-              <option value="advisor">Советник</option><option value="coauthor">Соавтор</option><option value="executor">Исполнитель</option>
-            </select>
-            <select aria-label="Профиль ИИ" value={aiSettings.profile} onChange={e => onDataChange(prev => ({ ...prev, aiSettings: { ...aiSettings, profile: e.target.value } }))}>
-              {profileOptions.map(([value,label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
+            <button className={`assistant-settings-trigger ${settingsOpen ? "active" : ""}`} onClick={() => setSettingsOpen(value => !value)} aria-expanded={settingsOpen}><Sparkles size={14}/> Настройки ИИ</button>
           </div>
+          {settingsOpen && <div className="assistant-settings-panel">
+            <label>Режим работы<select value={aiSettings.mode} onChange={e => onDataChange(prev => ({ ...prev, aiSettings: { ...aiSettings, mode: e.target.value as typeof aiSettings.mode } }))}><option value="advisor">Советник</option><option value="coauthor">Соавтор</option><option value="executor">Исполнитель</option></select></label>
+            <label>Профиль<select value={aiSettings.profile} onChange={e => onDataChange(prev => ({ ...prev, aiSettings: { ...aiSettings, profile: e.target.value } }))}>{profileOptions.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+            <p>Дополнительные инструкции, память и состав контекста настраиваются в разделе «Память и поведение ИИ».</p>
+          </div>}
           <div className="assistant-messages" aria-live="polite">
             {messages.map((message, index) => <div className={`assistant-message ${message.role === "user" ? "from-user" : "from-ai"}`} key={index}>
               <div className="message-avatar">{message.role === "user" ? <User size={15}/> : <Bot size={16}/>}</div>
-              <div className="message-bubble"><span>{message.role === "user" ? "Ты" : "Помощник"}</span>{message.role === "assistant" ? <FormattedMessage content={message.content}/> : <p>{message.content}</p>}</div>
+              <div className="message-content-wrap"><div className="message-bubble"><span>{message.role === "user" ? "Ты" : "Помощник"}</span>{message.role === "assistant" ? <FormattedMessage content={message.content}/> : editingIndex === index ? <textarea className="assistant-edit-input" value={editingText} onChange={e => setEditingText(e.target.value)} rows={Math.min(10, Math.max(3, editingText.split("\n").length))}/> : <p>{message.content}</p>}</div>
+                <div className="assistant-message-tools">
+                  {message.role === "user" && editingIndex === index ? <><button onClick={submitEdit} disabled={!editingText.trim()}>Отправить изменённое</button><button onClick={() => setEditingIndex(null)}>Отмена</button></> : <><button title="Копировать" onClick={() => void copyMessage(message.content)}>Копировать</button>{message.role === "user" && <button title="Редактировать и продолжить с этого места" onClick={() => beginEdit(index)}>Изменить</button>}{message.role === "assistant" && <button title="Сгенерировать другой ответ" onClick={() => regenerateAnswer(index)}>Повторить ответ</button>}</>}
+                </div>
+              </div>
             </div>)}
-            {busy && <div className="assistant-message from-ai"><div className="message-avatar"><Bot size={16}/></div><div className="message-bubble"><span>Помощник</span><p>Думаю над ответом…</p></div></div>}
+            {busy && <div className="assistant-message from-ai"><div className="message-avatar"><Bot size={16}/></div><div className="message-bubble"><span>Помощник</span><p className="typing-dots">Готовит ответ…</p></div></div>}
+            <div ref={messagesEndRef}/>
           </div>
           {pendingAction && <div className="assistant-action-proposal"><div><b>Gemini предлагает изменить материалы</b><p>Ничего не будет сохранено, пока ты не подтвердишь действие.</p><pre>{JSON.stringify(pendingAction, null, 2)}</pre></div><div className="assistant-action-buttons"><button className="secondary-button" onClick={() => setPendingAction(null)}>Отклонить</button><button className="primary-button" onClick={applyPendingAction}>Применить изменение</button></div></div>}
-          {error && <div className="assistant-error"><AlertCircle size={16}/><span>{error}</span></div>}
+          {error && <div className="assistant-error"><AlertCircle size={16}/><span>{error}</span><button onClick={retryLastRequest} disabled={busy || !messages.some(item => item.role === "user")}>Повторить запрос</button></div>}
           <form className="assistant-composer" onSubmit={e => { e.preventDefault(); void sendMessage(); }}>
             <textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }} placeholder="Напиши, над чем будем работать…" rows={2} disabled={busy || !activeChat}/>
-            <div className="composer-footer"><span>Enter — отправить · Shift + Enter — новая строка</span><button className="primary-button" type="submit" disabled={busy || !draft.trim() || !activeChat}><Send size={14}/> Отправить</button></div>
+            <div className="composer-footer"><span>Enter — отправить · Shift + Enter — новая строка</span>{busy ? <button className="secondary-button" type="button" onClick={stopGeneration}><RotateCcw size={14}/> Остановить</button> : <button className="primary-button" type="submit" disabled={!draft.trim() || !activeChat}><Send size={14}/> Отправить</button>}</div>
           </form>
         </div>
       </div>
