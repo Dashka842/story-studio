@@ -99,6 +99,89 @@ function normalize(value: unknown): StudioData | null {
   } as StudioData;
 }
 
+
+const DB_NAME = "story-studio-local";
+const DB_VERSION = 1;
+const STORE_NAME = "workspace";
+const WORKSPACE_KEY = "main";
+
+function openWorkspaceDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB недоступен в этом браузере."));
+      return;
+    }
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Не удалось открыть локальную базу данных."));
+    request.onblocked = () => reject(new Error("Обновление локальной базы заблокировано другой вкладкой."));
+  });
+}
+
+function readWorkspace(db: IDBDatabase): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).get(WORKSPACE_KEY);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Не удалось прочитать локальные данные."));
+  });
+}
+
+function writeWorkspace(db: IDBDatabase, value: StudioData): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, "readwrite");
+    transaction.objectStore(STORE_NAME).put(value, WORKSPACE_KEY);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Не удалось сохранить локальные данные."));
+    transaction.onabort = () => reject(transaction.error ?? new Error("Сохранение локальных данных отменено."));
+  });
+}
+
+/** Loads the IndexedDB workspace, migrating the existing localStorage snapshot once. */
+export async function loadDataAsync(): Promise<StudioData> {
+  let db: IDBDatabase | undefined;
+  try {
+    db = await openWorkspaceDb();
+    const stored = normalize(await readWorkspace(db));
+    if (stored) return stored;
+    const legacy = loadData();
+    await writeWorkspace(db, legacy);
+    return legacy;
+  } catch (error) {
+    console.warn("Story Studio: IndexedDB недоступен, используется резервное хранилище браузера.", error);
+    return loadData();
+  } finally {
+    db?.close();
+  }
+}
+
+/** Writes the full workspace to IndexedDB; localStorage remains a best-effort recovery fallback. */
+export async function saveDataAsync(data: StudioData): Promise<SaveResult> {
+  let db: IDBDatabase | undefined;
+  try {
+    const normalized = { ...data, schemaVersion: CURRENT_SCHEMA_VERSION };
+    const bytes = new Blob([JSON.stringify(normalized)]).size;
+    db = await openWorkspaceDb();
+    await writeWorkspace(db, normalized);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(normalized));
+    } catch {
+      // IndexedDB is the primary store and is not affected by localStorage quota failures.
+    }
+    return { ok: true, bytes, savedAt: new Date().toISOString() };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Не удалось сохранить данные.";
+    console.warn("Story Studio: не удалось сохранить в IndexedDB.", error);
+    const fallback = saveData(data);
+    return fallback.ok ? fallback : { ok: false, bytes: 0, error: message || fallback.error };
+  } finally {
+    db?.close();
+  }
+}
+
 export function loadData(): StudioData {
   try {
     const raw = localStorage.getItem(KEY);
