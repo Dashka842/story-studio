@@ -89,9 +89,11 @@ function normalizeLookalikeLetters(value: string) {
   // Normalize only the small set of common visual confusables used in headings/names.
   const map: Record<string,string> = {
     A:"А", B:"В", C:"С", E:"Е", H:"Н", K:"К", M:"М", O:"О", P:"Р", T:"Т", X:"Х", Y:"У",
-    a:"а", c:"с", e:"е", k:"к", m:"м", o:"о", p:"р", t:"т", x:"х", y:"у"
+   a:"а", c:"с", e:"е", k:"к", m:"м", o:"о", p:"р", t:"т", x:"х", y:"у",
+    Α:"А", Β:"В", Ε:"Е", Ζ:"З", Η:"Н", Ι:"І", Κ:"К", Μ:"М", Ν:"Н", Ο:"О", Ρ:"Р", Τ:"Т", Υ:"У", Χ:"Х",
+    α:"а", β:"в", ε:"е", ι:"і", κ:"к", ν:"н", ο:"о", ρ:"р", τ:"т", υ:"у", χ:"х"
   };
-  return stripInvisibleFormatting(value.normalize("NFKC")).replace(/[ABCEHKMOPTXabcekmoptxy]/g, character => map[character] ?? character);
+  return stripInvisibleFormatting(value.normalize("NFKC")).replace(/[ABCEHKMOPTXabcekmoptxyΑΒΕΖΗΙΚΜΝΟΡΤΥΧαβε ικνορτυχ]/gu, character => map[character] ?? character);
 }
 function classifyHeading(raw: string): LocalSection["kind"] | null {
   const h=normalizeLookalikeLetters(cleanHeading(raw)).toLocaleLowerCase("ru-RU").replace(/[.!?]+$/,"").replace(/\s+/g," ");
@@ -105,7 +107,7 @@ function classifyHeading(raw: string): LocalSection["kind"] | null {
   return null;
 }
 function isLikelyHeading(line: string, previous = "", next = "") {
-  const raw=line.trim();
+  const raw=stripInvisibleFormatting(line.normalize("NFKC")).trim();
   if(!raw || raw.length>140) return false;
   if(/^#{1,6}\s+/.test(raw)) return true;
   if(classifyHeading(raw)) return true;
@@ -154,8 +156,10 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
         const roleLabel=value.match(/^(?:злодейка|героиня|герой|главная героиня|главный герой|роль\s+гг)\s*\([^)]*\)\s*[:—-]\s*(.+)$/i);
         const labelledName=value.match(/^(?:персонаж|имя)\s*[:—-]\s*(.+)$/i);
         const candidate=roleLabel?.[1]??labelledName?.[1]??value;
-        const split=candidate.match(/^([^—–:|]{2,80})\s*(?:[—–:|]\s*)(.+)$/);
-        const name=(split?.[1]??candidate).trim();
+        const routeTag=candidate.match(/\s*\((скрытый\s+рут|секретный\s+рут|hidden\s+route)\)\s*$/i);
+        const candidateName=routeTag?candidate.slice(0,routeTag.index).trim():candidate;
+        const split=candidateName.match(/^([^—–:|]{2,80})\s*(?:[—–:|]\s*)(.+)$/);
+        const name=(split?.[1]??candidateName).trim();
         const tokens=name.split(/\s+/);
         const looksLikeName=tokens.length>=2&&tokens.length<=7&&tokens.every((word,index)=>index===0
           ? /^[А-ЯЁA-Z][\p{L}\p{M}'’.-]*$/u.test(word)
@@ -163,7 +167,7 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
         const explicit=/^(?:[-*•▪️]\s+|\d+[.)]\s+)/.test(raw);
         if(roleLabel||labelledName||(split&&looksLikeName)||(explicit&&looksLikeName)||looksLikeName&&!/[.!?]$/.test(name)){
           save();
-          active={name,description:split?.[2]?[split[2]]:[],role:roleLabel?value.slice(0,value.indexOf(":")).trim():undefined};
+          active={name,description:split?.[2]?[split[2]]:[],role:roleLabel?value.slice(0,value.indexOf(":")).trim():routeTag?.[1]??undefined};
         }else if(active)active.description.push(raw);
       }
       save();
