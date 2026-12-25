@@ -711,7 +711,7 @@ export default function App() {
               {!saveStatus.ok && <button onClick={() => exportBackup(data)}>Скачать backup</button>}
               {recoveryAvailable && <button onClick={exportRecoveryCopy}>Повреждённые данные</button>}
             </div>
-            <label className="search-box"><Search size={16}/><input ref={searchInputRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по всей мастерской..."/><kbd>⌘ K</kbd></label>
+            <label className="search-box" onClick={()=>searchInputRef.current?.focus()}><Search size={16}/><input ref={searchInputRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="Поиск по всей мастерской..."/><kbd>⌘ K</kbd></label>
             <div className="top-avatar">А</div>
           </div>
         </header>
