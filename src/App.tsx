@@ -11,7 +11,7 @@ import AssetsLibrary from "./AssetsLibrary";
 import StudioWorkspace from "./StudioWorkspace";
 import ImportExportStudio from "./ImportExportStudio";
 import PreviewTestingStudio from "./PreviewTestingStudio";
-import type { StudioData, Character, CustomEntityField, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
+import type { StudioData, Character, CharacterTemplate, CustomEntityField, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
 import { exportBackup, exportRecoveryCopy, hasRecoveryCopy, loadData, loadDataAsync, parseBackup, saveDataAsync } from "./storage";
 import { loadWorkspacePreferences, saveWorkspacePreferences } from "./workspaceState";
 import WorkspaceSettings from "./WorkspaceSettings";
@@ -623,6 +623,10 @@ export default function App() {
     closeModal();
   }
 
+  function saveCharacterTemplate(template: Omit<CharacterTemplate, "id">) {
+    setData(prev => ({ ...prev, characterTemplates: [...(prev.characterTemplates ?? []).filter(item => !(item.storyId === template.storyId && item.name.trim().toLocaleLowerCase() === template.name.trim().toLocaleLowerCase())), { ...template, id: uid() }] }));
+  }
+
   function saveEntityFieldTemplate(template: Omit<EntityFieldTemplate, "id">) {
     setData(prev => ({ ...prev, entityFieldTemplates: [...(prev.entityFieldTemplates ?? []).filter(item => !(item.storyId === template.storyId && item.typeId === template.typeId && item.name.toLowerCase() === template.name.toLowerCase())), { ...template, id: uid() }] }));
   }
@@ -921,7 +925,7 @@ export default function App() {
 
       {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter?.id ? "Редактировать персонажа" : "Новый персонаж") : modal === "note" ? (editingNote?.id ? "Редактировать заметку" : "Новая заметка") : modal === "entity" ? (editingEntity?.id ? "Редактировать материал мира" : "Новый материал мира") : (modal === "scene" ? (editingScene?.id ? "Редактировать сцену" : "Новая сцена") : modal === "choice" ? (editingChoice?.id ? "Редактировать выбор" : "Новый выбор") : modal === "timelineEvent" ? (editingTimelineEvent?.id ? "Редактировать событие" : "Новое событие") : modal === "calendar" ? (editingCalendar?.id ? "Редактировать календарь" : "Новый календарь") : (editingRelation?.id ? "Редактировать связь" : "Новая связь"))} onClose={closeModal}>
         {modal === "story" && <StoryForm initial={editingStory} onSave={saveStory} onCancel={closeModal} onDelete={editingStory ? () => deleteStory(editingStory.id) : undefined}/>}
-        {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} activeUniverseId={section === "book" ? activeUniverseId : ""} canonUniverseId={section === "book" ? canonUniverseId : ""} activeUniverseName={selectedStoryUniverses.find(item => item.id === activeUniverseId)?.name ?? "Канон"} onSave={saveCharacter} onCancel={closeModal} onDelete={editingCharacter ? () => deleteCharacter((editingCharacter.sourceRecordId ?? editingCharacter.id)) : undefined}/>}
+        {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} templates={(data.characterTemplates ?? []).filter(template => template.storyId === (selectedStoryId ?? editingCharacter?.storyId ?? data.stories[0]?.id))} onSaveTemplate={saveCharacterTemplate} activeUniverseId={section === "book" ? activeUniverseId : ""} canonUniverseId={section === "book" ? canonUniverseId : ""} activeUniverseName={selectedStoryUniverses.find(item => item.id === activeUniverseId)?.name ?? "Канон"} onSave={saveCharacter} onCancel={closeModal} onDelete={editingCharacter ? () => deleteCharacter((editingCharacter.sourceRecordId ?? editingCharacter.id)) : undefined}/>}
         {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote?.id ? () => deleteNote(editingNote.id) : undefined}/>}
         {modal === "entity" && editingEntity && <WorldEntityForm initial={editingEntity} storyId={selectedStoryId ?? editingEntity.storyId} activeUniverseId={section === "book" ? activeUniverseId : ""} canonUniverseId={section === "book" ? canonUniverseId : ""} activeUniverseName={selectedStoryUniverses.find(item => item.id === activeUniverseId)?.name ?? "Канон"} entityTypes={[...WORLD_ENTITY_TYPES, ...(data.entityTypes ?? []).filter(item => !item.archived && (!item.storyId || item.storyId === (selectedStoryId ?? editingEntity.storyId))).map(item => ({ id: item.id, label: item.name }))]} fieldTemplates={(data.entityFieldTemplates ?? []).filter(template => template.storyId === (selectedStoryId ?? editingEntity.storyId))} onSave={saveEntity} onSaveTemplate={saveEntityFieldTemplate} onCancel={closeModal} onArchive={editingEntity.id ? () => archiveEntity(editingEntity.sourceRecordId ?? editingEntity.id) : undefined}/>}
         {modal === "scene" && editingScene && <PlotSceneForm initial={editingScene} storyId={selectedStoryId ?? editingScene.storyId} activeUniverseId={activeUniverseId} canonUniverseId={canonUniverseId} activeUniverseName={selectedStoryUniverses.find(item => item.id === activeUniverseId)?.name ?? "Канон"} onSave={saveScene} onCancel={closeModal} onDelete={editingScene.id ? () => deleteScene(editingScene.id) : undefined}/>}
