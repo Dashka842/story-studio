@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Search, BookOpen, Check } from "lucide-react";
+import { Search, Check } from "lucide-react";
 import type { StudioData } from "./types";
 import { collectContextMaterials, scoreContextMaterial, selectContextMaterials } from "./aiContext";
 
@@ -24,7 +24,7 @@ export default function AIContextPanel({ data, storyId, universeId, selectedIds,
       <p className="form-hint">Если ничего не отмечено, система автоматически подберёт до 24 наиболее релевантных материалов под текущий запрос. Если отмечены материалы, ИИ получит только выбранные.</p>
     </div>
     <div className="panel book-panel">
-      <div className="panel-heading"><div><h3>Предпросмотр контекста</h3><p>Материалы, которые будут переданы ИИ при поиске по текущему запросу.</p></div><span className="memory-status">{preview.length} источников</span></div>
+      <div className="panel-heading"><div><h3>Предпросмотр контекста</h3><p>Примерный набор источников для введённой фразы. В чате релевантность дополнительно рассчитывается по фактическому сообщению.</p></div><span className="memory-status">{preview.length} источников</span></div>
       {preview.map(item => <div className="ai-context-preview" key={item.id}><Check size={14}/><span><b>{item.title}</b><small>{item.type}</small></span></div>)}
       {!preview.length && <p className="form-hint">Введи запрос для предварительного подбора или выбери материалы вручную.</p>}
     </div>
