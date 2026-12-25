@@ -12,7 +12,7 @@ import StudioWorkspace from "./StudioWorkspace";
 import ImportExportStudio from "./ImportExportStudio";
 import PreviewTestingStudio from "./PreviewTestingStudio";
 import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
-import { loadData, saveData } from "./storage";
+import { exportBackup, loadData, saveData } from "./storage";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "studio" | "assets" | "publishing" | "previewTesting" | "assistant" | "aiWorkbench" | "settings";
 
@@ -69,6 +69,7 @@ function uid() {
 
 export default function App() {
   const [data, setData] = useState(loadData);
+  const [saveStatus, setSaveStatus] = useState<{ ok: boolean; bytes: number; savedAt?: string; error?: string }>({ ok: true, bytes: 0 });
   const makeRevision = (record: Record<string, unknown>, collection: MaterialRevision["collection"], storyId: string, title: string, reason = "Перед изменением"): MaterialRevision => ({ id: uid(), storyId, universeId: typeof record.universeId === "string" ? record.universeId : undefined, collection, recordId: String(record.id ?? ""), title, snapshot: JSON.parse(JSON.stringify(record)) as Record<string, unknown>, createdAt: new Date().toISOString(), reason });
   const [section, setSection] = useState<Section>("overview");
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
@@ -85,7 +86,7 @@ export default function App() {
   const [editingTimelineEvent, setEditingTimelineEvent] = useState<TimelineEvent | null>(null);
   const [editingCalendar, setEditingCalendar] = useState<CalendarDefinition | null>(null);
 
-  useEffect(() => saveData(data), [data]);
+  useEffect(() => { setSaveStatus(saveData(data)); }, [data]);
 
   const activeStory = data.stories[0];
   const selectedStory = data.stories.find(story => story.id === selectedStoryId) ?? null;
