@@ -157,7 +157,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       selectedStory: story ? { title: story.title, genre: story.genre, description: story.description } : null,
       activeUniverseId: storyUniverseId,
       activeScene: activeScene ? { id: activeScene.id, title: activeScene.title, chapter: activeScene.chapter, format: activeScene.format, status: activeScene.status } : null,
-      mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: [activeProfile?.instructions, aiSettings.profileInstructions, "Если автор явно просит изменить существующий материал книги или создать запись, не ограничивайся обещанием в тексте: подготовь структурированное предложение действия для поддерживаемых типов (персонаж, заметка, сцена, событие хронологии). Для изменения используй точный id из переданного контекста и передавай только те поля, которые нужно изменить. Не выдумывай id и не меняй канон без явного указания. Любое изменение сначала показывается автору в предпросмотре и применяется только после подтверждения."].filter(Boolean).join("\n\n"), allowedActions: activeProfile?.allowedActions ?? [], generation: { temperature: aiSettings.temperature ?? 0.75, maxOutputTokens: aiSettings.maxOutputTokens ?? 4096 },
+      mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: [activeProfile?.instructions, aiSettings.profileInstructions, "Если автор явно просит изменить существующий материал книги или создать запись, не ограничивайся обещанием в тексте: подготовь структурированное предложение действия для поддерживаемых типов (персонаж, заметка, сцена, событие хронологии). Для изменения используй точный id из переданного контекста и передавай только те поля, которые нужно изменить. Не выдумывай id и не меняй канон без явного указания. Любое изменение сначала показывается автору в предпросмотре и применяется только после подтверждения."].filter(Boolean).join("\n\n"), allowedActions: aiSettings.mode === "executor" ? ["propose_memory", "create_character", "update_character", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"] : [], generation: { temperature: aiSettings.temperature ?? 0.75, maxOutputTokens: aiSettings.maxOutputTokens ?? 4096 },
       stories: activeChat.storyId ? data.stories.filter(item => item.id === activeChat.storyId) : data.stories,
       characters: data.characters.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id) && inContextUniverse(item)),
       notes: data.notes.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id)),
@@ -222,18 +222,23 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
   }
   function submitEdit() {
     if (editingIndex === null || !editingText.trim() || busy) return;
-    const history = messages.slice(0, editingIndex);
     const revised = editingText.trim();
-    if (activeChat) onDataChange(prev => ({ ...prev, chats: [...prev.chats, { ...activeChat, id: `chat-branch-${Date.now()}`, title: `${activeChat.title} · исходная версия`, messages: [...activeChat.messages], updatedAt: new Date().toISOString() }] }));
+    // Replace the edited prompt in this chat; do not silently create a new chat.
+    const history: ChatMessage[] = [...messages.slice(0, editingIndex), { role: "user", content: revised }];
     setEditingIndex(null); setEditingText("");
-    void sendMessage(revised, history);
+    void sendMessage("", history);
   }
   async function copyMessage(content: string) {
     try { await navigator.clipboard.writeText(content); }
     catch { setError("Не удалось скопировать сообщение. Проверь разрешение браузера."); }
   }
 
-  function rejectPendingAction() { if (!pendingAction) return; if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, args: pendingAction.args, status: "rejected", reviewedAt: new Date().toISOString() } : item) })); setPendingAction(null); }
+  function rejectPendingAction() {
+    if (!pendingAction) return;
+    if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, args: pendingAction.args, status: "rejected", reviewedAt: new Date().toISOString() } : item) }));
+    if (activeChat) updateMessages(activeChat.id, [...messages, { role: "assistant", content: "Предложение изменений отклонено. Материалы книги не менялись." }]);
+    setPendingAction(null);
+  }
 
   function applyPendingAction() {
     if (!pendingAction) return;
@@ -304,6 +309,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
     }
     onDataChange(prev => ({ ...prev, auditLog: [...(prev.auditLog ?? []), { id: `audit-${Date.now()}`, storyId: activeChat?.storyId || undefined, actor: "assistant", action: `ai.${name}`, targetType: "assistant-action", summary: `Автор подтвердил действие ИИ: ${name}`, createdAt: new Date().toISOString() }] }));
     if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, args: pendingAction.args, ...undoMeta, status: "approved", reviewedAt: new Date().toISOString() } : item) }));
+    if (activeChat) updateMessages(activeChat.id, [...messages, { role: "assistant", content: "Изменения применены: " + name + ". Проверь обновлённую запись в соответствующем разделе книги." }]);
     setPendingAction(null);
 
   }
@@ -378,7 +384,38 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
             {busy && <div className="assistant-message from-ai"><div className="message-avatar"><Bot size={16}/></div><div className="message-bubble"><span>Помощник</span><p className="typing-dots">Готовит ответ…</p></div></div>}
             <div ref={messagesEndRef}/>
           </div>
-          {pendingAction && <div className="assistant-action-proposal"><div><b>Предложение ИИ: {pendingAction.name}</b><p>Проверь поля ниже. Ничего не будет сохранено до подтверждения.</p><dl className="ai-action-preview">{Object.entries(pendingAction.args).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{typeof value === "string" ? <textarea rows={Math.min(6,Math.max(2,value.split("\\n").length))} value={value} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : JSON.stringify(value)}</dd></div>)}</dl></div><div className="assistant-action-buttons"><button className="secondary-button" onClick={rejectPendingAction}>Отклонить</button><button className="primary-button" onClick={applyPendingAction}>Подтвердить и применить</button></div></div>}
+          {pendingAction && <div className="assistant-action-overlay">
+            <section className="assistant-action-dialog" role="dialog" aria-modal="true" aria-labelledby="assistant-action-title">
+              <header className="assistant-action-dialog-header">
+                <div><span className="eyebrow">ПРОВЕРКА ПЕРЕД ИЗМЕНЕНИЕМ</span><h2 id="assistant-action-title">Предложение ИИ</h2></div>
+                <button type="button" className="assistant-action-close" onClick={rejectPendingAction} aria-label="Отклонить предложение">×</button>
+              </header>
+              <p className="assistant-action-dialog-intro">Ниже показано, что именно ИИ хочет изменить. Слева — текущее содержимое, справа — новая версия. Можешь отредактировать её. Пока не нажмёшь «Применить», книга не изменится.</p>
+              <div className="assistant-action-dialog-body">
+                {Object.entries(pendingAction.args).map(([key,value]) => {
+                  const actionName = pendingAction.name;
+                  const target = actionName.endsWith("_character") ? data.characters.find(item => item.id === pendingAction.args.id)
+                    : actionName.endsWith("_note") ? data.notes.find(item => item.id === pendingAction.args.id)
+                    : actionName.endsWith("_scene") ? (data.scenes ?? []).find(item => item.id === pendingAction.args.id)
+                    : actionName.endsWith("_timeline_event") ? (data.timelineEvents ?? []).find(item => item.id === pendingAction.args.id) : undefined;
+                  const targetRecord = target as unknown as Record<string, unknown> | undefined;
+                  const oldValue = targetRecord ? (targetRecord[key] ?? (key === "biography" ? targetRecord.notes : undefined)) : undefined;
+                  const labels: Record<string,string> = { id:"ID записи", name:"Имя", title:"Название", role:"Роль", traits:"Черты", biography:"Биография", notes:"Заметки", appearance:"Внешность", goals:"Цели", fears:"Страхи", secrets:"Секреты", text:"Текст заметки", category:"Категория", storyId:"Книга", body:"Содержимое сцены", format:"Формат", chapter:"Глава", tags:"Теги", description:"Описание", dateValue:"Дата", datePrecision:"Точность даты", endDateValue:"Конечная дата", content:"Содержание памяти", kind:"Тип записи", sourceDescription:"Источник" };
+                  return <div className="assistant-action-change" key={key}>
+                    <h3>{labels[key] ?? key}</h3>
+                    <div className="assistant-action-change-columns">
+                      <div><span>СЕЙЧАС</span><pre>{oldValue === undefined || oldValue === null || oldValue === "" ? (target ? "—" : "Новая запись") : typeof oldValue === "string" ? oldValue : JSON.stringify(oldValue, null, 2)}</pre></div>
+                      <label><span>ПРЕДЛАГАЕТ ИИ</span>{typeof value === "string" ? <textarea rows={Math.min(10,Math.max(3,value.split("\\n").length))} value={value} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : <pre>{JSON.stringify(value, null, 2)}</pre>}</label>
+                    </div>
+                  </div>;
+                })}
+              </div>
+              <footer className="assistant-action-dialog-footer">
+                <button className="secondary-button" onClick={rejectPendingAction}>Отклонить</button>
+                <button className="primary-button" onClick={applyPendingAction}>Применить изменения</button>
+              </footer>
+            </section>
+          </div>}
           {error && <div className="assistant-error"><AlertCircle size={16}/><span>{error}</span><button onClick={retryLastRequest} disabled={busy || !messages.some(item => item.role === "user")}>Повторить запрос</button></div>}
           <form className="assistant-composer" onSubmit={e => { e.preventDefault(); void sendMessage(); }}>
           <details className="assistant-attachment-picker">
