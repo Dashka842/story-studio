@@ -108,10 +108,34 @@ export function loadData(): StudioData {
   }
 }
 
-export function saveData(data: StudioData) {
+export type SaveResult = { ok: boolean; bytes: number; savedAt?: string; error?: string };
+
+export function saveData(data: StudioData): SaveResult {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...data, schemaVersion: CURRENT_SCHEMA_VERSION }));
+    const serialized = JSON.stringify({ ...data, schemaVersion: CURRENT_SCHEMA_VERSION });
+    const bytes = new Blob([serialized]).size;
+    localStorage.setItem(KEY, serialized);
+    if (localStorage.getItem(KEY) !== serialized) throw new Error("Проверка записи не пройдена.");
+    return { ok: true, bytes, savedAt: new Date().toISOString() };
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Недостаточно места или браузер запретил запись.";
     console.warn("Story Studio: не удалось сохранить данные в этом браузере.", error);
+    return { ok: false, bytes: 0, error: message };
   }
+}
+
+export function exportBackup(data: StudioData): void {
+  const serialized = JSON.stringify({ ...data, schemaVersion: CURRENT_SCHEMA_VERSION }, null, 2);
+  const blob = new Blob([serialized], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `story-studio-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function getStorageUsage(data: StudioData): { bytes: number; megabytes: string } {
+  const bytes = new Blob([JSON.stringify(data)]).size;
+  return { bytes, megabytes: (bytes / (1024 * 1024)).toFixed(2) };
 }
