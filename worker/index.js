@@ -36,11 +36,15 @@ export default {
         parts: [{ text: String(message?.content || "").slice(0, 20000) }],
       }));
       const context = JSON.stringify(input.studioContext).slice(0, 180000);
+      const requestedActions = Array.isArray(input.studioContext.allowedActions) ? input.studioContext.allowedActions.filter(name => ["propose_memory", "create_character", "update_character", "create_note", "update_note"].includes(name)) : [];
+      const generation = input.studioContext.generation && typeof input.studioContext.generation === "object" ? input.studioContext.generation : {};
+      const temperature = Math.max(0, Math.min(1.5, Number(generation.temperature ?? 0.75)));
+      const maxOutputTokens = Math.max(256, Math.min(8192, Math.round(Number(generation.maxOutputTokens ?? 4096))));
       const systemPrompt = `Ты — Story Studio, внимательный ИИ-соавтор художественных книг и интерактивных новелл.
 Режим работы: ${String(input.studioContext.mode || "coauthor")}. Профиль: ${String(input.studioContext.profile || "literary-editor")}. Дополнительные инструкции: ${String(input.studioContext.profileInstructions || "нет")}.
 Контекст книги и материалы (JSON): ${context}
 Правила: отвечай на языке автора; используй контекст книги и не выдумывай факты о её каноне; явно отделяй факты от гипотез и предложений; соблюдай знания персонажей; не раскрывай читателю факты с readerDisclosure="hidden"; не используй исключённую память.
-В режиме advisor только анализируй и рекомендуй, action всегда null. В режиме coauthor предлагай варианты и черновики, action обычно null. В режиме executor можешь предложить только безопасное действие из списка: propose_memory, create_character, update_character, create_note, update_note. Не удаляй данные, не меняй канон, не выполняй массовые действия.
+В режиме advisor только анализируй и рекомендуй, action всегда null. В режиме coauthor предлагай варианты и черновики, action обычно null. В режиме executor можешь предложить только безопасное действие из разрешённого автором списка: ${requestedActions.join(", ") || "нет разрешённых действий"}. Не удаляй данные, не меняй канон, не выполняй массовые действия.
 Верни строго один JSON-объект без Markdown: {"reply":"текст ответа","action":null}. Если нужно предложить безопасное действие, action должен иметь вид {"name":"propose_memory","args":{"content":"...","kind":"workingHypothesis","sourceDescription":"..."}}, или одно из разрешённых действий с корректными полями. Никогда не утверждай, что действие уже выполнено: оно лишь ожидает подтверждения автора.`;
       const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
         method: "POST",
@@ -48,7 +52,7 @@ export default {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: messages,
-          generationConfig: { temperature: 0.75, maxOutputTokens: 4096, responseMimeType: "application/json" },
+          generationConfig: { temperature, maxOutputTokens, responseMimeType: "application/json" },
         }),
       });
       const result = await upstream.json().catch(() => ({}));

@@ -107,8 +107,10 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
   const activeChat = data.chats.find(chat => chat.id === activeId);
   const messages = activeChat?.messages ?? [];
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: busy ? "smooth" : "auto", block: "end" }); }, [messages.length, busy]);
-  const aiSettings = data.aiSettings ?? { mode: "coauthor" as const, profile: "literary-editor", autoMode: true, confirmationLevel: "important" as const, contextMaterialIds: [], includeChatMemory: true, protectSpoilers: true };
-  const profileOptions = [["proofreader","Корректор"],["literary-editor","Литературный редактор"],["dialogue-editor","Редактор диалогов"],["analyst","Аналитик"],["canon-keeper","Хранитель канона"],["branch-architect","Архитектор ветвлений"],["continuity-checker","Детектор противоречий"],["worldbuilder","Архитектор мира"]];
+  const baseAISettings = data.aiSettings ?? { mode: "coauthor" as const, profile: "literary-editor", autoMode: true, confirmationLevel: "important" as const, contextMaterialIds: [], includeChatMemory: true, protectSpoilers: true };
+  const aiSettings = { ...baseAISettings, ...(activeChat?.storyId ? baseAISettings.storyOverrides?.[activeChat.storyId] : {}) };
+  const profileOptions = [...[["general","Универсальный помощник"],["proofreader","Корректор"],["literary-editor","Литературный редактор"],["dialogue-editor","Редактор диалогов"],["scene-editor","Редактор сцен"],["analyst","Аналитик"],["canon-keeper","Хранитель канона"],["branch-architect","Архитектор ветвлений"],["character-psychologist","Психолог персонажей"],["worldbuilder","Мировед"],["continuity-checker","Детектор противоречий"],["coauthor","Соавтор"]], ...(baseAISettings.customProfiles ?? []).map(profile => [profile.id, profile.name])];
+  const activeProfile = (baseAISettings.customProfiles ?? []).find(profile => profile.id === aiSettings.profile);
 
   function createChat() {
     const id = `chat-${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
@@ -137,7 +139,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     const studioContext = {
       selectedStory: story ? { title: story.title, genre: story.genre, description: story.description } : null,
       activeUniverseId: storyUniverseId,
-      mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: aiSettings.profileInstructions,
+      mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: [activeProfile?.instructions, aiSettings.profileInstructions].filter(Boolean).join("\n\n"), allowedActions: activeProfile?.allowedActions ?? [], generation: { temperature: aiSettings.temperature ?? 0.75, maxOutputTokens: aiSettings.maxOutputTokens ?? 4096 },
       stories: activeChat.storyId ? data.stories.filter(item => item.id === activeChat.storyId) : data.stories,
       characters: data.characters.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
       notes: data.notes.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id)),
@@ -152,6 +154,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       protectSpoilers: aiSettings.protectSpoilers,
     };
 
+    const timeoutId = window.setTimeout(() => controller.abort(), aiSettings.requestTimeoutMs ?? 90000);
     try {
       let reply = "";
       let proposedAction: { name: string; args: Record<string, unknown> } | null = null;
@@ -159,6 +162,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
         method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
         body: JSON.stringify({ messages: next.slice(-16).map(({ role, content }) => ({ role, content })), studioContext }),
       });
+      window.clearTimeout(timeoutId);
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "ИИ-сервер не ответил. Проверь подключение Cloudflare Worker.");
       reply = typeof payload.reply === "string" ? payload.reply : "";
