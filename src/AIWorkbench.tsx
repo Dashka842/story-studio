@@ -6,6 +6,7 @@ type Props = {
   data: StudioData;
   onDataChange: (next: StudioData | ((prev: StudioData) => StudioData)) => void;
   storyId: string | null;
+  onStoryChange: (id: string) => void;
   universeId: string;
 };
 
@@ -34,7 +35,7 @@ const claimStatuses: Array<[KnowledgeClaim["truthStatus"], string]> = [
 
 function uid() { return `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; }
 
-export default function AIWorkbench({ data, onDataChange, storyId, universeId }: Props) {
+export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange, universeId }: Props) {
   const [tab, setTab] = useState<"memory" | "behavior" | "knowledge" | "safety">("memory");
   const [memoryText, setMemoryText] = useState("");
   const [memoryKind, setMemoryKind] = useState<MemoryEntry["kind"]>("canonFact");
@@ -138,7 +139,7 @@ export default function AIWorkbench({ data, onDataChange, storyId, universeId }:
   }
 
   return <section className="ai-workbench">
-    <div className="section-title-row"><div><div className="eyebrow">ИНТЕЛЛЕКТУАЛЬНОЕ ЯДРО СТУДИИ</div><h2>Память и поведение ИИ</h2><p>Настрой, что помощник знает о книге, как рассуждает и какие действия ему разрешены.</p></div></div>
+    <div className="section-title-row"><div><div className="eyebrow">ИНТЕЛЛЕКТУАЛЬНОЕ ЯДРО СТУДИИ</div><h2>Память и поведение ИИ</h2><p>Настрой, что помощник знает о книге, как рассуждает и какие действия ему разрешены.</p></div><div className="ai-book-picker"><label>Книга<select value={storyId ?? ""} onChange={event => onStoryChange(event.target.value)}><option value="">Не выбрана</option>{data.stories.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label></div></div>
     {!story && <div className="panel book-panel"><b>Выбери книгу в верхней части раздела, чтобы настроить её память и знания персонажей.</b></div>}
     <div className="ai-workbench-tabs">
       <button className={tab === "memory" ? "active" : ""} onClick={() => setTab("memory")}><Brain size={15}/> Память</button>
