@@ -1,7 +1,7 @@
 import type { StudioData } from "./types";
 
 const KEY = "story-studio-data-v1";
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export const initialData: StudioData = {
   schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -30,6 +30,8 @@ export const initialData: StudioData = {
   timelineEvents: [],
   knowledgeClaims: [],
   memories: [],
+  assets: [],
+  aiActionHistory: [],
   aiSettings: { mode: "coauthor", profile: "literary-editor", autoMode: true, confirmationLevel: "important", contextMaterialIds: [], includeChatMemory: true, protectSpoilers: true },
   comments: [],
   publications: [],
