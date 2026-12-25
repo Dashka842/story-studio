@@ -811,6 +811,8 @@ function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStat
         <button onClick={() => setTab("notes")}><FileText size={19}/><strong>{notes.length}</strong><span>Заметок и идей</span></button>
         <button onClick={() => setTab("world")}><Globe2 size={19}/><strong>{entities.length}</strong><span>Материалов мира</span></button>
         <button onClick={() => setTab("relations")}><GitBranch size={19}/><strong>{relations.length}</strong><span>Связей</span></button>
+        <button onClick={() => setTab("plot")}><PanelsTopLeft size={19}/><strong>{scenes.length}</strong><span>Сцен</span></button>
+        <button onClick={() => setTab("timeline")}><CalendarDays size={19}/><strong>{timelineEvents.length}</strong><span>Событий</span></button>
         <button onClick={onOpenAssistant}><Bot size={19}/><strong>ИИ</strong><span>Открыть помощника</span></button>
       </div>
       <div className="book-columns">
