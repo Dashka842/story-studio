@@ -165,7 +165,8 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
   const [targetStory,setTargetStory]=useState(storyId??data.stories[0]?.id??"");
   const [importMode,setImportMode]=useState<"scenes"|"notes"|"backup">("scenes");
   const [replaceBackup,setReplaceBackup]=useState(false);
-  const [busy,setBusy]=useState(false);\n  const [aiBusy,setAiBusy]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [aiBusy,setAiBusy]=useState(false);
   const [error,setError]=useState("");
   const [exportScope,setExportScope]=useState<"book"|"scenes"|"characters"|"knowledge"|"timeline">("book");
   const [exportFormat,setExportFormat]=useState("docx");
