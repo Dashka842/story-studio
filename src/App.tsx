@@ -45,6 +45,7 @@ const sectionTitles: Record<Section, string> = {
   book: "Мастерская книги",
   characters: "Персонажи",
   plot: "Сюжет и ветвления",
+  studio: "Визуальная студия",
   world: "Энциклопедия мира",
   ideas: "Идеи и заметки",
   commonIdeas: "Общие идеи",
