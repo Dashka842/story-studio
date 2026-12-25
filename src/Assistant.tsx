@@ -134,6 +134,10 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       notes: data.notes.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id)),
       entities: (data.entities ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && !item.archived && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
       scenes: (data.scenes ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
+      relations: (data.relations ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
+      timelineEvents: (data.timelineEvents ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
+      plotVariables: (data.plotVariables ?? []).filter(item => item.storyId === activeChat.storyId),
+      choices: (data.choices ?? []).filter(choice => (data.scenes ?? []).some(scene => scene.id === choice.sceneId && scene.storyId === activeChat.storyId)),
       memories: (data.memories ?? []).filter(item => item.storyId === activeChat.storyId && item.status === "confirmed" && !item.excludedFromContext && !item.archivedAt && (item.kind !== "chatMemory" || aiSettings.includeChatMemory)),
       knowledgeClaims: (data.knowledgeClaims ?? []).filter(item => item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)).map(item => ({ ...item, spoilerProtected: Boolean(aiSettings.protectSpoilers && item.readerDisclosure === "hidden") })),
       protectSpoilers: aiSettings.protectSpoilers,
@@ -157,9 +161,16 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
 
   function applyPendingAction() {
     if (!pendingAction) return;
+    if ((data.aiSettings?.mode ?? "coauthor") === "advisor") { setError("В режиме «Советник» изменения запрещены. Переключи режим, если хочешь применить предложение."); setPendingAction(null); return; }
     const { name, args } = pendingAction;
     const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
-    if (name === "create_character") {
+    if (name === "propose_memory") {
+      const content = stringValue("content").trim();
+      if (!content) { setError("Предложение памяти пустое."); return; }
+      const kind = (["canonFact","authorRule","workingHypothesis","chatMemory"].includes(stringValue("kind")) ? stringValue("kind") : "workingHypothesis") as NonNullable<StudioData["memories"]>[number]["kind"];
+      onDataChange(prev => ({ ...prev, memories: [{ id: `memory-${Date.now()}`, storyId: activeChat?.storyId || undefined, chatId: activeChat?.id, content, kind, status: "proposed", sourceDescription: stringValue("sourceDescription") || "Предложено ИИ", entityIds: [], universeId: data.stories.find(item => item.id === activeChat?.storyId)?.activeUniverseId, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, ...(prev.memories ?? [])],
+        auditLog: [...(prev.auditLog ?? []), { id: `audit-${Date.now()}`, storyId: activeChat?.storyId || undefined, actor: "assistant", action: "ai.memory.propose", targetType: "memory", summary: "ИИ предложил новую запись памяти; ожидает подтверждения автора", createdAt: new Date().toISOString() }] }));
+    } else if (name === "create_character") {
       if (!stringValue("name").trim()) { setError("Не удалось создать персонажа: не указано имя."); return; }
       onDataChange(prev => ({ ...prev, characters: [{ id: `character-${Date.now()}`, name: stringValue("name"), role: stringValue("role"), storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", traits: stringValue("traits"), notes: stringValue("biography") || stringValue("notes"), appearance: stringValue("appearance"), biography: stringValue("biography") || stringValue("notes"), goals: stringValue("goals"), fears: stringValue("fears"), secrets: stringValue("secrets") }, ...prev.characters] }));
     } else if (name === "update_character") {
