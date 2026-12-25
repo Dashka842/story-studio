@@ -72,8 +72,8 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
     if (action.status !== "approved" || !action.targetCollection) return;
     if (!confirm("Отменить это действие ИИ?")) return;
     onDataChange(prev => {
-      const collection = action.targetCollection as "characters" | "notes" | "memories";
-      const records = ((prev[collection] ?? []) as Array<Record<string, unknown>>);
+      const collection = action.targetCollection as "characters" | "notes" | "memories" | "scenes" | "timelineEvents";
+      const records = (((prev as unknown as Record<string, unknown>)[collection] ?? []) as Array<Record<string, unknown>>);
       let updated = records;
       if (action.createdRecordId) updated = records.filter(record => record.id !== action.createdRecordId);
       else if (action.targetId && action.beforeSnapshot) {
