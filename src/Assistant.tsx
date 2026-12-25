@@ -174,7 +174,9 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       attachments: (() => { const picked = (data.assets ?? []).filter(asset => attachedAssetIds.includes(asset.id) && (!asset.storyId || asset.storyId === activeChat.storyId)); return [...picked.filter(asset => Boolean(asset.dataUrl)).slice(0, 2), ...picked.filter(asset => Boolean(asset.textContent)).slice(0, 2)].map(asset => ({ id: asset.id, name: asset.name, mimeType: asset.mimeType, textContent: asset.textContent?.slice(0, 20000), dataUrl: asset.dataUrl })); })(),
     };
 
-    const timeoutId = window.setTimeout(() => controller.abort(), aiSettings.requestTimeoutMs ?? 90000);
+    let timedOut = false;
+    const timeoutMs = Math.max(15000, Math.min(120000, Number(aiSettings.requestTimeoutMs ?? 75000)));
+    const timeoutId = window.setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
     try {
       let reply = "";
       let proposedAction: { name: string; args: Record<string, unknown> } | null = null;
@@ -182,7 +184,6 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
         method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
         body: JSON.stringify({ messages: next.slice(-16).map(({ role, content }) => ({ role, content })), studioContext }),
       });
-      window.clearTimeout(timeoutId);
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "ИИ-сервер не ответил. Проверь подключение Cloudflare Worker.");
       reply = typeof payload.reply === "string" ? payload.reply : "";
@@ -191,8 +192,12 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       updateMessages(activeChat.id, [...next, { role: "assistant", content: reply }], activeChat.title === "Новый диалог" ? effectivePrompt.slice(0, 42) : undefined);
       if (proposedAction && typeof proposedAction.name === "string" && proposedAction.args && typeof proposedAction.args === "object") { const proposalId = "proposal-" + Date.now(); const labels: Record<string,string> = { propose_memory: "Предложить запись памяти", create_character: "Создать персонажа", update_character: "Изменить персонажа", create_note: "Создать заметку", update_note: "Изменить заметку", create_scene: "Создать сцену", update_scene: "Изменить сцену", create_timeline_event: "Создать событие хронологии", update_timeline_event: "Изменить событие хронологии" }; onDataChange(prev => ({ ...prev, aiActionHistory: [{ id: proposalId, storyId: activeChat.storyId || undefined, chatId: activeChat.id, name: proposedAction!.name, args: proposedAction!.args, status: "proposed", createdAt: new Date().toISOString(), summary: labels[proposedAction!.name] ?? proposedAction!.name }, ...(prev.aiActionHistory ?? [])] })); setPendingAction({ ...proposedAction, proposalId }); }
     } catch (err) {
-      if (!(err instanceof DOMException && err.name === "AbortError")) setError(err instanceof Error ? err.message : "Неизвестная ошибка соединения.");
-    } finally { if (abortRef.current === controller) abortRef.current = null; setBusy(false); }
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setError(timedOut ? `ИИ не ответил за ${Math.round(timeoutMs / 1000)} секунд. Твоё сообщение сохранено — можно повторить запрос.` : "Генерация остановлена. Твоё сообщение сохранено.");
+      } else {
+        setError(err instanceof Error ? err.message : "Неизвестная ошибка соединения. Твоё сообщение сохранено.");
+      }
+    } finally { window.clearTimeout(timeoutId); if (abortRef.current === controller) abortRef.current = null; setBusy(false); }
   }
 
 
