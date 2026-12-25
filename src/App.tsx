@@ -206,7 +206,8 @@ export default function App() {
         return next;
       });
       const now = new Date().toISOString();
-      const canonId = (prev.universes ?? []).find(item => item.storyId === selectedStory.id && item.kind === "canon")?.id;
+      const sourceUniverse = (prev.universes ?? []).find(item => item.id === universeId);
+      const canonId = sourceUniverse?.parentUniverseId ?? (sourceUniverse?.kind === "canon" ? sourceUniverse.id : (prev.universes ?? []).find(item => item.storyId === selectedStory.id && item.kind === "canon")?.id);
       const audit = { id: uid(), storyId: selectedStory.id, actor: "author" as const, action: "universe.promote-fields", targetType: category, targetId: String(base.id), summary: `В канон перенесены поля из альтернативы: ${fields.join(", ")}`, createdAt: now };
       return { ...prev, [collection]: updated as never, universes: (prev.universes ?? []).map(item => item.id === canonId ? { ...item, version: item.version + 1, updatedAt: now } : item), revisions: [...(prev.revisions ?? []), revision], auditLog: [...(prev.auditLog ?? []), audit] };
     });
