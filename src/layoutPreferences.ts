@@ -1,6 +1,5 @@
 export type LayoutPresetName = "Написание" | "Персонажи" | "Сюжет" | "Редактирование" | "Мир";
-export type SavedWorkspaceLayout = { id: string; name: string; config: Omit<WorkspaceLayoutConfig,"savedLayouts"> };
-export type WorkspaceLayoutConfig = {
+export type WorkspaceLayoutSnapshot = {
   sidebarWidth: number;
   sidebarSide: "left" | "right";
   sidebarCollapsed: boolean;
@@ -11,8 +10,9 @@ export type WorkspaceLayoutConfig = {
   fontScale: number;
   density: "comfortable" | "compact";
   preset: LayoutPresetName;
-  savedLayouts: SavedWorkspaceLayout[];
 };
+export type SavedWorkspaceLayout = { id: string; name: string; config: WorkspaceLayoutSnapshot };
+export type WorkspaceLayoutConfig = WorkspaceLayoutSnapshot & { savedLayouts: SavedWorkspaceLayout[] };
 const DEFAULT: WorkspaceLayoutConfig = {
   sidebarWidth: 258, sidebarSide: "left", sidebarCollapsed: false, sidebarHidden: false,
   theme: "midnight", accent: "#a78bfa", fontFamily: "dm", fontScale: 1, density: "comfortable",
