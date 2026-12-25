@@ -43,6 +43,7 @@ export default function StudioWorkspace({ data, storyId, onDataChange, onNewNote
   const [selectedNodeId, setSelectedNodeId] = useState("");
   const [mapAssetId, setMapAssetId] = useState("");
   const [showSettings, setShowSettings] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const story = data.stories.find(item => item.id === storyId);
   const storyNotes = data.notes.filter(item => item.storyId === (storyId ?? ""));
   const tasks = (data.tasks ?? []).filter(item => !item.storyId || item.storyId === storyId);
@@ -71,7 +72,26 @@ export default function StudioWorkspace({ data, storyId, onDataChange, onNewNote
     return [];
   }, [view, relations, data.choices, scenes]);
 
-  const filteredNotes = storyNotes.filter(note => !note.archivedAt && (note.title + " " + note.text + " " + note.category).toLowerCase().includes(search.toLowerCase()));
+  const filteredNotes = storyNotes.filter(note => Boolean(note.archivedAt) === showArchived && (note.title + " " + note.text + " " + note.category).toLowerCase().includes(search.toLowerCase()));
+  const globalResults = search.trim() ? [
+    ...data.notes.filter(item => (item.title + " " + item.text).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "note", label: item.title, detail: "Заметка или идея" })),
+    ...characters.filter(item => (item.name + " " + item.role).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "character", label: item.name, detail: "Персонаж" })),
+    ...entities.filter(item => (item.title + " " + item.typeId).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "entity", label: item.title, detail: "Сущность мира" })),
+    ...scenes.filter(item => (item.title + " " + item.body).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "scene", label: item.title, detail: "Сцена" })),
+    ...events.filter(item => (item.title + " " + (item.description ?? "")).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "event", label: item.title, detail: "Событие хронологии" })),
+    ...assets.filter(item => item.name.toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "asset", label: item.name, detail: "Файл или изображение" }))
+  ].slice(0, 10) : [];
+  function openSearchResult(result: { id: string; type: string }) {
+    if (result.type === "note") { const note = data.notes.find(item => item.id === result.id); if (note) { setView("ideas"); onEditNote(note); } }
+    else if (result.type === "character") { setView("relations"); setSelectedNodeId(result.id); }
+    else if (result.type === "entity") { setView("knowledge"); setSelectedNodeId(result.id); }
+    else if (result.type === "scene") { setView("plot"); setSelectedNodeId(result.id); }
+    else if (result.type === "event") setView("timeline");
+    else if (result.type === "asset") setView("gallery");
+  }
+  function updateNote(noteId: string, patch: Partial<Note>) {
+    onDataChange(prev => ({ ...prev, notes: prev.notes.map(note => note.id === noteId ? { ...note, ...patch } : note) }));
+  }
   const doneTasks = tasks.filter(task => task.completed).length;
   const wordCount = scenes.reduce((sum, scene) => sum + (scene.body.match(/\S+/g)?.length ?? 0), 0);
   const progress = scenes.length ? Math.round(scenes.filter(scene => scene.status === "ready").length / scenes.length * 100) : 0;
@@ -154,7 +174,12 @@ export default function StudioWorkspace({ data, storyId, onDataChange, onNewNote
           <small className="studio-hint">Положение узлов сохраняется отдельно для этой книги и используется в визуальных схемах.</small>
         </div>}
         {view === "timeline" && <div className="studio-timeline-view"><div className="studio-view-heading"><div><h3>Временная линия</h3><p>События текущей книги и выбранной вселенной.</p></div><span>{events.length} событий</span></div>{events.length ? [...events].sort((a,b) => (a.dateValue ?? "").localeCompare(b.dateValue ?? "")).map((event: TimelineEvent) => <div className="studio-timeline-item" key={event.id}><span/><div><b>{event.title}</b><small>{event.dateValue || "Дата не указана"} · {event.datePrecision === "approximate" ? "примерно" : event.datePrecision === "range" ? "диапазон" : event.datePrecision === "unknown" ? "неизвестно" : "точная дата"}</small><p>{event.description}</p></div></div>) : <div className="studio-empty"><CalendarDays/><b>Хронология пока пуста</b><p>Добавь события в разделе хронологии книги.</p></div>}</div>}
-        {view === "ideas" && <div className="studio-ideas-view"><div className="studio-view-heading"><div><h3>Идеи и заметки</h3><p>Материалы книги можно искать, закреплять и связывать с другими объектами.</p></div><button className="primary-button" onClick={onNewNote}><Plus size={15}/> Новая заметка</button></div><div className="studio-note-grid">{filteredNotes.map(note => <article key={note.id} className="studio-note-card"><div><span>{note.kind === "idea" ? "ИДЕЯ" : note.category}</span>{note.pinned && <b>Закреплено</b>}</div><button onClick={() => onEditNote(note)}><h4>{note.title}</h4><p>{note.text}</p><small>{note.tags?.join(" · ") || "Без тегов"}</small></button></article>)}{!filteredNotes.length && <div className="studio-empty"><Lightbulb/><b>Заметок пока нет</b><p>Создай первую идею или заметку — она появится и в общей библиотеке.</p><button className="secondary-button" onClick={onNewNote}>Создать заметку</button></div>}</div></div>}
+        {view === "ideas" && <div className="studio-ideas-view"><div className="studio-view-heading"><div><h3>Идеи и заметки</h3><p>Материалы книги можно искать, закреплять и связывать с другими объектами.</p></div><div className="studio-note-actions"><button className="secondary-button" onClick={() => setShowArchived(value => !value)}>{showArchived ? "Активные" : "Архив"}</button><button className="primary-button" onClick={onNewNote}><Plus size={15}/> Новая заметка</button></div></div><div className="studio-note-grid">{filteredNotes.map(note => <article key={note.id} className="studio-note-card"><div><span>{note.kind === "idea" ? "ИДЕЯ" : note.category}</span><button className="studio-note-archive" onClick={() => updateNote(note.id,{ archivedAt: note.archivedAt ? undefined : new Date().toISOString() })}>{note.archivedAt ? "Вернуть" : "В архив"}</button></div><button onClick={() => onEditNote(note)}><h4>{note.title}</h4><p>{note.text}</p><small>{note.tags?.join(" · ") || "Без тегов"}</small></button>
+          <details className="studio-note-links"><summary>Связи с материалами</summary>
+            <label>Персонаж / сущность<select value={note.linkedEntityIds?.[0] ?? ""} onChange={event => updateNote(note.id,{ linkedEntityIds: event.target.value ? [event.target.value] : [] })}><option value="">Не связано</option>{[...characters.map(item => ({id:item.id,label:item.name})),...entities.map(item => ({id:item.id,label:item.title}))].map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+            <label>Сцена<select value={note.linkedSceneId ?? ""} onChange={event => updateNote(note.id,{ linkedSceneId: event.target.value || undefined })}><option value="">Не связано</option>{scenes.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+            <label>Событие<select value={note.linkedTimelineEventIds?.[0] ?? ""} onChange={event => updateNote(note.id,{ linkedTimelineEventIds: event.target.value ? [event.target.value] : [] })}><option value="">Не связано</option>{events.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+          </details></article>)}{!filteredNotes.length && <div className="studio-empty"><Lightbulb/><b>Заметок пока нет</b><p>Создай первую идею или заметку — она появится и в общей библиотеке.</p><button className="secondary-button" onClick={onNewNote}>Создать заметку</button></div>}</div></div>}
         {view === "gallery" && <div className="studio-gallery-view"><div className="studio-view-heading"><div><h3>Галерея книги</h3><p>Изображения из общей библиотеки материалов.</p></div><span>{assets.filter(item => item.mimeType.startsWith("image/")).length} изображений</span></div><div className="studio-gallery-grid">{assets.filter(item => item.mimeType.startsWith("image/")).map((asset: StudioAsset) => <figure key={asset.id}><img src={asset.dataUrl} alt={asset.name}/><figcaption>{asset.name}</figcaption></figure>)}</div>{!assets.some(item => item.mimeType.startsWith("image/")) && <div className="studio-empty"><ImageIcon/><b>Галерея пока пуста</b><p>Добавь изображения в разделе «Иллюстрации» — они автоматически появятся здесь.</p></div>}</div>}
       </section>
       {visible("notes") && <aside className="studio-side-panel"><div className="studio-side-heading"><b>Заметки</b><button onClick={onNewNote} aria-label="Добавить заметку"><Plus size={15}/></button></div>{filteredNotes.slice(0,6).map(note => <button className="studio-side-note" key={note.id} onClick={() => onEditNote(note)}><b>{note.title}</b><small>{note.category}</small></button>)}{!filteredNotes.length && <p className="studio-side-empty">Здесь появятся последние заметки книги.</p>}<button className="studio-text-action" onClick={() => setView("ideas")}>Все заметки →</button></aside>}
