@@ -259,6 +259,28 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       if (!stringValue("title").trim()) { setError("Не удалось создать заметку: не указано название."); return; }
       undoMeta = { targetCollection: "notes", createdRecordId: createdId };
       onDataChange(prev => ({ ...prev, notes: [{ id: createdId, title: stringValue("title"), text: stringValue("text"), category: stringValue("category") || "Идея", storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", kind: stringValue("kind") === "note" ? "note" : "idea" }, ...prev.notes] }));
+    } else if (name === "create_scene") {
+      if (!stringValue("title").trim()) { setError("Для новой сцены нужно название."); return; }
+      undoMeta = { targetCollection: "scenes", createdRecordId: createdId };
+      onDataChange(prev => ({ ...prev, scenes: [{ id: createdId, storyId: activeChat?.storyId ?? "", universeId: prev.stories.find(item => item.id === activeChat?.storyId)?.activeUniverseId, title: stringValue("title"), body: stringValue("body"), format: ["prose","script","interactive"].includes(stringValue("format")) ? stringValue("format") as "prose" | "script" | "interactive" : "prose", chapter: stringValue("chapter"), order: Math.max(0,...(prev.scenes ?? []).filter(item => item.storyId === activeChat?.storyId).map(item => item.order)) + 1, status: "draft", tags: Array.isArray(args.tags) ? args.tags.filter((tag): tag is string => typeof tag === "string") : [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, ...(prev.scenes ?? [])] }));
+    } else if (name === "update_scene") {
+      const id = stringValue("id");
+      const before = (data.scenes ?? []).find(item => item.id === id && item.storyId === activeChat?.storyId);
+      if (!before) { setError("Не удалось найти сцену для изменения."); return; }
+      const after = { ...before, title: stringValue("title") || before.title, body: args.body === undefined ? before.body : stringValue("body"), format: ["prose","script","interactive"].includes(stringValue("format")) ? stringValue("format") as "prose" | "script" | "interactive" : before.format, chapter: args.chapter === undefined ? before.chapter : stringValue("chapter"), tags: Array.isArray(args.tags) ? args.tags.filter((tag): tag is string => typeof tag === "string") : before.tags, updatedAt: new Date().toISOString() };
+      undoMeta = { targetCollection: "scenes", targetId: id, beforeSnapshot: before, afterSnapshot: after };
+      onDataChange(prev => ({ ...prev, scenes: (prev.scenes ?? []).map(item => item.id === id ? after : item) }));
+    } else if (name === "create_timeline_event") {
+      if (!stringValue("title").trim()) { setError("Для события хронологии нужно название."); return; }
+      undoMeta = { targetCollection: "timelineEvents", createdRecordId: createdId };
+      onDataChange(prev => ({ ...prev, timelineEvents: [{ id: createdId, storyId: activeChat?.storyId ?? "", universeId: prev.stories.find(item => item.id === activeChat?.storyId)?.activeUniverseId, title: stringValue("title"), description: stringValue("description"), dateValue: stringValue("dateValue"), datePrecision: ["exact","approximate","unknown","range"].includes(stringValue("datePrecision")) ? stringValue("datePrecision") as "exact" | "approximate" | "unknown" | "range" : "unknown", endDateValue: stringValue("endDateValue"), participantEntityIds: [] }, ...(prev.timelineEvents ?? [])] }));
+    } else if (name === "update_timeline_event") {
+      const id = stringValue("id");
+      const before = (data.timelineEvents ?? []).find(item => item.id === id && item.storyId === activeChat?.storyId);
+      if (!before) { setError("Не удалось найти событие хронологии для изменения."); return; }
+      const after = { ...before, title: stringValue("title") || before.title, description: args.description === undefined ? before.description : stringValue("description"), dateValue: args.dateValue === undefined ? before.dateValue : stringValue("dateValue"), datePrecision: ["exact","approximate","unknown","range"].includes(stringValue("datePrecision")) ? stringValue("datePrecision") as "exact" | "approximate" | "unknown" | "range" : before.datePrecision, endDateValue: args.endDateValue === undefined ? before.endDateValue : stringValue("endDateValue") };
+      undoMeta = { targetCollection: "timelineEvents", targetId: id, beforeSnapshot: before, afterSnapshot: after };
+      onDataChange(prev => ({ ...prev, timelineEvents: (prev.timelineEvents ?? []).map(item => item.id === id ? after : item) }));
     } else if (name === "update_note") {
       const id = stringValue("id");
       const before = data.notes.find(item => item.id === id);
