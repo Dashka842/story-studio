@@ -168,8 +168,7 @@ as $$
 declare v_user uuid := auth.uid(); v_workspace bigint := 0; v_history bigint := 0; v_count integer := 0;
 begin
   if v_user is null then raise exception 'Authentication required'; end if;
-  select coalesce(octet_length(workspace::text),0) into v_workspace
-    from public.user_workspaces where user_id = v_user;
+  select coalesce((select octet_length(workspace::text) from public.user_workspaces where user_id = v_user),0) into v_workspace;
   select coalesce(sum(size_bytes),0), count(*) into v_history, v_count
     from public.workspace_revisions where user_id = v_user;
   return jsonb_build_object('workspace_bytes',v_workspace,'history_bytes',v_history,
