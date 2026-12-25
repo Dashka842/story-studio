@@ -6,7 +6,7 @@ import {
   LayoutDashboard, FileText, Bot
 } from "lucide-react";
 import Assistant from "./Assistant";
-import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe } from "./types";
+import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
 import { loadData, saveData } from "./storage";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
@@ -56,6 +56,7 @@ function uid() {
 
 export default function App() {
   const [data, setData] = useState(loadData);
+  const makeRevision = (record: Record<string, unknown>, collection: MaterialRevision["collection"], storyId: string, title: string, reason = "Перед изменением"): MaterialRevision => ({ id: uid(), storyId, universeId: typeof record.universeId === "string" ? record.universeId : undefined, collection, recordId: String(record.id ?? ""), title, snapshot: JSON.parse(JSON.stringify(record)) as Record<string, unknown>, createdAt: new Date().toISOString(), reason });
   const [section, setSection] = useState<Section>("overview");
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -78,32 +79,35 @@ export default function App() {
   const selectedStoryUniverses = (data.universes ?? []).filter(item => item.storyId === selectedStory?.id);
   const canonUniverseId = selectedStoryUniverses.find(item => item.kind === "canon")?.id ?? "";
   const activeUniverseId = selectedStoryUniverses.some(item => item.id === selectedStory?.activeUniverseId) ? selectedStory!.activeUniverseId! : canonUniverseId;
+  const activeUniverse = selectedStoryUniverses.find(item => item.id === activeUniverseId);
+  const activeBaseUniverseId = activeUniverse?.kind === "alternate" ? (activeUniverse.parentUniverseId ?? activeUniverse.id) : canonUniverseId;
   const selectedStoryCharacters = selectedStory ? data.characters.filter(item => item.storyId === selectedStory.id && (
     item.universeId === activeUniverseId ||
-    (!item.universeId && activeUniverseId === canonUniverseId) ||
-    (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) &&
+    (!item.universeId && activeUniverseId === activeBaseUniverseId && activeBaseUniverseId === canonUniverseId) ||
+    (activeUniverseId !== activeBaseUniverseId && (item.universeId === activeBaseUniverseId || (!item.universeId && activeBaseUniverseId === canonUniverseId)) &&
       !(data.characters ?? []).some(override => override.universeId === activeUniverseId && override.baseCharacterId === item.id))
   )).map(item => item.baseCharacterId ? { ...item, id: item.baseCharacterId, sourceRecordId: item.id } : item) : [];
   const selectedStoryEntities = selectedStory ? (data.entities ?? []).filter(item => item.storyId === selectedStory.id && (
     item.universeId === activeUniverseId ||
-    (activeUniverseId === canonUniverseId && !item.universeId) ||
-    (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) &&
+    (!item.universeId && activeUniverseId === activeBaseUniverseId && activeBaseUniverseId === canonUniverseId) ||
+    (activeUniverseId !== activeBaseUniverseId && (item.universeId === activeBaseUniverseId || (!item.universeId && activeBaseUniverseId === canonUniverseId)) &&
       !(data.entities ?? []).some(override => override.universeId === activeUniverseId && override.baseEntityId === item.id))
   )).map(item => item.baseEntityId ? { ...item, id: item.baseEntityId, sourceRecordId: item.id } : item).filter(item => !item.archived) : [];
   const selectedStoryRelations = selectedStory ? (data.relations ?? []).filter(item => item.storyId === selectedStory.id && (
     item.universeId === activeUniverseId ||
-    (activeUniverseId === canonUniverseId && !item.universeId) ||
-    (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) &&
+    (!item.universeId && activeUniverseId === activeBaseUniverseId && activeBaseUniverseId === canonUniverseId) ||
+    (activeUniverseId !== activeBaseUniverseId && (item.universeId === activeBaseUniverseId || (!item.universeId && activeBaseUniverseId === canonUniverseId)) &&
       !(data.relations ?? []).some(override => override.universeId === activeUniverseId && override.baseRelationId === item.id))
   )).map(item => item.baseRelationId ? { ...item, id: item.baseRelationId, sourceRecordId: item.id } : item) : [];
   const selectedStoryUniverseStats = selectedStoryUniverses.map(universe => {
     const countRecords = <T extends { id: string; storyId: string; universeId?: string }>(records: T[], baseId: (record: T) => string | undefined) => {
       const own = records.filter(item => item.storyId === selectedStory?.id && item.universeId === universe.id);
-      const canon = records.filter(item => item.storyId === selectedStory?.id && (item.universeId === canonUniverseId || (!item.universeId && universe.id === canonUniverseId)));
+      const baseUniverseId = universe.kind === "alternate" ? (universe.parentUniverseId ?? universe.id) : canonUniverseId;
+      const canon = records.filter(item => item.storyId === selectedStory?.id && (item.universeId === baseUniverseId || (!item.universeId && baseUniverseId === canonUniverseId)));
       const overrides = own.filter(item => Boolean(baseId(item)));
       const localOnly = own.filter(item => !baseId(item));
       const broken = overrides.filter(item => !canon.some(base => base.id === baseId(item)));
-      const inherited = universe.id === canonUniverseId ? 0 : canon.filter(base => !overrides.some(item => baseId(item) === base.id)).length;
+      const inherited = universe.id === baseUniverseId ? 0 : canon.filter(base => !overrides.some(item => baseId(item) === base.id)).length;
       return { total: universe.id === canonUniverseId ? canon.length : inherited + own.length, inherited, overrides: overrides.length, localOnly: localOnly.length, broken: broken.length };
     };
     const characters = countRecords(data.characters, item => item.baseCharacterId);
@@ -122,7 +126,7 @@ export default function App() {
       records.filter(record => record.storyId === selectedStory?.id && record.universeId === universe.id && typeof record[baseKey] === "string").forEach(override => {
         const base = records.find(record => record.id === override[baseKey]);
         if (!base) return;
-        const ignored = new Set(["id", "storyId", "universeId", "sourceRecordId", "createdAt", "updatedAt", "baseCharacterId", "baseEntityId", "baseRelationId", "baseSceneId", "baseEventId"]);
+        const ignored = new Set(["id", "storyId", "universeId", "sourceRecordId", "createdAt", "updatedAt", "baseCharacterId", "baseEntityId", "baseRelationId", "baseSceneId", "baseEventId", "originRecordId"]);
         const keys = Array.from(new Set([...Object.keys(base), ...Object.keys(override)])).filter(key => !ignored.has(key));
         const fields = keys.flatMap(name => {
           const beforeValue = JSON.stringify(base[name]);
@@ -134,7 +138,7 @@ export default function App() {
           };
           return [{ name, before: format(base[name]), after: format(override[name]) }];
         });
-        if (fields.length) selectedStoryUniverseDiffs.push({ universeId: universe.id, overrideId: String(override.id), baseRecordId: String(base.id), category, title: String(override[titleKey] ?? base[titleKey] ?? "Без названия"), fields });
+        if (fields.length) selectedStoryUniverseDiffs.push({ universeId: universe.id, overrideId: String(override.id), baseRecordId: String(base.originRecordId ?? base.id), category, title: String(override[titleKey] ?? base[titleKey] ?? "Без названия"), fields });
       });
     });
   };
@@ -162,9 +166,10 @@ export default function App() {
       if (!override) return prev;
       const base = rawRecords.find(record => record.id === override[baseKey]);
       if (!base) return prev;
-      const protectedKeys = new Set(["id", "storyId", "universeId", "sourceRecordId", "baseCharacterId", "baseEntityId", "baseRelationId", "baseSceneId", "baseEventId", "createdAt"]);
+      const protectedKeys = new Set(["id", "storyId", "universeId", "sourceRecordId", "baseCharacterId", "baseEntityId", "baseRelationId", "baseSceneId", "baseEventId", "originRecordId", "createdAt"]);
       const safeFields = fieldNames.filter(field => !protectedKeys.has(field) && Object.prototype.hasOwnProperty.call(base, field));
       if (!safeFields.length) return prev;
+      const revision = makeRevision(override, collection, String(override.storyId ?? selectedStory?.id ?? ""), String(override.name ?? override.title ?? override.type ?? "Материал"), "Перед синхронизацией из канона");
       const updated = rawRecords.map(record => {
         if (record.id !== overrideId) return record;
         const next = { ...record };
@@ -173,8 +178,125 @@ export default function App() {
         return next;
       }) as unknown as typeof records;
       const audit = { id: uid(), storyId: selectedStory?.id, actor: "author" as const, action: "universe.selective-sync", targetType: category, targetId: overrideId, summary: `Синхронизированы поля из канона: ${safeFields.join(", ")}`, createdAt: new Date().toISOString() };
-      return { ...prev, [collection]: updated, auditLog: [...(prev.auditLog ?? []), audit] };
+      return { ...prev, [collection]: updated, revisions: [...(prev.revisions ?? []), revision], auditLog: [...(prev.auditLog ?? []), audit] };
     });
+  }
+
+
+  function promoteUniverseFields(universeId: string, category: string, overrideId: string, fieldNames: string[]) {
+    if (!fieldNames.length || !selectedStory) return;
+    const collections: Record<string, MaterialRevision["collection"]> = { "Персонаж": "characters", "Энциклопедия": "entities", "Связь": "relations", "Сцена": "scenes", "Событие хронологии": "timelineEvents" };
+    const baseKeys: Record<string, string> = { "Персонаж": "baseCharacterId", "Энциклопедия": "baseEntityId", "Связь": "baseRelationId", "Сцена": "baseSceneId", "Событие хронологии": "baseEventId" };
+    const collection = collections[category], baseKey = baseKeys[category];
+    if (!collection || !baseKey) return;
+    setData(prev => {
+      const records = (prev[collection] ?? []) as unknown as Array<Record<string, unknown>>;
+      const override = records.find(record => record.id === overrideId && record.universeId === universeId);
+      if (!override) return prev;
+      const base = records.find(record => record.id === override[baseKey]);
+      if (!base) return prev;
+      const protectedKeys = new Set(["id","storyId","universeId","sourceRecordId","baseCharacterId","baseEntityId","baseRelationId","baseSceneId","baseEventId","originRecordId","createdAt"]);
+      const fields = fieldNames.filter(field => !protectedKeys.has(field) && Object.prototype.hasOwnProperty.call(override, field));
+      if (!fields.length) return prev;
+      const revision = makeRevision(base, collection, selectedStory.id, String(base.name ?? base.title ?? base.type ?? "Материал"), "Контрольная точка перед переносом из альтернативы");
+      const updated = records.map(record => {
+        if (record.id !== base.id) return record;
+        const next = { ...record }; fields.forEach(field => { next[field] = override[field]; });
+        if ("updatedAt" in next) next.updatedAt = new Date().toISOString();
+        return next;
+      });
+      const now = new Date().toISOString();
+      const sourceUniverse = (prev.universes ?? []).find(item => item.id === universeId);
+      const canonId = sourceUniverse?.parentUniverseId ?? (sourceUniverse?.kind === "canon" ? sourceUniverse.id : (prev.universes ?? []).find(item => item.storyId === selectedStory.id && item.kind === "canon")?.id);
+      const audit = { id: uid(), storyId: selectedStory.id, actor: "author" as const, action: "universe.promote-fields", targetType: category, targetId: String(base.id), summary: `В канон перенесены поля из альтернативы: ${fields.join(", ")}`, createdAt: now };
+      return { ...prev, [collection]: updated as never, universes: (prev.universes ?? []).map(item => item.id === canonId ? { ...item, version: item.version + 1, updatedAt: now } : item), revisions: [...(prev.revisions ?? []), revision], auditLog: [...(prev.auditLog ?? []), audit] };
+    });
+  }
+
+  function createMergedCanon(name: string, description: string, sourceUniverseIds: string[]) {
+    if (!selectedStory || !name.trim() || !sourceUniverseIds.length) return;
+    const sourceNames = selectedStoryUniverses.filter(item => sourceUniverseIds.includes(item.id)).map(item => item.name);
+    if (!window.confirm(`Создать новый канон «${name}» на основе текущего канона и альтернатив: ${sourceNames.join(", ")}? При конфликте значений для одного поля приоритет получит последняя выбранная альтернатива. Старый канон и исходные альтернативы сохранятся.`)) return;
+    setData(prev => {
+      const oldCanon = (prev.universes ?? []).find(item => item.storyId === selectedStory.id && item.kind === "canon");
+      if (!oldCanon) return prev;
+      const now = new Date().toISOString(), newId = uid();
+      const build = (input: Array<Record<string, any>>, baseKey: string) => {
+        const baseRecords = input.filter(record => record.storyId === selectedStory.id && (record.universeId === oldCanon.id || !record.universeId));
+        const idMap: Record<string, string> = {};
+        const output: Array<Record<string, any>> = baseRecords.map(record => {
+          const id = uid(); idMap[String(record.id)] = id;
+          if (typeof record.originRecordId === "string") idMap[record.originRecordId] = id;
+          const clone = { ...record, id, universeId: newId, originRecordId: record.originRecordId ?? String(record.id), updatedAt: now }; delete clone[baseKey]; delete clone.sourceRecordId; return clone;
+        });
+        sourceUniverseIds.forEach(sourceId => input.filter(record => record.storyId === selectedStory.id && record.universeId === sourceId).forEach(source => {
+          const baseId = source[baseKey] as string | undefined;
+          if (baseId && idMap[baseId]) {
+            const target = output.find(record => record.id === idMap[baseId]);
+            if (target) {
+              const fixed = { id: target.id, storyId: target.storyId, universeId: newId, createdAt: target.createdAt };
+              Object.keys(source).forEach(key => { if (!["id","storyId","universeId","sourceRecordId","originRecordId","createdAt",baseKey].includes(key)) target[key] = source[key]; });
+              Object.assign(target, fixed, { updatedAt: now }); idMap[String(source.id)] = target.id;
+            }
+          } else if (!baseId) {
+            const id = uid(); idMap[String(source.id)] = id;
+            if (typeof source.originRecordId === "string") idMap[source.originRecordId] = id;
+            const clone = { ...source, id, universeId: newId, originRecordId: source.originRecordId ?? String(source.id), updatedAt: now }; delete clone[baseKey]; delete clone.sourceRecordId; output.push(clone);
+          }
+        }));
+        return { records: output, idMap };
+      };
+      const chars = build(prev.characters as unknown as Array<Record<string, any>>, "baseCharacterId");
+      const entities = build((prev.entities ?? []) as Array<Record<string, any>>, "baseEntityId");
+      const relations = build((prev.relations ?? []) as Array<Record<string, any>>, "baseRelationId");
+      const scenes = build((prev.scenes ?? []) as Array<Record<string, any>>, "baseSceneId");
+      const events = build((prev.timelineEvents ?? []) as Array<Record<string, any>>, "baseEventId");
+      const endpointIds = { ...chars.idMap, ...entities.idMap };
+      const remapNestedRefs = (value: any): any => {
+        if (typeof value === "string") return endpointIds[value] ?? value;
+        if (Array.isArray(value)) return value.map(remapNestedRefs);
+        if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, remapNestedRefs(nested)]));
+        return value;
+      };
+      const nextEntities = entities.records.map(record => ({ ...record, fields: remapNestedRefs(record.fields), customFields: remapNestedRefs(record.customFields) }));
+      const nextRelations = relations.records.map(record => ({ ...record, metadata: remapNestedRefs(record.metadata), fromEntityId: endpointIds[String(record.fromEntityId)] ?? record.fromEntityId, toEntityId: endpointIds[String(record.toEntityId)] ?? record.toEntityId }));
+      const nextEvents = events.records.map(record => ({ ...record, participantEntityIds: Array.isArray(record.participantEntityIds) ? record.participantEntityIds.map((id: string) => endpointIds[id] ?? id) : [], locationEntityId: typeof record.locationEntityId === "string" ? endpointIds[record.locationEntityId] ?? record.locationEntityId : record.locationEntityId }));
+      const sceneIds = scenes.idMap;
+      const choices = (prev.choices ?? []).filter(choice => sceneIds[choice.sceneId]).map(choice => ({ ...choice, id: uid(), sceneId: sceneIds[choice.sceneId], targetSceneId: choice.targetSceneId ? sceneIds[choice.targetSceneId] ?? undefined : undefined }));
+      const universe: Universe = { id: newId, storyId: selectedStory.id, name: name.trim(), kind: "canon", description: description.trim(), createdAt: now, updatedAt: now, version: 1 };
+      const audit = { id: uid(), storyId: selectedStory.id, actor: "author" as const, action: "universe.create-merged-canon", targetType: "universe", targetId: newId, summary: `Создан новый канон из источников: ${sourceNames.join(", ")}. Старый канон сохранён как отдельная версия.`, createdAt: now };
+      const checkpoint: MaterialRevision = { id: uid(), storyId: selectedStory.id, universeId: oldCanon.id, collection: "scenes", recordId: oldCanon.id, title: oldCanon.name, snapshot: { universe: oldCanon, sourceUniverseIds, createdAt: now }, createdAt: now, reason: "Контрольная точка перед созданием нового канона", checkpoint: true };
+      const attachLegacy = <T extends { storyId: string; universeId?: string }>(records: T[]) => records.map(record => record.storyId === selectedStory.id && !record.universeId ? { ...record, universeId: oldCanon.id } : record);
+      return { ...prev, universes: [...(prev.universes ?? []).map(item => item.id === oldCanon.id ? { ...item, kind: "alternate" as const, name: item.name + " · прежний канон", version: item.version + 1, updatedAt: now } : item), universe], stories: prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: newId, updatedAt: "Только что" } : item), characters: [...attachLegacy(prev.characters), ...(chars.records as unknown as typeof prev.characters)], entities: [...attachLegacy(prev.entities ?? []), ...(nextEntities as unknown as NonNullable<typeof prev.entities>)], relations: [...attachLegacy(prev.relations ?? []), ...(nextRelations as unknown as NonNullable<typeof prev.relations>)], scenes: [...attachLegacy(prev.scenes ?? []), ...(scenes.records as unknown as NonNullable<typeof prev.scenes>)], timelineEvents: [...attachLegacy(prev.timelineEvents ?? []), ...(nextEvents as unknown as NonNullable<typeof prev.timelineEvents>)], choices: [...(prev.choices ?? []), ...choices], revisions: [...(prev.revisions ?? []), checkpoint], auditLog: [...(prev.auditLog ?? []), audit] };
+    });
+  }
+
+  function restoreRevision(revision: MaterialRevision) {
+    if (revision.checkpoint) { window.alert("Это контрольная точка вселенной. Её можно просмотреть в истории, но восстановление целой вселенной пока не поддерживается."); return; }
+    if (!window.confirm(`Восстановить «${revision.title}» из версии от ${new Date(revision.createdAt).toLocaleString("ru-RU")}? Текущая версия останется в истории.`)) return;
+    setData(prev => {
+      const records = (prev[revision.collection] ?? []) as unknown as Array<Record<string, unknown>>;
+      const current = records.find(record => record.id === revision.recordId);
+      const backup = current ? makeRevision(current, revision.collection, revision.storyId, revision.title, "Перед восстановлением версии") : undefined;
+      const restoredRecord = { ...revision.snapshot, id: revision.recordId, storyId: revision.storyId };
+      const restored = current ? records.map(record => record.id === revision.recordId ? restoredRecord : record) : [restoredRecord, ...records];
+      const audit = { id: uid(), storyId: revision.storyId, actor: "author" as const, action: "history.restore", targetType: revision.collection, targetId: revision.recordId, summary: `Восстановлена версия материала «${revision.title}»`, createdAt: new Date().toISOString() };
+      return { ...prev, [revision.collection]: restored as never, revisions: [...(prev.revisions ?? []), ...(backup ? [backup] : [])], auditLog: [...(prev.auditLog ?? []), audit] };
+    });
+  }
+  function updateSceneDraft(scene: PlotScene) {
+    setData(prev => {
+      const scenes = prev.scenes ?? [], current = scenes.find(item => item.id === scene.id);
+      if (!current || (current.title === scene.title && current.body === scene.body && current.format === scene.format)) return prev;
+      const revision = makeRevision(current as unknown as Record<string, unknown>, "scenes", scene.storyId, scene.title, "Автосохранение перед следующим изменением");
+      return { ...prev, scenes: scenes.map(item => item.id === scene.id ? { ...scene, updatedAt: new Date().toISOString() } : item), revisions: [...(prev.revisions ?? []), revision] };
+    });
+  }
+  function addTextComment(comment: Omit<TextComment, "id" | "createdAt">) {
+    setData(prev => ({ ...prev, comments: [...(prev.comments ?? []), { ...comment, id: uid(), createdAt: new Date().toISOString() }] }));
+  }
+  function setTextCommentStatus(id: string, status: TextComment["status"]) {
+    setData(prev => ({ ...prev, comments: (prev.comments ?? []).map(item => item.id === id ? { ...item, status } : item) }));
   }
 
   const filteredStories = useMemo(
@@ -283,7 +405,11 @@ export default function App() {
       if (editingCharacter?.baseCharacterId && sourceRecordId && !form.baseCharacterId) {
         return { ...prev, characters: prev.characters.map(character => character.id === editingCharacter.baseCharacterId ? { ...character, ...form, id: character.id } : character).filter(character => character.id !== sourceRecordId) };
       }
-      if (sourceRecordId) return { ...prev, characters: prev.characters.map(character => character.id === sourceRecordId ? { ...character, ...form } : character) };
+      if (sourceRecordId) {
+        const current = prev.characters.find(character => character.id === sourceRecordId);
+        const revision = current ? makeRevision(current as unknown as Record<string, unknown>, "characters", current.storyId, current.name) : undefined;
+        return { ...prev, characters: prev.characters.map(character => character.id === sourceRecordId ? { ...character, ...form } : character), revisions: [...(prev.revisions ?? []), ...(revision ? [revision] : [])] };
+      }
       return { ...prev, characters: [{ ...form, id: uid() }, ...prev.characters] };
     });
     closeModal();
@@ -312,7 +438,11 @@ export default function App() {
       if (editingEntity?.baseEntityId && sourceRecordId && !form.baseEntityId) {
         return { ...prev, entities: entities.map(entity => entity.id === editingEntity.baseEntityId ? { ...entity, ...form, id: entity.id, updatedAt: now } : entity).filter(entity => entity.id !== sourceRecordId) };
       }
-      if (sourceRecordId) return { ...prev, entities: entities.map(entity => entity.id === sourceRecordId ? { ...entity, ...form, updatedAt: now } : entity) };
+      if (sourceRecordId) {
+        const current = entities.find(entity => entity.id === sourceRecordId);
+        const revision = current ? makeRevision(current as unknown as Record<string, unknown>, "entities", current.storyId, current.title) : undefined;
+        return { ...prev, entities: entities.map(entity => entity.id === sourceRecordId ? { ...entity, ...form, updatedAt: now } : entity), revisions: [...(prev.revisions ?? []), ...(revision ? [revision] : [])] };
+      }
       return { ...prev, entities: [{ ...form, id: uid(), createdAt: now, updatedAt: now }, ...entities] };
     });
     closeModal();
@@ -340,9 +470,12 @@ export default function App() {
       const events = prev.timelineEvents ?? [];
       const universeId = selectedStory?.activeUniverseId ?? (prev.universes ?? []).find(item => item.storyId === (selectedStoryId ?? "") && item.kind === "canon")?.id;
       if (editingTimelineEvent?.id && form.baseEventId && editingTimelineEvent.id === form.baseEventId) return { ...prev, timelineEvents: [...events, { ...form, id: uid() }] };
-      return { ...prev, timelineEvents: editingTimelineEvent?.id
-        ? events.map(item => item.id === editingTimelineEvent.id ? { ...item, ...form, universeId: form.universeId ?? universeId } : item)
-        : [{ ...form, universeId: form.universeId ?? universeId, id: uid() }, ...events] };
+      if (editingTimelineEvent?.id) {
+        const current = events.find(item => item.id === editingTimelineEvent.id);
+        const revision = current ? makeRevision(current as unknown as Record<string, unknown>, "timelineEvents", current.storyId, current.title) : undefined;
+        return { ...prev, timelineEvents: events.map(item => item.id === editingTimelineEvent.id ? { ...item, ...form, universeId: form.universeId ?? universeId } : item), revisions: [...(prev.revisions ?? []), ...(revision ? [revision] : [])] };
+      }
+      return { ...prev, timelineEvents: [{ ...form, universeId: form.universeId ?? universeId, id: uid() }, ...events] };
     });
     closeModal();
   }
@@ -387,7 +520,11 @@ export default function App() {
       if (editingRelation?.baseRelationId && sourceRecordId && !form.baseRelationId) {
         return { ...prev, relations: relations.map(item => item.id === editingRelation.baseRelationId ? { ...item, ...form, id: item.id } : item).filter(item => item.id !== sourceRecordId) };
       }
-      if (sourceRecordId) return { ...prev, relations: relations.map(item => item.id === sourceRecordId ? { ...item, ...form } : item) };
+      if (sourceRecordId) {
+        const current = relations.find(item => item.id === sourceRecordId);
+        const revision = current ? makeRevision(current as unknown as Record<string, unknown>, "relations", current.storyId, current.type) : undefined;
+        return { ...prev, relations: relations.map(item => item.id === sourceRecordId ? { ...item, ...form } : item), revisions: [...(prev.revisions ?? []), ...(revision ? [revision] : [])] };
+      }
       return { ...prev, relations: [{ ...form, id: uid() }, ...relations] };
     });
     closeModal();
@@ -468,7 +605,7 @@ export default function App() {
         <div className="content">
           {section === "overview" && <Overview data={data} onNavigate={setSection} onNewStory={() => openStory()} onNewCharacter={() => openCharacter()} onNewNote={() => openNote()} onOpenStory={openBook}/>}
           {section === "stories" && <Stories stories={filteredStories} onNew={() => openStory()} onEdit={openBook}/>}
-          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} activeUniverseId={activeUniverseId} universeStats={selectedStoryUniverseStats} universeDiffs={selectedStoryUniverseDiffs} onSyncUniverseFields={syncUniverseFields} onSelectUniverse={universeId => setData(prev => ({ ...prev, stories: prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: universeId } : item) }))} universes={selectedStoryUniverses} onCreateUniverse={(kind, name, description) => setData(prev => { const existing = (prev.universes ?? []).filter(item => item.storyId === selectedStory.id); if (kind === "canon" && existing.some(item => item.kind === "canon")) return prev; const now = new Date().toISOString(); const canon = existing.find(item => item.kind === "canon"); const universe: Universe = { id: uid(), storyId: selectedStory.id, name, kind, parentUniverseId: kind === "alternate" ? canon?.id : undefined, description, createdAt: now, updatedAt: now, version: 1 }; return { ...prev, universes: [...(prev.universes ?? []), universe], stories: kind === "canon" && !selectedStoryUniverses.some(item => item.id === selectedStory.activeUniverseId) ? prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: universe.id } : item) : prev.stories }; })} characters={selectedStoryCharacters} notes={data.notes.filter(item => item.storyId === selectedStory.id)} timelineEvents={(data.timelineEvents ?? []).filter(item => item.storyId === selectedStory.id && (item.universeId === activeUniverseId || (!item.universeId && activeUniverseId === canonUniverseId) || (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) && !(data.timelineEvents ?? []).some(override => override.universeId === activeUniverseId && override.baseEventId === item.id))))} calendars={(data.calendars ?? []).filter(item => item.storyId === selectedStory.id)} onNewCalendar={() => openCalendar()} onEditCalendar={openCalendar} onNewTimelineEvent={() => openTimelineEvent()} onEditTimelineEvent={openTimelineEvent} scenes={(data.scenes ?? []).filter(item => item.storyId === selectedStory.id && item.status !== "archived" && (item.universeId === activeUniverseId || (!item.universeId && activeUniverseId === canonUniverseId) || (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) && !(data.scenes ?? []).some(override => override.universeId === activeUniverseId && override.baseSceneId === item.id))))} onNewScene={() => openScene()} onEditScene={openScene} entities={selectedStoryEntities} relations={selectedStoryRelations} mapLayout={(data.mapLayouts ?? []).find(item => item.storyId === selectedStory.id)} onSaveMapLayout={layout => setData(prev => ({ ...prev, mapLayouts: [...(prev.mapLayouts ?? []).filter(item => item.storyId !== selectedStory.id), layout] }))} onNewRelation={() => openRelation()} onEditRelation={openRelation} onBack={() => setSection("stories")} entityTypes={(data.entityTypes ?? []).filter(item => !item.archived && (!item.storyId || item.storyId === selectedStory.id))} onCreateEntityType={name => setData(prev => ({ ...prev, entityTypes: [...(prev.entityTypes ?? []), { id: uid(), name, storyId: selectedStory.id, description: "", schemaVersion: 1, fields: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] }))} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
+          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} activeUniverseId={activeUniverseId} universeStats={selectedStoryUniverseStats} universeDiffs={selectedStoryUniverseDiffs} onSyncUniverseFields={syncUniverseFields} onPromoteUniverseFields={promoteUniverseFields} onCreateMergedCanon={createMergedCanon} revisions={(data.revisions ?? []).filter(item => item.storyId === selectedStory.id)} onRestoreRevision={restoreRevision} onUpdateScene={updateSceneDraft} comments={(data.comments ?? []).filter(item => item.storyId === selectedStory.id)} onAddComment={addTextComment} onSetCommentStatus={setTextCommentStatus} auditLog={(data.auditLog ?? []).filter(item => item.storyId === selectedStory.id)} onSelectUniverse={universeId => setData(prev => ({ ...prev, stories: prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: universeId } : item) }))} universes={selectedStoryUniverses} onCreateUniverse={(kind, name, description) => setData(prev => { const existing = (prev.universes ?? []).filter(item => item.storyId === selectedStory.id); if (kind === "canon" && existing.some(item => item.kind === "canon")) return prev; const now = new Date().toISOString(); const canon = existing.find(item => item.kind === "canon"); const universe: Universe = { id: uid(), storyId: selectedStory.id, name, kind, parentUniverseId: kind === "alternate" ? canon?.id : undefined, description, createdAt: now, updatedAt: now, version: 1 }; return { ...prev, universes: [...(prev.universes ?? []), universe], stories: kind === "canon" && !selectedStoryUniverses.some(item => item.id === selectedStory.activeUniverseId) ? prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: universe.id } : item) : prev.stories }; })} characters={selectedStoryCharacters} notes={data.notes.filter(item => item.storyId === selectedStory.id)} timelineEvents={(data.timelineEvents ?? []).filter(item => item.storyId === selectedStory.id && (item.universeId === activeUniverseId || (!item.universeId && activeUniverseId === activeBaseUniverseId && activeBaseUniverseId === canonUniverseId) || (activeUniverseId !== activeBaseUniverseId && (item.universeId === activeBaseUniverseId || (!item.universeId && activeBaseUniverseId === canonUniverseId)) && !(data.timelineEvents ?? []).some(override => override.universeId === activeUniverseId && override.baseEventId === item.id))))} calendars={(data.calendars ?? []).filter(item => item.storyId === selectedStory.id)} onNewCalendar={() => openCalendar()} onEditCalendar={openCalendar} onNewTimelineEvent={() => openTimelineEvent()} onEditTimelineEvent={openTimelineEvent} scenes={(data.scenes ?? []).filter(item => item.storyId === selectedStory.id && item.status !== "archived" && (item.universeId === activeUniverseId || (!item.universeId && activeUniverseId === canonUniverseId) || (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) && !(data.scenes ?? []).some(override => override.universeId === activeUniverseId && override.baseSceneId === item.id))))} onNewScene={() => openScene()} onEditScene={openScene} entities={selectedStoryEntities} relations={selectedStoryRelations} mapLayout={(data.mapLayouts ?? []).find(item => item.storyId === selectedStory.id)} onSaveMapLayout={layout => setData(prev => ({ ...prev, mapLayouts: [...(prev.mapLayouts ?? []).filter(item => item.storyId !== selectedStory.id), layout] }))} onNewRelation={() => openRelation()} onEditRelation={openRelation} onBack={() => setSection("stories")} entityTypes={(data.entityTypes ?? []).filter(item => !item.archived && (!item.storyId || item.storyId === selectedStory.id))} onCreateEntityType={name => setData(prev => ({ ...prev, entityTypes: [...(prev.entityTypes ?? []), { id: uid(), name, storyId: selectedStory.id, description: "", schemaVersion: 1, fields: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] }))} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
           {section === "book" && !selectedStory && <EmptyState title="Книга не найдена" text="Вернись в библиотеку и выбери другую историю."/>}
           {section === "characters" && <Characters characters={data.characters.filter(item => !item.baseCharacterId)} stories={data.stories} onNew={() => openCharacter()} onEdit={openCharacter}/>}
           {section === "ideas" && <Ideas notes={data.notes} stories={data.stories} onNew={() => openNote()} onEdit={openNote}/>}
@@ -557,10 +694,10 @@ function Stories({ stories, onNew, onEdit }: { stories: Story[]; onNew: () => vo
   </>;
 }
 
-function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStats, universeDiffs, onSyncUniverseFields, characters, notes, timelineEvents, calendars, onNewCalendar, onEditCalendar, onNewTimelineEvent, onEditTimelineEvent, scenes, onNewScene, onEditScene, entities, entityTypes, onCreateEntityType, relations, mapLayout, onSaveMapLayout, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant, universes, onCreateUniverse }: {
+function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStats, universeDiffs, onSyncUniverseFields, onPromoteUniverseFields, onCreateMergedCanon, characters, notes, timelineEvents, calendars, onNewCalendar, onEditCalendar, onNewTimelineEvent, onEditTimelineEvent, scenes, onNewScene, onEditScene, entities, entityTypes, onCreateEntityType, relations, mapLayout, onSaveMapLayout, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant, universes, onCreateUniverse, revisions, onRestoreRevision, onUpdateScene, comments, onAddComment, onSetCommentStatus, auditLog }: {
   story: Story; activeUniverseId: string; onSelectUniverse: (universeId: string) => void; universeStats: Array<{ universeId: string; total: number; broken: number; characters: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; entities: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; relations: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; scenes: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; events: { total: number; inherited: number; overrides: number; localOnly: number; broken: number } }>;
   universeDiffs: Array<{ universeId: string; overrideId: string; baseRecordId: string; category: string; title: string; fields: Array<{ name: string; before: string; after: string }> }>;
-  onSyncUniverseFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void;
+  onSyncUniverseFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void; onPromoteUniverseFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void; onCreateMergedCanon: (name: string, description: string, sourceUniverseIds: string[]) => void;
   characters: Character[]; notes: Note[]; timelineEvents: TimelineEvent[]; calendars: CalendarDefinition[]; universes: Universe[]; onCreateUniverse: (kind: Universe["kind"], name: string, description: string) => void; onNewCalendar: () => void; onEditCalendar: (calendar: CalendarDefinition) => void; onNewTimelineEvent: () => void; onEditTimelineEvent: (event: TimelineEvent) => void; scenes: PlotScene[]; onNewScene: () => void; onEditScene: (scene: PlotScene) => void; entities: KnowledgeEntity[]; relations: Relation[];
   entityTypes: EntityTypeDefinition[]; onCreateEntityType: (name: string) => void;
   mapLayout?: RelationshipMapLayout; onSaveMapLayout: (layout: RelationshipMapLayout) => void;
@@ -568,8 +705,9 @@ function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStat
   onBack: () => void; onEditStory: () => void;
   onNewCharacter: () => void; onEditCharacter: (character: Character) => void;
   onNewNote: () => void; onEditNote: (note: Note) => void; onNewEntity: () => void; onEditEntity: (entity: KnowledgeEntity) => void; onOpenAssistant: () => void;
+  revisions: MaterialRevision[]; onRestoreRevision: (revision: MaterialRevision) => void; onUpdateScene: (scene: PlotScene) => void; comments: TextComment[]; onAddComment: (comment: Omit<TextComment, "id" | "createdAt">) => void; onSetCommentStatus: (id: string, status: TextComment["status"]) => void; auditLog: AuditEntry[];
 }) {
-  const [tab, setTab] = useState<"overview" | "characters" | "notes" | "plot" | "world" | "relations" | "map" | "timeline" | "universes">("overview");
+  const [tab, setTab] = useState<"overview" | "characters" | "notes" | "plot" | "world" | "relations" | "map" | "timeline" | "universes" | "editor" | "history">("overview");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const visibleEntities = typeFilter === "all" ? entities : entities.filter(entity => entity.typeId === typeFilter);
   return <section className="book-workspace">
@@ -591,6 +729,8 @@ function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStat
       <button className={tab === "characters" ? "active" : ""} onClick={() => setTab("characters")}>Персонажи <span>{characters.length}</span></button>
       <button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}>Заметки и идеи <span>{notes.length}</span></button>
       <button className={tab === "plot" ? "active" : ""} onClick={() => setTab("plot")}>Сюжет <span>{scenes.length}</span></button>
+      <button className={tab === "editor" ? "active" : ""} onClick={() => setTab("editor")}>Редактор</button>
+      <button className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>История <span>{revisions.length}</span></button>
       <button className={tab === "world" ? "active" : ""} onClick={() => setTab("world")}>Энциклопедия <span>{entities.length}</span></button>
       <button className={tab === "relations" ? "active" : ""} onClick={() => setTab("relations")}>Связи <span>{relations.length}</span></button>
       <button className={tab === "map" ? "active" : ""} onClick={() => setTab("map")}>Карта</button>
@@ -632,8 +772,10 @@ function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStat
       {scenes.length ? <div className="notes-grid">{[...scenes].sort((a,b) => a.order - b.order).map((scene,index) => <button className={`note-card note-${index%3}`} key={scene.id} onClick={() => onEditScene(scene)}><div className="note-meta"><span>{scene.format === "prose" ? "Проза" : scene.format === "script" ? "Сценарий" : "Интерактивная сцена"}</span><span>{scene.status === "ready" ? "Готово" : "Черновик"}</span></div><h3>{scene.title}</h3><p>{scene.body || "Текст сцены пока не добавлен."}</p></button>)}</div> : <EmptyState title="Сюжет пока пуст" text="Создай первую сцену или главу — она появится в мастерской этой книги."/>}
     </section>}
 
+    {tab === "editor" && <TextEditor scenes={scenes} comments={comments} onSave={onUpdateScene} onAddComment={onAddComment} onSetCommentStatus={onSetCommentStatus}/>}
+    {tab === "history" && <RevisionHistory revisions={revisions} auditLog={auditLog} onRestore={onRestoreRevision}/>}
     {tab === "timeline" && <TimelinePanel events={timelineEvents} characters={characters} entities={entities} calendars={calendars} onNew={onNewTimelineEvent} onEdit={onEditTimelineEvent} onNewCalendar={onNewCalendar} onEditCalendar={onEditCalendar}/>}
-    {tab === "universes" && <UniversePanel universes={universes} activeUniverseId={activeUniverseId} stats={universeStats} differences={universeDiffs} onSyncFields={onSyncUniverseFields} onSelect={onSelectUniverse} onCreate={onCreateUniverse}/>}
+    {tab === "universes" && <UniversePanel universes={universes} activeUniverseId={activeUniverseId} stats={universeStats} differences={universeDiffs} onSyncFields={onSyncUniverseFields} onPromoteFields={onPromoteUniverseFields} onSelect={onSelectUniverse} onCreate={onCreateUniverse} onCreateMergedCanon={onCreateMergedCanon}/>}
     {tab === "relations" && <RelationsPanel relations={relations} characters={characters} entities={entities} onNewRelation={onNewRelation} onEditRelation={onEditRelation}/>}
     {tab === "map" && <RelationshipMap storyId={story.id} characters={characters} entities={entities} relations={relations.filter(item => !item.hidden)} layout={mapLayout} onSaveLayout={onSaveMapLayout}/>}
     {tab === "world" && <section className="book-tab-content">
@@ -761,12 +903,21 @@ function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit,
   </section>;
 }
 
-function UniversePanel({ universes, activeUniverseId, stats, differences, onSyncFields, onSelect, onCreate }: { universes: Universe[]; activeUniverseId: string; differences: Array<{ universeId: string; overrideId: string; baseRecordId: string; category: string; title: string; fields: Array<{ name: string; before: string; after: string }> }>; onSyncFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void; stats: Array<{ universeId: string; total: number; broken: number; characters: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; entities: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; relations: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; scenes: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; events: { total: number; inherited: number; overrides: number; localOnly: number; broken: number } }>; onSelect: (universeId: string) => void; onCreate: (kind: Universe["kind"], name: string, description: string) => void }) {
+function UniversePanel({ universes, activeUniverseId, stats, differences, onSyncFields, onPromoteFields, onSelect, onCreate, onCreateMergedCanon }: { universes: Universe[]; activeUniverseId: string; differences: Array<{ universeId: string; overrideId: string; baseRecordId: string; category: string; title: string; fields: Array<{ name: string; before: string; after: string }> }>; onSyncFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void; onPromoteFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void; onCreateMergedCanon: (name: string, description: string, sourceUniverseIds: string[]) => void; stats: Array<{ universeId: string; total: number; broken: number; characters: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; entities: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; relations: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; scenes: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; events: { total: number; inherited: number; overrides: number; localOnly: number; broken: number } }>; onSelect: (universeId: string) => void; onCreate: (kind: Universe["kind"], name: string, description: string) => void }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [selectedFields, setSelectedFields] = useState<Record<string, string[]>>({});
+  const [selectedSources, setSelectedSources] = useState<string[]>([]);
+  const [mergedName, setMergedName] = useState("");
+  const [mergedDescription, setMergedDescription] = useState("");
   const canon = universes.find(item => item.kind === "canon");
   const alternates = universes.filter(item => item.kind === "alternate");
+  const conflictGroups = new Map<string, Set<string>>();
+  differences.filter(item => selectedSources.includes(item.universeId)).forEach(item => item.fields.forEach(field => {
+    const key = item.category + ":" + item.baseRecordId + ":" + field.name;
+    const values = conflictGroups.get(key) ?? new Set<string>(); values.add(field.after); conflictGroups.set(key, values);
+  }));
+  const mergeConflictCount = Array.from(conflictGroups.values()).filter(values => values.size > 1).length;
   const submit = (kind: Universe["kind"]) => {
     if (!name.trim()) return;
     onCreate(kind, name.trim(), description.trim());
@@ -809,7 +960,7 @@ function UniversePanel({ universes, activeUniverseId, stats, differences, onSync
           <div className="universe-diff-fields">{difference.fields.map(field => <div className="universe-diff-field" key={field.name}>
             <label className="universe-diff-select"><input type="checkbox" checked={selected.includes(field.name)} onChange={event => setSelectedFields(previous => ({ ...previous, [selectionKey]: event.target.checked ? [...(previous[selectionKey] ?? []), field.name] : (previous[selectionKey] ?? []).filter(item => item !== field.name) }))}/><b>{field.name}</b></label><div><small>Канон</small><p>{field.before}</p></div><div><small>Альтернатива</small><p>{field.after}</p></div>
           </div>)}</div>
-          <div className="section-actions"><button className="secondary-button" disabled={!selected.length} onClick={() => { if (window.confirm("Заменить выбранные поля альтернативы значениями из канона? Текущие значения этих полей будут перезаписаны.")) { onSyncFields(difference.universeId, difference.category, difference.overrideId, selected); setSelectedFields(previous => ({ ...previous, [selectionKey]: [] })); } }}>Синхронизировать выбранные поля ({selected.length})</button></div>
+          <div className="section-actions"><button className="secondary-button" disabled={!selected.length} onClick={() => { if (window.confirm("Заменить выбранные поля альтернативы значениями из канона? Текущие значения этих полей будут перезаписаны.")) { onSyncFields(difference.universeId, difference.category, difference.overrideId, selected); setSelectedFields(previous => ({ ...previous, [selectionKey]: [] })); } }}>Синхронизировать из канона ({selected.length})</button><button className="secondary-button" disabled={!selected.length} onClick={() => { if (window.confirm("Перенести выбранные поля из альтернативы в канон? Текущие значения канона будут заменены. Перед переносом сохранится контрольная точка.")) { onPromoteFields(difference.universeId, difference.category, difference.overrideId, selected); setSelectedFields(previous => ({ ...previous, [selectionKey]: [] })); } }}>Перенести в канон ({selected.length})</button></div>
         </details>;
       }) : <p className="book-empty">Пока нет локальных переопределений с отличиями от канона.</p>}
     </div>
@@ -822,6 +973,15 @@ function UniversePanel({ universes, activeUniverseId, stats, differences, onSync
         {canon && <button className="primary-button" type="button" disabled={!name.trim()} onClick={() => submit("alternate")}>Создать альтернативу</button>}
       </div>
     </div>
+    {canon && <div className="panel book-panel">
+      <div className="panel-heading"><div><h3>Создать новый канон из альтернатив</h3><p>Старый канон сохранится как отдельная версия. Источники применяются в порядке выбора; последняя выбранная альтернатива имеет приоритет при конфликте.</p></div></div>
+      {alternates.filter(item => !item.name.includes("· прежний канон")).map(item => <label className="universe-source-option" key={item.id}><input type="checkbox" checked={selectedSources.includes(item.id)} onChange={event => setSelectedSources(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))}/><span><b>{item.name}</b><small>{item.description || "Без описания"}</small></span>{selectedSources.includes(item.id) && <em>Приоритет {selectedSources.indexOf(item.id)+1}</em>}</label>)}
+      <Field label="Название нового канона"><input value={mergedName} onChange={event => setMergedName(event.target.value)} placeholder="Например, Канон после объединения"/></Field>
+      <Field label="Описание"><textarea rows={2} value={mergedDescription} onChange={event => setMergedDescription(event.target.value)} placeholder="Что вошло в новую версию?"/></Field>
+      <p className={mergeConflictCount ? "form-error" : "form-hint"}>{mergeConflictCount ? `Предпросмотр: найдено ${mergeConflictCount} конфликтующих полей. Для них применится приоритет источников в указанном порядке.` : "Предпросмотр: конфликтующих значений среди выбранных источников не обнаружено."}</p>
+      <p className="form-hint">Копируются персонажи, материалы мира, связи, сцены и события. Идентификаторы ссылок переназначаются, исходные вселенные остаются сохранены.</p>
+      <div className="form-actions"><button className="primary-button" disabled={!mergedName.trim() || !selectedSources.length} onClick={() => { onCreateMergedCanon(mergedName, mergedDescription, selectedSources); setMergedName(""); setMergedDescription(""); setSelectedSources([]); }}>Создать новый канон из {selectedSources.length} альтернатив</button></div>
+    </div>}
   </section>;
 }
 
@@ -1167,6 +1327,96 @@ function RelationForm({ initial, storyId, activeUniverseId, canonUniverseId, act
     <Field label="Кто может видеть"><select value={visibility} onChange={event => setVisibility(event.target.value as Relation["visibility"])}><option value="author">Только автор</option><option value="reader">Можно показывать читателю</option></select></Field>
     <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить связь</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
+}
+
+
+function TextEditor({ scenes, comments, onSave, onAddComment, onSetCommentStatus }: {
+  scenes: PlotScene[]; comments: TextComment[];
+  onSave: (scene: PlotScene) => void;
+  onAddComment: (comment: Omit<TextComment, "id" | "createdAt">) => void;
+  onSetCommentStatus: (id: string, status: TextComment["status"]) => void;
+}) {
+  const [sceneId, setSceneId] = useState("");
+  const [fullscreen, setFullscreen] = useState(false);
+  const selected = scenes.find(item => item.id === sceneId) ?? scenes[0] ?? null;
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [format, setFormat] = useState<PlotScene["format"]>("prose");
+  const [dirty, setDirty] = useState(false);
+  const [findText, setFindText] = useState("");
+  const [replaceText, setReplaceText] = useState("");
+  const [selection, setSelection] = useState({ start: 0, end: 0, text: "" });
+  const [commentText, setCommentText] = useState("");
+  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+  useEffect(() => { if (!sceneId && scenes[0]) setSceneId(scenes[0].id); }, [sceneId, scenes]);
+  useEffect(() => {
+    if (!selected) return;
+    setTitle(selected.title); setBody(selected.body); setFormat(selected.format); setDirty(false);
+  }, [selected?.id, selected?.updatedAt]);
+  useEffect(() => {
+    if (!dirty || !selected) return;
+    const timer = window.setTimeout(() => {
+      onSave({ ...selected, title: title.trim() || selected.title, body, format });
+      setDirty(false);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [dirty, title, body, format, selected?.id]);
+  const wordCount = body.trim() ? body.trim().split(/\s+/).length : 0;
+  const sceneComments = selected ? comments.filter(item => item.sceneId === selected.id) : [];
+  const roots = sceneComments.filter(item => !item.parentId);
+  const insertText = (before: string, after = "") => {
+    const start = selection.start, end = selection.end, chosen = body.slice(start, end);
+    setBody(body.slice(0, start) + before + chosen + after + body.slice(end)); setDirty(true);
+  };
+  const replaceAll = () => { if (findText) { setBody(current => current.split(findText).join(replaceText)); setDirty(true); } };
+  return <section className={fullscreen ? "book-tab-content text-editor is-fullscreen" : "book-tab-content text-editor"}>
+    <div className="section-title-row"><div><h2>Текстовый редактор</h2><p>Работа со сценами книги. Изменения автоматически сохраняются после короткой паузы.</p></div><div className="section-actions"><span className={dirty ? "editor-save-state pending" : "editor-save-state"}>{dirty ? "Сохранение…" : "Все изменения сохранены"}</span><button className="secondary-button" onClick={() => setFullscreen(value => !value)}>{fullscreen ? "Выйти из полного экрана" : "На весь экран"}</button></div></div>
+    {!scenes.length ? <EmptyState title="Пока нечего редактировать" text="Создай первую сцену в разделе «Сюжет», и она появится здесь."/> : <>
+      <div className="editor-toolbar">
+        <Field label="Сцена"><select value={selected?.id ?? ""} onChange={event => { setSceneId(event.target.value); setDirty(false); }}>{scenes.slice().sort((a,b) => a.order-b.order).map(item => <option key={item.id} value={item.id}>{item.chapter ? item.chapter + " · " : ""}{item.title}</option>)}</select></Field>
+        <Field label="Формат"><select value={format} onChange={event => { setFormat(event.target.value as PlotScene["format"]); setDirty(true); }}><option value="prose">Проза</option><option value="script">Сценарий</option><option value="interactive">Интерактивный текст</option></select></Field>
+        <Field label="Название сцены"><input value={title} onChange={event => { setTitle(event.target.value); setDirty(true); }} onBlur={() => { if (dirty && selected) { onSave({ ...selected, title: title.trim() || selected.title, body, format }); setDirty(false); } }}/></Field>
+      </div>
+      <div className="editor-toolbar editor-tools">
+        <button type="button" onClick={() => insertText("**","**")}>Жирный</button><button type="button" onClick={() => insertText("*","*")}>Курсив</button><button type="button" onClick={() => insertText("\n— ","")}>Реплика</button><button type="button" onClick={() => insertText("# ","")}>Заголовок</button><button type="button" onClick={() => insertText("\n- ","")}>Список</button>
+        <Field label="Найти"><input value={findText} onChange={event => setFindText(event.target.value)} placeholder="Фрагмент текста"/></Field>
+        <Field label="Заменить на"><input value={replaceText} onChange={event => setReplaceText(event.target.value)} placeholder="Новый текст"/></Field>
+        <button type="button" className="secondary-button" disabled={!findText} onClick={replaceAll}>Заменить всё</button>
+      </div>
+      <textarea className="story-textarea" value={body} onChange={event => { setBody(event.target.value); setDirty(true); }} onBlur={() => { if (dirty && selected) { onSave({ ...selected, title: title.trim() || selected.title, body, format }); setDirty(false); } }} onSelect={event => { const target = event.currentTarget; setSelection({ start: target.selectionStart, end: target.selectionEnd, text: body.slice(target.selectionStart, target.selectionEnd) }); }} placeholder="Начни писать сцену…"/>
+      <div className="editor-metrics"><span>{wordCount.toLocaleString("ru-RU")} слов</span><span>{body.length.toLocaleString("ru-RU")} символов</span><span>{selected?.chapter || "Глава не указана"}</span></div>
+      <div className="editor-comments panel book-panel">
+        <div className="panel-heading"><div><h3>Комментарии к сцене</h3><p>{sceneComments.length} комментариев. Можно привязать замечание к выделенному фрагменту.</p></div></div>
+        {selection.text.trim() && <p className="editor-selection">Выделено: «{selection.text.slice(0,140)}»</p>}
+        <Field label="Новый комментарий"><textarea rows={2} value={commentText} onChange={event => setCommentText(event.target.value)} placeholder="Замечание, вопрос или предложение правки…"/></Field>
+        <button className="secondary-button" disabled={!commentText.trim() || !selected} onClick={() => { onAddComment({ storyId: selected!.storyId, sceneId: selected!.id, anchorText: selection.text || undefined, startOffset: selection.start, endOffset: selection.end, body: commentText.trim(), status: "open", visibility: "private" }); setCommentText(""); }}>Добавить комментарий</button>
+        {roots.map(comment => <div className="editor-comment" key={comment.id}>
+          <div><b>{comment.body}</b><small>{comment.anchorText ? "Фрагмент: " + comment.anchorText : "К сцене целиком"} · {new Date(comment.createdAt).toLocaleString("ru-RU")}</small></div>
+          <span className={"comment-status " + comment.status}>{comment.status === "open" ? "Открыт" : comment.status === "resolved" ? "Решён" : "Отклонён"}</span>
+          <div className="section-actions"><button className="text-button" onClick={() => setReplyTo(replyTo === comment.id ? null : comment.id)}>Ответить</button>{comment.status === "open" && <button className="text-button" onClick={() => onSetCommentStatus(comment.id, "resolved")}>Решить</button>}{comment.status !== "rejected" && <button className="text-button" onClick={() => onSetCommentStatus(comment.id, "rejected")}>Отклонить</button>}</div>
+          {sceneComments.filter(reply => reply.parentId === comment.id).map(reply => <div className="editor-comment-reply" key={reply.id}>{reply.body}</div>)}
+          {replyTo === comment.id && <div className="editor-reply-form"><textarea rows={2} value={replyText} onChange={event => setReplyText(event.target.value)} placeholder="Ответить в цепочке…"/><button className="secondary-button" disabled={!replyText.trim()} onClick={() => { onAddComment({ storyId: selected!.storyId, sceneId: selected!.id, parentId: comment.id, body: replyText.trim(), status: "open", visibility: "private" }); setReplyText(""); setReplyTo(null); }}>Отправить ответ</button></div>}
+        </div>)}
+      </div>
+    </>}
+  </section>;
+}
+
+function RevisionHistory({ revisions, auditLog, onRestore }: { revisions: MaterialRevision[]; auditLog: AuditEntry[]; onRestore: (revision: MaterialRevision) => void }) {
+  const [filter, setFilter] = useState("all");
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const visible = revisions.slice().sort((a,b) => b.createdAt.localeCompare(a.createdAt)).filter(item => filter === "all" || item.collection === filter || (filter === "checkpoints" && item.checkpoint));
+  const labels: Record<string,string> = { characters: "Персонаж", entities: "Энциклопедия", relations: "Связь", scenes: "Сцена", timelineEvents: "Хронология" };
+  const compared = compareIds.map(id => revisions.find(item => item.id === id)).filter((item): item is MaterialRevision => Boolean(item));
+  const comparisonFields = compared.length === 2 ? Array.from(new Set([...Object.keys(compared[0].snapshot), ...Object.keys(compared[1].snapshot)])).filter(key => JSON.stringify(compared[0].snapshot[key]) !== JSON.stringify(compared[1].snapshot[key])) : [];
+  return <section className="book-tab-content">
+    <div className="section-title-row"><div><h2>История изменений</h2><p>Снимки предыдущих версий материалов и контрольные точки важных операций.</p></div><span className="status-pill">{revisions.length} записей</span></div>
+    <Field label="Фильтр"><select value={filter} onChange={event => setFilter(event.target.value)}><option value="all">Все материалы</option><option value="scenes">Сцены</option><option value="characters">Персонажи</option><option value="entities">Энциклопедия</option><option value="relations">Связи</option><option value="timelineEvents">Хронология</option><option value="checkpoints">Контрольные точки</option></select></Field>
+    {compared.length === 2 && <div className="panel book-panel"><h3>Сравнение двух версий</h3><p className="form-hint">{compared[0].title} ↔ {compared[1].title}</p>{comparisonFields.length ? comparisonFields.map(key => <div className="revision-diff-row" key={key}><b>{key}</b><div><small>Версия 1</small><p>{JSON.stringify(compared[0].snapshot[key] ?? "—")}</p></div><div><small>Версия 2</small><p>{JSON.stringify(compared[1].snapshot[key] ?? "—")}</p></div></div>) : <p className="form-hint">Различий между выбранными снимками нет.</p>}</div>}
+    {visible.length ? <div className="revision-list">{visible.map(item => <article className="revision-card" key={item.id}><div><small>{item.checkpoint ? "КОНТРОЛЬНАЯ ТОЧКА" : labels[item.collection] || item.collection} · {new Date(item.createdAt).toLocaleString("ru-RU")}</small><h3>{item.title}</h3><p>{item.reason || "Сохранённая версия материала"}</p></div><div className="section-actions">{!item.checkpoint && <label className="revision-compare"><input type="checkbox" checked={compareIds.includes(item.id)} disabled={!compareIds.includes(item.id) && (compareIds.length >= 2 || (compareIds.length === 1 && (() => { const first = revisions.find(revision => revision.id === compareIds[0]); return Boolean(first && (first.recordId !== item.recordId || first.collection !== item.collection)); })()))} onChange={event => setCompareIds(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))}/> Сравнить</label>}{!item.checkpoint && <button className="secondary-button" onClick={() => onRestore(item)}>Восстановить</button>}</div></article>)}</div> : <EmptyState title="История пока пуста" text="Предыдущие версии появятся после первых изменений материалов."/>}
+    {auditLog.length > 0 && <div className="panel book-panel"><div className="panel-heading"><div><h3>Журнал важных действий</h3><p>Переносы между вселенными и восстановление версий.</p></div></div>{auditLog.slice().sort((a,b) => b.createdAt.localeCompare(a.createdAt)).slice(0,30).map(item => <div className="revision-audit-row" key={item.id}><b>{item.summary}</b><small>{new Date(item.createdAt).toLocaleString("ru-RU")}</small></div>)}</div>}
+  </section>;
 }
 
 function PlotEditor({ stories, scenes, choices, selectedStoryId, onStoryChange, onNewScene, onEditScene, onDeleteScene, onNewChoice, onEditChoice, variables, onSaveVariables }: {
