@@ -30,6 +30,8 @@ export type Character = {
   fieldLabels?: Record<string, string>;
   hiddenStandardFields?: string[];
   fieldOrder?: string[];
+  fieldTabs?: CharacterFieldTab[];
+  fieldTabAssignments?: Record<string, string>;
   avatarImage?: string;
   /** Universe where this character version belongs; missing means legacy canon. */
   universeId?: string;
@@ -72,7 +74,9 @@ export type CustomEntityField = {
   id: string; name: string; type: "text" | "longText" | "number" | "date" | "boolean" | "select";
   value: string | number | boolean; options?: string[];
 };
-export type CharacterTemplate = { id: string; storyId: string; name: string; description?: string; fields: Array<Pick<CustomEntityField, "id" | "name" | "type" | "options">>; standardFieldLabels?: Record<string, string>; hiddenStandardFields?: string[]; fieldOrder?: string[]; };
+export type CharacterFieldTab = { id: string; name: string };
+
+export type CharacterTemplate = { id: string; storyId: string; name: string; description?: string; fields: Array<Pick<CustomEntityField, "id" | "name" | "type" | "options">>; standardFieldLabels?: Record<string, string>; hiddenStandardFields?: string[]; fieldOrder?: string[]; fieldTabs?: CharacterFieldTab[]; fieldTabAssignments?: Record<string, string>; };
 export type EntityFieldTemplate = {
   id: string; storyId: string; typeId: string; name: string;
   fields: Array<Pick<CustomEntityField, "id" | "name" | "type" | "options">>;

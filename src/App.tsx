@@ -2050,6 +2050,11 @@ function CharacterForm({ initial, stories, templates, onSaveTemplate, activeUniv
   const [templateName,setTemplateName]=useState("");
   const [templateDescription,setTemplateDescription]=useState("");
   const [templateMessage,setTemplateMessage]=useState("");
+  const defaultTabs=[{id:"profile",name:"Профиль"},{id:"personality",name:"Характер"},{id:"story",name:"История"}];
+  const [fieldTabs,setFieldTabs]=useState(initial?.fieldTabs?.length?initial.fieldTabs:defaultTabs);
+  const [activeFieldTab,setActiveFieldTab]=useState(initial?.fieldTabs?.[0]?.id??"profile");
+  const [fieldTabAssignments,setFieldTabAssignments]=useState<Record<string,string>>(()=>({...{appearance:"profile",traits:"personality",goals:"personality",fears:"personality",biography:"story",secrets:"story"},...(initial?.fieldTabAssignments??{})}));
+  const [newTabName,setNewTabName]=useState("");
   const standard:Record<string,{label:string;value:string;placeholder:string;set:(value:string)=>void}> = {
     appearance:{label:"Внешность",value:appearance,placeholder:"Возраст, телосложение, черты лица, одежда, особые приметы...",set:setAppearance},
     traits:{label:"Характер и личность",value:traits,placeholder:"Темперамент, привычки, сильные и слабые стороны...",set:setTraits},
@@ -2059,24 +2064,54 @@ function CharacterForm({ initial, stories, templates, onSaveTemplate, activeUniv
     secrets:{label:"Секреты",value:secrets,placeholder:"Что скрывает от других? Кто об этом знает?",set:setSecrets}
   };
   const updateCustomField=(id:string, patch:Partial<CustomEntityField>)=>setCustomFields(current=>current.map(field=>field.id===id?{...field,...patch}:field));
-  const addCustomField=()=>{const id="field-"+uid();setCustomFields(current=>[...current,{id,name:"Новое поле",type:"text",value:""}]);setFieldOrder(current=>[...current,"custom:"+id]);};
-  const removeCustomField=(id:string)=>{setCustomFields(current=>current.filter(field=>field.id!==id));setFieldOrder(current=>current.filter(key=>key!=="custom:"+id));};
+  const addCustomField=()=>{const id="field-"+uid();setCustomFields(current=>[...current,{id,name:"Новое поле",type:"text",value:""}]);setFieldOrder(current=>[...current,"custom:"+id]);setFieldTabAssignments(current=>({...current,["custom:"+id]:activeFieldTab}));};
+  const removeStandardField=(key:string)=>{const target=standard[key];if(!target)return;target.set("");setHiddenFields(current=>current.includes(key)?current:[...current,key]);};
+  const addTab=()=>{const name=newTabName.trim();if(!name)return;const id="tab-"+uid();setFieldTabs(current=>[...current,{id,name}]);setActiveFieldTab(id);setNewTabName("");};
+  const renameTab=(id:string,name:string)=>setFieldTabs(current=>current.map(tab=>tab.id===id?{...tab,name}:tab));
+  const removeTab=(id:string)=>{if(fieldTabs.length<=1)return;const target=fieldTabs.find(tab=>tab.id!==id)!;setFieldTabAssignments(current=>Object.fromEntries(Object.entries(current).map(([key,value])=>[key,(value===id||(!value&&id==="profile"))?target.id:value])));setFieldTabs(current=>current.filter(tab=>tab.id!==id));if(activeFieldTab===id)setActiveFieldTab(target.id);};
+  const removeCustomField=(id:string)=>{setCustomFields(current=>current.filter(field=>field.id!==id));setFieldOrder(current=>current.filter(key=>key!=="custom:"+id));setFieldTabAssignments(current=>{const next={...current};delete next["custom:"+id];return next;});};
   const updateCustomFieldType=(field:CustomEntityField,type:CustomEntityField["type"])=>updateCustomField(field.id,{type,value:type==="boolean"?false:type==="number"?0:""});
   const moveField=(key:string,direction:-1|1)=>setFieldOrder(current=>{const ordered=[...current,...Object.keys(standard).filter(id=>!current.includes(id)).filter(id=>!hiddenFields.includes(id)),...customFields.map(field=>"custom:"+field.id).filter(id=>!current.includes(id))];const index=ordered.indexOf(key),next=index+direction;if(index<0||next<0||next>=ordered.length)return current;[ordered[index],ordered[next]]=[ordered[next],ordered[index]];return ordered;});
-  const applyTemplate=(template:CharacterTemplate)=>{setFieldLabels({...template.standardFieldLabels});setHiddenFields([...(template.hiddenStandardFields??[])]);setFieldOrder(template.fieldOrder?.length?[...template.fieldOrder]:defaultOrder);setCustomFields(current=>template.fields.map(def=>{const existing=current.find(field=>field.name.trim().toLocaleLowerCase()===def.name.trim().toLocaleLowerCase());return existing?{...existing,name:def.name,type:def.type,options:def.options??existing.options}:{id:"field-"+uid(),name:def.name,type:def.type,value:def.type==="boolean"?false:def.type==="number"?0:"",options:def.options};}));setTemplateChoice(template.id);setTemplateMessage("Шаблон применён. Уже заполненные значения совпадающих полей сохранены.");};
-  const saveTemplate=()=>{const cleanName=templateName.trim();if(!cleanName){setTemplateMessage("Укажи название шаблона.");return;}onSaveTemplate({storyId,name:cleanName,description:templateDescription.trim(),fields:customFields.map(({id,name,type,options})=>({id,name,type,options})),standardFieldLabels:{...fieldLabels},hiddenStandardFields:[...hiddenFields],fieldOrder:[...fieldOrder]});setTemplateMessage("Шаблон сохранён для этой книги.");setTemplateName("");setTemplateDescription("");};
+  const applyTemplate=(template:CharacterTemplate)=>{
+    const tabs=template.fieldTabs?.length?template.fieldTabs.map(tab=>({...tab})):defaultTabs;
+    const firstTab=tabs[0]?.id??"profile";
+    const preferredTabs:Record<string,string>={appearance:"profile",traits:"personality",goals:"personality",fears:"personality",biography:"story",secrets:"story"};
+    const nextFields=template.fields.map(def=>{
+      const existing=customFields.find(field=>field.name.trim().toLocaleLowerCase()===def.name.trim().toLocaleLowerCase());
+      if(existing)return {...existing,name:def.name,type:def.type,options:def.options??existing.options};
+      const id=def.id&&!customFields.some(field=>field.id===def.id)?"field-"+def.id:"field-"+uid();
+      return {id,name:def.name,type:def.type,value:def.type==="boolean"?false:def.type==="number"?0:"",options:def.options};
+    });
+    const validTab=(id:string|undefined)=>id&&tabs.some(tab=>tab.id===id)?id:firstTab;
+    const assignments:Record<string,string>={};
+    for(const key of Object.keys(standard))assignments[key]=validTab(template.fieldTabAssignments?.[key]??preferredTabs[key]);
+    template.fields.forEach((def,index)=>{assignments["custom:"+nextFields[index].id]=validTab(template.fieldTabAssignments?.["custom:"+def.id]);});
+    const idRemap=new Map<string,string>(template.fields.map((def,index)=>["custom:"+def.id,"custom:"+nextFields[index].id] as [string,string]));
+    const nextOrder=(template.fieldOrder?.length?template.fieldOrder:defaultOrder).map(key=>idRemap.get(key)??key);
+    setFieldLabels({...template.standardFieldLabels});
+    setHiddenFields([...(template.hiddenStandardFields??[])]);
+    setFieldOrder(nextOrder);
+    setFieldTabs(tabs);
+    setActiveFieldTab(firstTab);
+    setFieldTabAssignments(assignments);
+    setCustomFields(nextFields);
+    setTemplateChoice(template.id);
+    setTemplateMessage("Шаблон применён. Уже заполненные значения совпадающих полей сохранены.");
+  };
+  const saveTemplate=()=>{const cleanName=templateName.trim();if(!cleanName){setTemplateMessage("Укажи название шаблона.");return;}onSaveTemplate({storyId,name:cleanName,description:templateDescription.trim(),fields:customFields.map(({id,name,type,options})=>({id,name,type,options})),standardFieldLabels:{...fieldLabels},hiddenStandardFields:[...hiddenFields],fieldOrder:[...fieldOrder],fieldTabs:fieldTabs.map(tab=>({...tab})),fieldTabAssignments:{...fieldTabAssignments}});setTemplateMessage("Шаблон сохранён для этой книги.");setTemplateName("");setTemplateDescription("");};
   const visibleOrder=[...fieldOrder,...Object.keys(standard).filter(id=>!fieldOrder.includes(id)),...customFields.map(field=>"custom:"+field.id).filter(id=>!fieldOrder.includes(id))].filter((key,index,array)=>array.indexOf(key)===index);
+  const activeTabHasFields=visibleOrder.some(key=>(standard[key]?!hiddenFields.includes(key):customFields.some(field=>"custom:"+field.id===key))&&(fieldTabAssignments[key]??"profile")===activeFieldTab);
   return <form onSubmit={e=>{e.preventDefault();if(name.trim())onSave({
     name:name.trim(),role,storyId,traits,notes:biography,appearance,biography,goals,fears,secrets,
     customFields:customFields.filter(field=>field.name.trim()).map(field=>({...field,name:field.name.trim()})),
-    fieldLabels,hiddenStandardFields:hiddenFields,fieldOrder,
+    fieldLabels,hiddenStandardFields:hiddenFields,fieldOrder,fieldTabs,fieldTabAssignments,
     avatarImage: avatarImage || undefined,
     universeId: isAlternateUniverse && scope === "local" ? activeUniverseId : (canonUniverseId || undefined),
     baseCharacterId: isAlternateUniverse && scope === "local" ? (initial?.baseCharacterId ?? (initial?.id && initial.universeId !== activeUniverseId ? initial.id : undefined)) : undefined
   });}} className="form-body character-form">
     <div className="character-form-toolbar">
       <div className="character-template-picker"><label>Шаблон персонажа</label><div><select value={templateChoice} onChange={e=>{const found=templates.find(item=>item.id===e.target.value);if(found)applyTemplate(found);else setTemplateChoice("");}}><option value="">Без шаблона</option>{templates.map(template=><option key={template.id} value={template.id}>{template.name}</option>)}</select>{templateChoice&&<button type="button" className="secondary-button" onClick={()=>{const found=templates.find(item=>item.id===templateChoice);if(found){setTemplateName(found.name);setTemplateDescription(found.description??"");setTemplateMessage("Измени название или описание и сохрани обновлённый шаблон.");}}}>Сохранить как…</button>}</div></div>
-      <span className="character-form-hint">Поля можно переименовывать, скрывать и переставлять. Пользовательские характеристики находятся в том же списке.</span>
+      <span className="character-form-hint">Создавай вкладки под свою структуру. Любое поле, кроме имени и роли, можно удалить.</span>
     </div>
     <section className="character-form-section character-form-identity">
       <div className="character-form-section-heading"><div><b>Профиль</b><small>Имя, роль, портрет и принадлежность к истории</small></div></div>
@@ -2092,15 +2127,16 @@ function CharacterForm({ initial, stories, templates, onSaveTemplate, activeUniv
     </section>
     <section className="character-form-section">
       <div className="character-form-section-heading"><div><b>Поля персонажа</b><small>Стандартные и собственные характеристики — в одной сетке.</small></div><button type="button" className="secondary-button" onClick={addCustomField}><Plus size={14}/> Добавить поле</button></div>
-      <details className="character-field-settings"><summary>Настроить стандартные поля</summary><div className="character-field-settings-list">{Object.entries(standard).map(([key,field])=><div key={key}><label><input type="checkbox" checked={!hiddenFields.includes(key)} onChange={e=>setHiddenFields(current=>e.target.checked?current.filter(item=>item!==key):[...current,key])}/><input aria-label={"Название поля "+field.label} value={fieldLabels[key]??field.label} onChange={e=>setFieldLabels(current=>({...current,[key]:e.target.value}))}/></label></div>)}</div></details>
-      <div className="character-unified-fields">{visibleOrder.filter(key=>standard[key]?!hiddenFields.includes(key):customFields.some(field=>"custom:"+field.id===key)).map((key,index)=>{
+      <details className="character-field-settings"><summary>Вернуть или переименовать стандартные поля</summary><div className="character-field-settings-list">{Object.entries(standard).map(([key,field])=><div key={key}><label><input type="checkbox" checked={!hiddenFields.includes(key)} onChange={e=>setHiddenFields(current=>e.target.checked?current.filter(item=>item!==key):[...current,key])}/><input aria-label={"Название поля "+field.label} value={fieldLabels[key]??field.label} onChange={e=>setFieldLabels(current=>({...current,[key]:e.target.value}))}/></label></div>)}</div></details>
+      <div className="character-editor-tabs">{fieldTabs.map(tab=><div className={"character-editor-tab "+(activeFieldTab===tab.id?"active":"")} key={tab.id}><input aria-label="Название вкладки" value={tab.name} onFocus={()=>setActiveFieldTab(tab.id)} onChange={e=>renameTab(tab.id,e.target.value)}/>{fieldTabs.length>1&&<button type="button" className="character-tab-remove" title="Удалить вкладку" onClick={()=>removeTab(tab.id)}>×</button>}</div>)}<div className="character-editor-add-tab"><input value={newTabName} onChange={e=>setNewTabName(e.target.value)} placeholder="Новая вкладка"/><button type="button" className="secondary-button" onClick={addTab} disabled={!newTabName.trim()}>+</button></div></div>
+      <div className="character-unified-fields">{visibleOrder.filter(key=>(standard[key]?!hiddenFields.includes(key):customFields.some(field=>"custom:"+field.id===key))&&(fieldTabAssignments[key]??"profile")===activeFieldTab).map((key,index)=>{
         const field=standard[key];
-        if(field)return <div className="character-unified-field" key={key}><div className="character-unified-field-head"><span>СТАНДАРТНОЕ ПОЛЕ</span><div><button type="button" onClick={()=>moveField(key,-1)} title="Выше" aria-label="Переместить выше">↑</button><button type="button" onClick={()=>moveField(key,1)} title="Ниже" aria-label="Переместить ниже">↓</button></div></div><Field label={fieldLabels[key]??field.label}><textarea rows={key==="biography"||key==="secrets"?4:3} value={field.value} onChange={e=>field.set(e.target.value)} placeholder={field.placeholder}/></Field></div>;
+        if(field)return <div className="character-unified-field" key={key}><div className="character-unified-field-head"><span>СТАНДАРТНОЕ ПОЛЕ</span><div><select aria-label="Вкладка поля" value={fieldTabAssignments[key]??"profile"} onChange={e=>setFieldTabAssignments(current=>({...current,[key]:e.target.value}))}>{fieldTabs.map(tab=><option key={tab.id} value={tab.id}>{tab.name}</option>)}</select><button type="button" onClick={()=>removeStandardField(key)} title="Удалить поле" aria-label="Удалить поле">×</button><button type="button" onClick={()=>moveField(key,-1)} title="Выше" aria-label="Переместить выше">↑</button><button type="button" onClick={()=>moveField(key,1)} title="Ниже" aria-label="Переместить ниже">↓</button></div></div><Field label={fieldLabels[key]??field.label}><textarea rows={key==="biography"||key==="secrets"?4:3} value={field.value} onChange={e=>field.set(e.target.value)} placeholder={field.placeholder}/></Field></div>;
         const custom=customFields.find(item=>"custom:"+item.id===key);if(!custom)return null;
-        return <div className="character-unified-field" key={custom.id}><div className="character-unified-field-head"><span>СОБСТВЕННОЕ ПОЛЕ</span><div><button type="button" onClick={()=>moveField(key,-1)} title="Выше" aria-label="Переместить выше">↑</button><button type="button" onClick={()=>moveField(key,1)} title="Ниже" aria-label="Переместить ниже">↓</button><button type="button" onClick={()=>removeCustomField(custom.id)} title="Удалить поле" aria-label="Удалить поле">×</button></div></div><div className="character-custom-field-grid"><Field label="Название"><input value={custom.name} onChange={e=>updateCustomField(custom.id,{name:e.target.value})}/></Field><Field label="Тип"><select value={custom.type} onChange={e=>updateCustomFieldType(custom,e.target.value as CustomEntityField["type"])}><option value="text">Текст</option><option value="longText">Развёрнутый текст</option><option value="number">Число</option><option value="date">Дата</option><option value="boolean">Да / нет</option><option value="select">Список</option></select></Field></div>
+        return <div className="character-unified-field" key={custom.id}><div className="character-unified-field-head"><span>СОБСТВЕННОЕ ПОЛЕ</span><div><select aria-label="Вкладка поля" value={fieldTabAssignments[key]??"profile"} onChange={e=>setFieldTabAssignments(current=>({...current,[key]:e.target.value}))}>{fieldTabs.map(tab=><option key={tab.id} value={tab.id}>{tab.name}</option>)}</select><button type="button" onClick={()=>moveField(key,-1)} title="Выше" aria-label="Переместить выше">↑</button><button type="button" onClick={()=>moveField(key,1)} title="Ниже" aria-label="Переместить ниже">↓</button><button type="button" onClick={()=>removeCustomField(custom.id)} title="Удалить поле" aria-label="Удалить поле">×</button></div></div><div className="character-custom-field-grid"><Field label="Название"><input value={custom.name} onChange={e=>updateCustomField(custom.id,{name:e.target.value})}/></Field><Field label="Тип"><select value={custom.type} onChange={e=>updateCustomFieldType(custom,e.target.value as CustomEntityField["type"])}><option value="text">Текст</option><option value="longText">Развёрнутый текст</option><option value="number">Число</option><option value="date">Дата</option><option value="boolean">Да / нет</option><option value="select">Список</option></select></Field></div>
           {custom.type==="boolean"?<label className="character-custom-boolean"><input type="checkbox" checked={Boolean(custom.value)} onChange={e=>updateCustomField(custom.id,{value:e.target.checked})}/> Да</label>:custom.type==="longText"?<Field label="Значение"><textarea rows={3} value={String(custom.value??"")} onChange={e=>updateCustomField(custom.id,{value:e.target.value})}/></Field>:custom.type==="select"?<><Field label="Варианты через запятую"><input value={(custom.options??[]).join(", ")} onChange={e=>updateCustomField(custom.id,{options:e.target.value.split(",").map(x=>x.trim()).filter(Boolean)})}/></Field><Field label="Значение"><select value={String(custom.value??"")} onChange={e=>updateCustomField(custom.id,{value:e.target.value})}><option value="">Не выбрано</option>{(custom.options??[]).map(option=><option key={option} value={option}>{option}</option>)}</select></Field></>:<Field label="Значение"><input type={custom.type==="number"?"number":custom.type==="date"?"date":"text"} value={String(custom.value??"")} onChange={e=>updateCustomField(custom.id,{value:custom.type==="number"?(e.target.value===""?"":Number(e.target.value)):e.target.value})}/></Field>}
         </div>;
-      })}</div>
+      })}</div>{!activeTabHasFields&&<div className="character-custom-empty">В этой вкладке пока нет полей. Нажми «Добавить поле» или создай собственную характеристику.</div>}
     </section>
     <section className="character-form-section character-template-save">
       <div className="character-form-section-heading"><div><b>Сохранить как шаблон</b><small>Шаблон запомнит названия, порядок и типы полей, но не значения персонажа.</small></div></div>
