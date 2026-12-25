@@ -71,6 +71,9 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
   function undoAIAction(action: AIActionProposal) {
     if (action.status !== "approved" || !action.targetCollection) return;
     if (!confirm("Отменить это действие ИИ?")) return;
+    const currentRecords = (((data as unknown as Record<string, unknown>)[action.targetCollection] ?? []) as Array<Record<string, unknown>>);
+    if (action.createdRecordId && !currentRecords.some(record => record.id === action.createdRecordId)) { alert("Нельзя отменить: созданная запись уже отсутствует."); return; }
+    if (action.targetId && action.afterSnapshot) { const current = currentRecords.find(record => record.id === action.targetId); if (!current || !Object.keys(action.afterSnapshot).every(key => JSON.stringify(current[key]) === JSON.stringify(action.afterSnapshot?.[key]))) { alert("Запись изменилась после действия ИИ. Автоматическая отмена остановлена, чтобы не затереть новые правки."); return; } }
     onDataChange(prev => {
       const collection = action.targetCollection as "characters" | "notes" | "memories" | "scenes" | "timelineEvents";
       const records = (((prev as unknown as Record<string, unknown>)[collection] ?? []) as Array<Record<string, unknown>>);
