@@ -76,6 +76,7 @@ function cleanHeading(line: string) {
     .replace(/^\s*(?:#{1,6}\s*)?/, "")
     .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s📌🎬👤🌍🗺️📝📖📚✨🔹🔸▪️•*-]+/u, "")
     .replace(/^\s*\d+(?:\.\d+)*(?:[.)])?\s*(?:[—–:.)-]\s*)?/, "")
+    .replace(/^\s*(?:\*\*|__|~~)(.*?)(?:\*\*|__|~~)\s*$/, "$1")
     .replace(/[：:]\s*$/, "").trim();
 }
 function classifyHeading(raw: string): LocalSection["kind"] | null {
@@ -166,9 +167,9 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
         const chunks:Array<{title:string;body:string[]}>= [];
         let active:{title:string;body:string[]}|null=null;
         for(const row of nested){
-          if(sceneHeading.test(row.trim())){
+          if(sceneHeading.test(cleanHeading(row.trim()))){
             if(active?.body.join("\n").trim())chunks.push(active);
-            active={title:row.trim().replace(/^#{1,6}\s*/,""),body:[]};
+            active={title:cleanHeading(row.trim()),body:[]};
           } else if(active) active.body.push(row);
         }
         if(active?.body.join("\n").trim())chunks.push(active);
