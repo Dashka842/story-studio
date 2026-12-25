@@ -1,7 +1,7 @@
 import { FormEvent, ReactNode, useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { Cloud, CloudOff, LogOut, LoaderCircle, ShieldCheck } from "lucide-react";
-import { initialData, loadDataAsync, saveDataAsync } from "./storage";
+import { loadDataAsync, saveDataAsync } from "./storage";
 import { isCloudConfigured, readCloudWorkspace, setCloudUser, supabase } from "./cloud";
 import type { StudioData } from "./types";
 
