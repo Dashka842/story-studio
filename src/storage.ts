@@ -50,6 +50,22 @@ export const initialData: StudioData = {
   revisions: []
 };
 
+/** Validates and upgrades an imported backup before it can replace the active workspace. */
+export function parseBackup(value: unknown): StudioData {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Файл не содержит резервную копию Story Studio.");
+  }
+  const source = value as Record<string, unknown>;
+  if (typeof source.schemaVersion === "number" && source.schemaVersion > CURRENT_SCHEMA_VERSION) {
+    throw new Error("Эта копия создана более новой версией Story Studio. Обнови приложение перед восстановлением.");
+  }
+  const normalized = normalize(source);
+  if (!normalized) {
+    throw new Error("В копии отсутствуют обязательные разделы историй, персонажей или заметок.");
+  }
+  return normalized;
+}
+
 function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? value as T[] : [];
 }
