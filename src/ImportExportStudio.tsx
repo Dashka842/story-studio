@@ -81,7 +81,7 @@ function classifyHeading(raw: string): LocalSection["kind"] | null {
   if(/^(локации|места|география|locations?|places?)\b/.test(h)) return "locations";
   if(/^(оригинал|оригинальное произведение|канон оригинала|анимация внутри мира|original work)\b/.test(h)) return "original";
   if(/^(организации|предметы|артефакты|объекты|правила мира|organizations?|items?|artifacts?|world rules)\b/.test(h)) return "entities";
-  if(/^(название|жанр|основа|концепция|аннотация|основная история|сеттинг|завязка|сюжет|хронология|сцены|пролог|эпилог|глава|часть|сценарий|маршруты|финалы|заметки|идеи|отношения|связи)\b/.test(h)) return "scenes";
+  if(/^(название|жанр|основа|концепция|аннотация|основная история|сеттинг|завязка|сюжет|хронология|сцены|пролог|эпилог|глава|часть|сценарий|маршруты|маршрут|финалы|руты и концовки|стратегии взаимодействия|ключевые механики|заметки|идеи|отношения|связи)\b/.test(h)) return "scenes";
   return null;
 }
 function isLikelyHeading(line: string) {
@@ -121,11 +121,14 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
         if(!raw) continue;
         const explicitListItem=/^(?:[-*•▪️]\s+|\d+[.)]\s+)/.test(raw);
         const value=raw.replace(/^[-*•▪️\d.)\s]+/,"");
-        const match=value.match(/^([^—–:|]{2,60})\s*(?:[—–:|]\s*)(.+)$/);
-        if(!explicitListItem && !match) continue;
-        const name=(match?.[1]??value).trim().replace(/^["«]|["»]$/g,"");
+        const roleLabel=value.match(/^(?:злодейка|героиня|герой|главная героиня|главный герой|роль\s+гг)\s*\([^)]*\)\s*[:—-]\s*(.+)$/i);
+        const labelledName=value.match(/^(?:персонаж|имя)\s*[:—-]\s*(.+)$/i);
+        const normalized=roleLabel?.[1]??labelledName?.[1]??value;
+        const match=normalized.match(/^([^—–:|]{2,60})\s*(?:[—–:|]\s*)(.+)$/);
+        if(!explicitListItem && !match && !roleLabel && !labelledName) continue;
+        const name=(match?.[1]??normalized).trim().replace(/^["«]|["»]$/g,"");
         if(name.length>1 && name.length<60 && !/^(описание|внешность|характер|роль|имя)$/i.test(name)){
-          characters.push({name,role:match?.[2]?.trim()||"Указан(а) в разделе персонажей"});
+          characters.push({name,role:match?.[2]?.trim()||(roleLabel||labelledName?value:"Указан(а) в разделе персонажей")});
         }
       }
       notes.push({title:section.title,text:body,category:"Персонажи — исходное описание"});
@@ -152,8 +155,21 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
       notes.push({title:"Оригинальное произведение — "+section.title,text:body,category:"Оригинал внутри мира"});
     } else if(section.kind==="scenes"){
       const isScene=/^(пролог|эпилог|глава|часть|сцена|эпизод|маршрут|финал)/i.test(section.title);
-      if(isScene) scenes.push({title:section.title,body,format:"prose"});
-      else notes.push({title:section.title,text:body,category:"Структурный раздел"});
+      if(isScene) {
+        const nested=body.split(/\r?\n/);
+        const sceneHeading=/^\s*(?:#{1,6}\s*)?(?:сцена|эпизод)\s*(?:№|#)?\s*\d+[\s.:—–-]*(.*)$/i;
+        const chunks:Array<{title:string;body:string[]}>= [];
+        let active:{title:string;body:string[]}|null=null;
+        for(const row of nested){
+          if(sceneHeading.test(row.trim())){
+            if(active?.body.join("\n").trim())chunks.push(active);
+            active={title:row.trim().replace(/^#{1,6}\s*/,""),body:[]};
+          } else if(active) active.body.push(row);
+        }
+        if(active?.body.join("\n").trim())chunks.push(active);
+        if(chunks.length) chunks.forEach(chunk=>scenes.push({title:section.title+" — "+chunk.title,body:chunk.body.join("\n").trim(),chapter:section.title,format:"prose"}));
+        else scenes.push({title:section.title,body,format:"prose"});
+      } else notes.push({title:section.title,text:body,category:"Структурный раздел"});
     } else notes.push({title:section.title,text:body,category:"Импортированные разделы"});
   }
   const titleMatch=text.match(/(?:название\s+(?:нашей\s+)?истории|название\s+книги|рабочее\s+название)\s*[:—-]\s*([^\n]+)/i);
