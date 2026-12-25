@@ -5,7 +5,7 @@ import { parseBackup } from "./storage";
 import {
   createCloudCheckpoint, getBackupPreferences, getCloudHealth, getCloudStorageUsage,
   listCloudDevices, listCloudRevisions, revokeCloudDevice, restoreCloudCheckpoint,
-  saveBackupPreferences
+  saveBackupPreferences, supabase
 } from "./cloud";
 import type { CloudDevice, CloudRevision } from "./cloud";
 
