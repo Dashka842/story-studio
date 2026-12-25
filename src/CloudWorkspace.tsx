@@ -1,4 +1,5 @@
-import { FormEvent, ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { Cloud, CloudOff, LogOut, LoaderCircle, ShieldCheck } from "lucide-react";
 import { loadDataAsync, saveDataAsync } from "./storage";
