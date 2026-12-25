@@ -16,6 +16,7 @@ create table if not exists public.workspace_backup_preferences (
   enabled boolean not null default true,
   interval_hours integer not null default 24 check (interval_hours between 6 and 720),
   retention_count integer not null default 20 check (retention_count between 3 and 100),
+  warning_threshold_mb integer not null default 0 check (warning_threshold_mb between 0 and 100000),
   updated_at timestamptz not null default now()
 );
 
