@@ -124,7 +124,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     const story = data.stories.find(item => item.id === activeChat.storyId);
     const selectedIds = data.aiSettings?.contextMaterialIds ?? [];
     const includeMaterial = (id: string) => selectedIds.length === 0 || selectedIds.includes(id);
-    const storyUniverseId = story?.activeUniverseId;
+    const storyUniverseId = story?.activeUniverseId ?? (data.universes ?? []).find(item => item.storyId === story?.id && item.kind === "canon")?.id;
     const studioContext = {
       selectedStory: story ? { title: story.title, genre: story.genre, description: story.description } : null,
       activeUniverseId: storyUniverseId,
@@ -138,7 +138,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       timelineEvents: (data.timelineEvents ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
       plotVariables: (data.plotVariables ?? []).filter(item => item.storyId === activeChat.storyId),
       choices: (data.choices ?? []).filter(choice => (data.scenes ?? []).some(scene => scene.id === choice.sceneId && scene.storyId === activeChat.storyId)),
-      memories: (data.memories ?? []).filter(item => item.storyId === activeChat.storyId && item.status === "confirmed" && !item.excludedFromContext && !item.archivedAt && (item.kind !== "chatMemory" || aiSettings.includeChatMemory)),
+      memories: (data.memories ?? []).filter(item => item.storyId === activeChat.storyId && item.status === "confirmed" && !item.excludedFromContext && !item.archivedAt && (item.kind !== "chatMemory" || (aiSettings.includeChatMemory && (!item.chatId || item.chatId === activeChat.id)))),
       knowledgeClaims: (data.knowledgeClaims ?? []).filter(item => item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)).map(item => ({ ...item, spoilerProtected: Boolean(aiSettings.protectSpoilers && item.readerDisclosure === "hidden") })),
       protectSpoilers: aiSettings.protectSpoilers,
     };
