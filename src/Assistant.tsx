@@ -95,6 +95,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editingText, setEditingText] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [lastProvider, setLastProvider] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -182,11 +183,12 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       let proposedAction: { name: string; args: Record<string, unknown> } | null = null;
       const response = await fetch("https://story-studio-gemini.dashahromova842.workers.dev/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-        body: JSON.stringify({ messages: next.slice(-16).map(({ role, content }) => ({ role, content })), studioContext }),
+        body: JSON.stringify({ provider: aiSettings.provider ?? "auto", messages: next.slice(-16).map(({ role, content }) => ({ role, content })), studioContext }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "ИИ-сервер не ответил. Проверь подключение Cloudflare Worker.");
       reply = typeof payload.reply === "string" ? payload.reply : "";
+      if (typeof payload.provider === "string") setLastProvider(payload.provider);
       proposedAction = payload.action ?? null;
       if (!reply.trim()) throw new Error("Помощник вернул пустой ответ.");
       updateMessages(activeChat.id, [...next, { role: "assistant", content: reply }], activeChat.title === "Новый диалог" ? effectivePrompt.slice(0, 42) : undefined);
@@ -339,7 +341,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
           {!data.chats.length && <p>Создай первый диалог.</p>}
         </aside>
         <div className="assistant-chat">
-          <div className="assistant-chat-top"><div className="assistant-avatar"><Sparkles size={17}/></div><div><b>{activeChat?.title ?? "Диалог"}</b><span><i/> Gemini · творческий режим</span></div>
+          <div className="assistant-chat-top"><div className="assistant-avatar"><Sparkles size={17}/></div><div><b>{activeChat?.title ?? "Диалог"}</b><span><i/> {lastProvider ? ({ gemini: "Gemini", openai: "OpenAI", anthropic: "Claude" } as Record<string,string>)[lastProvider] ?? lastProvider : ({ auto: "Автовыбор ИИ", gemini: "Gemini", openai: "OpenAI", anthropic: "Claude" } as Record<string,string>)[aiSettings.provider ?? "auto"]} · творческий режим</span></div>
             <select aria-label="Книга для контекста" value={activeChat?.storyId ?? ""} onChange={e => activeChat && onDataChange(prev => ({ ...prev, chats: prev.chats.map(chat => chat.id === activeChat.id ? { ...chat, storyId: e.target.value } : chat) }))}>
               <option value="">Все книги / общий контекст</option>{data.stories.map(story => <option key={story.id} value={story.id}>{story.title}</option>)}
             </select>
@@ -359,6 +361,8 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
           </div>
           {settingsOpen && <div className="assistant-settings-panel">
             <label>Режим работы<select value={aiSettings.mode} onChange={e => onDataChange(prev => ({ ...prev, aiSettings: { ...aiSettings, mode: e.target.value as typeof aiSettings.mode } }))}><option value="advisor">Советник</option><option value="coauthor">Соавтор</option><option value="executor">Исполнитель</option></select></label>
+            <label>ИИ-провайдер<select value={aiSettings.provider ?? "auto"} onChange={e => onDataChange(prev => ({ ...prev, aiSettings: { ...aiSettings, provider: e.target.value as "auto" | "gemini" | "openai" | "anthropic" } }))}><option value="auto">Автоматический выбор с резервом</option><option value="gemini">Google Gemini</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic Claude</option></select></label>
+            <small>В автоматическом режиме Story Studio попробует доступные провайдеры по очереди, если выбранный сервис перегружен или временно недоступен.</small>
             <label>Профиль<select value={aiSettings.profile} onChange={e => onDataChange(prev => ({ ...prev, aiSettings: { ...aiSettings, profile: e.target.value } }))}>{profileOptions.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
             <p>Дополнительные инструкции, память и состав контекста настраиваются в разделе «Память и поведение ИИ».</p>
           </div>}
