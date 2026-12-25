@@ -28,7 +28,9 @@ function extractText(provider, result) {
   return result.choices?.[0]?.message?.content || "";
 }
 function errorMessage(provider, result, status) {
-  return result.error?.message || result.message || result.error?.type || `${provider} API error ${status}.`;
+  const base = result.error?.message || result.message || result.error?.type || `${provider} API error ${status}.`;
+  const diagnostic = typeof result.error?.failed_generation === "string" ? result.error.failed_generation.slice(0, 700) : "";
+  return diagnostic ? `${base} Диагностика модели: ${diagnostic}` : base;
 }
 function shouldFailover(status) {
   return status === 408 || status === 409 || status === 413 || status === 425 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504 || status === 529;
@@ -55,20 +57,37 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
     url = "https://api.groq.com/openai/v1/chat/completions";
     headers = { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` };
     if (imageParts.length) return { skipped: true, reason: "Groq fallback не обрабатывает изображения в выбранной текстовой модели." };
+    // Keep instructions and book context in separate messages. Previously the
+    // complete system prompt began with a large JSON context and was then sliced
+    // to 1,400 characters, removing the output contract and JSON instructions.
+    const contextMarker = "\\nКонтекст книги и материалы (JSON): ";
+    const rulesMarker = "\\nПравила:";
+    const contextStart = systemPrompt.indexOf(contextMarker);
+    const rulesStart = systemPrompt.indexOf(rulesMarker);
+    const systemHeader = contextStart >= 0 ? systemPrompt.slice(0, contextStart) : "";
+    const systemRules = rulesStart >= 0 ? systemPrompt.slice(rulesStart) : systemPrompt.slice(-5000);
+    const groqSystem = [
+      systemHeader.slice(0, 1200),
+      systemRules.slice(0, 5200),
+      'Формат ответа обязателен: верни один корректный JSON-объект без Markdown строго с полями "reply" (строка) и "action" (объект или null). Не добавляй текст до или после JSON.'
+    ].filter(Boolean).join("\\n\\n").slice(0, 7000);
+    const bookContext = contextStart >= 0 && rulesStart > contextStart
+      ? systemPrompt.slice(contextStart + contextMarker.length, rulesStart).slice(0, 14000)
+      : "";
+    const lastMessage = messages[messages.length - 1];
+    const userContent = [
+      bookContext ? "Контекст выбранной книги (используй как справочный материал, не повторяй целиком):\\n" + bookContext : "",
+      "Сообщение автора:\\n" + String(lastMessage?.content || "").slice(0, 6000),
+      String(lastMessage?.attachmentText || "").slice(0, 5000)
+    ].filter(Boolean).join("\\n\\n").slice(0, 26000);
     body = {
       model: config.model,
       messages: [
-        { role: "system", content: systemPrompt.slice(0, 1400) },
-        ...messages.slice(-1).map(message => {
-          const instruction = message.content.slice(0, 1800);
-          // The previous 900-character cap made structured imports impractical.
-          const attachment = message.attachmentText.slice(0, 5000);
-          return { role: message.role, content: instruction + attachment };
-        }),
+        { role: "system", content: groqSystem },
+        { role: "user", content: userContent },
       ],
       temperature,
-      // Leave enough room for a compact, complete JSON import plan.
-      max_completion_tokens: Math.min(1200, maxOutputTokens),
+      max_completion_tokens: Math.min(1600, maxOutputTokens),
       response_format: { type: "json_object" },
     };
   }
@@ -146,11 +165,20 @@ export default {
       }
       if (!chosen) return json({ error: "Все доступные ИИ-провайдеры не смогли обработать запрос. Проверь подключённые API-ключи и доступность моделей.", attempted }, 503, origin);
       try {
-        const parsed = JSON.parse(chosen.text);
+        let parsed;
+        try {
+          parsed = JSON.parse(chosen.text);
+        } catch {
+          const candidate = chosen.text.match(/\\{[\\s\\S]*\\}/)?.[0];
+          if (!candidate) throw new Error("Ответ модели не содержит JSON-объект.");
+          parsed = JSON.parse(candidate);
+        }
+        if (!parsed || typeof parsed.reply !== "string") throw new Error("В JSON-ответе модели отсутствует поле reply.");
         const action = parsed.action && typeof parsed.action.name === "string" && parsed.action.args && typeof parsed.action.args === "object" ? parsed.action : null;
-        return json({ reply: typeof parsed.reply === "string" ? parsed.reply : chosen.text, action, provider: chosen.provider, model: chosen.model, fallbackUsed: chosen.provider !== requestedProvider && requestedProvider !== "auto", attempted }, 200, origin);
-      } catch {
-        return json({ reply: chosen.text, action: null, provider: chosen.provider, model: chosen.model, attempted }, 200, origin);
+        return json({ reply: parsed.reply, action, provider: chosen.provider, model: chosen.model, fallbackUsed: chosen.provider !== requestedProvider && requestedProvider !== "auto", attempted }, 200, origin);
+      } catch (error) {
+        attempted.push({ provider: chosen.provider, error: error instanceof Error ? error.message : "Некорректный JSON-ответ." });
+        return json({ error: `${chosen.provider}: модель вернула некорректный структурированный ответ. Повтори запрос или выбери другого провайдера.`, provider: chosen.provider, attempted }, 502, origin);
       }
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : "Invalid request." }, 400, origin);
