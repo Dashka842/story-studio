@@ -62,7 +62,7 @@ function splitChapters(text: string) {
   if (body.join("\n").trim()) sections.push({ title, body: body.join("\n").trim() });
   return sections.length ? sections : [{ title: "Импортированный текст", body: text.trim() }];
 }
-type LocalSection = { title: string; body: string; kind: "characters" | "locations" | "scenes" | "original" | "notes" | "metadata" };
+type LocalSection = { title: string; body: string; kind: "characters" | "locations" | "entities" | "scenes" | "original" | "notes" | "metadata" };
 function cleanHeading(line: string) {
   return line.trim().replace(/^\s*(?:#{1,6}\s*)?/, "").replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s📌🎬👤🌍🗺️📝📖📚✨🔹🔸▪️•*-]+/u, "").replace(/[：:]\s*$/, "").trim();
 }
@@ -345,6 +345,8 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       if(!plan.characters.length&&!plan.entities.length&&!plan.scenes.length&&!plan.notes.length&&!plan.originalWork)throw new Error("ИИ вернул пустой план. Ничего не импортировано.");
       if(!plan.scenes.length)plan.warnings.push("Сцены не извлечены. Подтверждение импорта будет заблокировано.");
       if(!plan.characters.length)plan.warnings.push("Персонажи не извлечены. Проверь исходный файл.");
+      const bioCount=plan.characters.filter(x=>[x.biography,x.appearance,x.traits,x.goals,x.fears,x.secrets].some(v=>typeof v==="string"&&v.trim().length>80)).length;
+      if(bioCount>0)plan.warnings=plan.warnings.filter(w=>!/биограф/i.test(w));
       setPreview(current=>current?{...current,importPlan:plan,importSource:"ai",aiAnalysis:plan.summary}:current);
     }catch(e){setError(e instanceof Error?e.message:"Не удалось разобрать структуру. Проверь файл и повтори запрос.");}
     finally{setAiBusy(false);}
@@ -370,7 +372,8 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       const before:Partial<StudioData>={stories:data.stories,characters:data.characters,entityTypes:data.entityTypes,entities:data.entities,scenes:data.scenes,timelineEvents:data.timelineEvents,relations:data.relations,knowledgeClaims:data.knowledgeClaims,notes:data.notes};
       const batchId=uid();
       const universeId=story?.activeUniverseId??(data.universes??[]).find(item=>item.storyId===targetStory&&item.kind==="canon")?.id;
-      const newCharacters=plan.characters.filter(item=>!data.characters.some(existing=>existing.storyId===targetStory&&existing.name.trim().toLocaleLowerCase()===item.name.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,name:item.name.trim(),role:item.role??"Не указана",appearance:item.appearance??"",traits:item.traits??"",biography:item.biography??"",goals:item.goals??"",fears:item.fears??"",secrets:item.secrets??"",notes:"Импортировано из «"+preview.name+"». Сверено с исходным материалом."}));
+      const seenCharacterNames=new Set<string>();
+      const newCharacters=plan.characters.filter(item=>{const key=item.name.trim().toLocaleLowerCase();if(!key||seenCharacterNames.has(key)||data.characters.some(existing=>existing.storyId===targetStory&&existing.name.trim().toLocaleLowerCase()===key))return false;seenCharacterNames.add(key);return true;}).map(item=>({id:uid(),storyId:targetStory,name:item.name.trim(),role:item.role??"Не указана",appearance:item.appearance??"",traits:item.traits??"",biography:item.biography??"",goals:item.goals??"",fears:item.fears??"",secrets:item.secrets??"",notes:"Импортировано из «"+preview.name+"». Сверено с исходным материалом."}));
       const characterSeeds = plan.characters.map(item => ({
         type: "Персонаж",
         title: item.name,
