@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Activity, AlertCircle, CheckCircle2, Clock3, Download, Play, Plus, RotateCcw, ShieldCheck, Sparkles, Square, Star, Upload, Users, Workflow } from "lucide-react";
+import { Activity, AlertCircle, Clock3, Download, Play, Plus, RotateCcw, ShieldCheck, Square, Star, Upload, Users, Workflow } from "lucide-react";
 import type { AIProfile, AIWorkflowDefinition, AIWorkflowRun, AIWorkflowRunStep, StudioData } from "./types";
 
 type Props = { data: StudioData; storyId: string | null; universeId: string; onDataChange: (next: StudioData | ((prev: StudioData) => StudioData)) => void };
@@ -73,7 +73,8 @@ export default function AIOrchestration({ data, storyId, universeId, onDataChang
   function saveWorkflow(source: AIWorkflowDefinition) {
     const now = new Date().toISOString();
     const saved = { ...source, id: makeId(), createdAt: now, updatedAt: now, steps: source.steps.map(step => ({ ...step, id: makeId() })) };
-    onDataChange(prev => ({ ...prev, aiWorkflows: [...(prev.aiWorkflows ?? []), saved] }));
+    onDataChange(prev => ({ ...prev, aiWorkflows: [...(prev.aiWorkflows ?? []), saved], automationRules: [...(prev.automationRules ?? []), { id: makeId(), storyId: storyId ?? undefined, name: saved.name, enabled: true, trigger: { op: "literal", value: true }, triggerLabel: "Ручной запуск", workflowId: saved.id, actions: [{ type: "run_ai_workflow", targetId: saved.id, values: {} }] }] }));
+    return saved;
   }
   function toggleFavorite(profileId: string) {
     const next = savedFavorites.includes(profileId) ? savedFavorites.filter(id => id !== profileId) : [...savedFavorites, profileId];
@@ -157,7 +158,8 @@ export default function AIOrchestration({ data, storyId, universeId, onDataChang
     } catch (error) { setImportError(error instanceof Error ? error.message : "Не удалось прочитать файл."); }
   }
   const totalBytes = new Blob([JSON.stringify(data)]).size;
-  const currentRun = runs.find(run => run.status === "running");
+  const activeWorkflow = [...templates, ...workflows].find(item => item.id === selectedTemplate) ?? templates[0];
+  const automationRules = (data.automationRules ?? []).filter(rule => rule.workflowId && (!storyId || rule.storyId === storyId));
 
   return <div className="ai-orchestration">
     <div className="ai-orch-intro"><div><div className="eyebrow">АВТОМАТИЗАЦИЯ И КОМАНДА ИИ</div><h3>Многоэтапные задачи</h3><p>Несколько специализированных профилей последовательно анализируют материалы. Результаты сохраняются, а исходные данные книги не меняются.</p></div><div className="ai-orch-counter"><Workflow size={18}/><b>{runs.length}</b><span>запусков</span></div></div>
@@ -169,8 +171,8 @@ export default function AIOrchestration({ data, storyId, universeId, onDataChang
         <div className="ai-orch-steps">{([...[...templates, ...workflows].find(item => item.id === selectedTemplate)?.steps ?? []]).map((step, index) => <div className="ai-orch-step" key={step.id}><span>{index + 1}</span><div><b>{step.title}</b><small>{agentProfiles.find(item => item.id === step.profileId)?.name ?? step.profileId}</small></div></div>)}</div>
         <label className="field"><span>Задача / фокус анализа</span><textarea rows={4} value={goal} onChange={event => setGoal(event.target.value)} placeholder="Что именно проверить или исследовать?"/></label>
         <div className="ai-orch-actions">
-          <button className="primary-button" disabled={!storyId || busy} onClick={() => runWorkflow([...templates, ...workflows].find(item => item.id === selectedTemplate) ?? templates[0])}><Play size={14}/> Запустить цепочку</button>
-          <button className="secondary-button" onClick={() => saveWorkflow([...templates, ...workflows].find(item => item.id === selectedTemplate) ?? templates[0])}><Plus size={14}/> Сохранить копию</button>
+          <button className="primary-button" disabled={!storyId || busy} onClick={() => runWorkflow(activeWorkflow)}><Play size={14}/> Запустить цепочку</button>
+          <button className="secondary-button" onClick={() => { const saved = saveWorkflow(activeWorkflow); setSelectedTemplate(saved.id); }}><Plus size={14}/> Сохранить копию</button>
           {busy && <button className="secondary-button" onClick={stopWorkflow}><Square size={13}/> Остановить</button>}
         </div>
         {!storyId && <p className="form-hint">Выбери книгу, чтобы запустить задачу.</p>}
@@ -181,14 +183,15 @@ export default function AIOrchestration({ data, storyId, universeId, onDataChang
         <div className="ai-orch-summary"><b>Текущий состав · {savedAgents.length}</b><span>{savedAgents.map(item => item.name).join(" → ") || "Выбери хотя бы одного специалиста."}</span></div>
         <button className="secondary-button" disabled={!savedAgents.length} onClick={() => {
           const custom: AIWorkflowDefinition = { id: makeId(), name: "Моя команда экспертов", description: "Последовательная проверка несколькими выбранными специалистами.", createdAt: "", updatedAt: "", steps: savedAgents.map((profile, index) => ({ id: `agent-${index}`, title: profile.name, profileId: profile.id, instruction: profile.instructions })) };
-          saveWorkflow(custom); setSelectedTemplate(custom.id);
+          const saved = saveWorkflow(custom); setSelectedTemplate(saved.id);
         }}>Создать цепочку из команды</button>
       </section>
     </div>
+    <section className="panel book-panel ai-orch-automations"><div className="panel-heading"><div><h3><Workflow size={16}/> Сохранённые автоматизации</h3><p>Повторно используемые цепочки с ручным запуском и журналом результатов.</p></div></div>{automationRules.length ? automationRules.map(rule => <div className="ai-automation-row" key={rule.id}><label><input type="checkbox" checked={rule.enabled} onChange={event => onDataChange(prev => ({ ...prev, automationRules: (prev.automationRules ?? []).map(item => item.id === rule.id ? { ...item, enabled: event.target.checked } : item) }))}/><span><b>{rule.name}</b><small>{rule.triggerLabel ?? "Ручной запуск"}</small></span></label><button className="text-button" disabled={!rule.enabled || busy} onClick={() => { const workflow = workflows.find(item => item.id === rule.workflowId); if (workflow) void runWorkflow(workflow); }}><Play size={13}/> Запустить</button></div>) : <p className="form-hint">Сохрани сценарий выше — он появится здесь как повторно используемая автоматизация.</p>}<p className="form-hint">Фоновые расписания пока не запускаются: GitHub Pages не работает в закрытой вкладке. Для этого позже подключим серверный планировщик.</p></section>
     <section className="panel book-panel ai-orch-reliability">
       <div className="panel-heading"><div><h3><ShieldCheck size={16}/> Надёжность и резервные копии</h3><p>Проверка подключения, локального объёма данных и переносимость проекта.</p></div><button className="secondary-button" onClick={checkHealth} disabled={health.status === "checking"}><Activity size={14}/> {health.status === "checking" ? "Проверяю…" : "Проверить Gemini"}</button></div>
       <div className="ai-health-line"><span className={`ai-health-dot ${health.status}`}/><span>{health.message}</span>{health.latency !== undefined && <b>{health.latency} мс</b>}</div>
-      <div className="ai-orch-backup-row"><div><b>Резервная копия данных</b><small>Сейчас в браузере: ${(totalBytes / 1024).toFixed(1)} КБ JSON. Храни копию отдельно от браузера.</small></div><button className="secondary-button" onClick={exportBackup}><Download size={14}/> Скачать backup</button></div>
+      <div className="ai-orch-backup-row"><div><b>Резервная копия данных</b><small>Сейчас в браузере: {(totalBytes / 1024).toFixed(1)} КБ JSON. Храни копию отдельно от браузера.</small></div><button className="secondary-button" onClick={exportBackup}><Download size={14}/> Скачать backup</button></div>
       <label className="secondary-button import-button"><Upload size={14}/> Импортировать backup<input type="file" accept=".json,application/json" onChange={event => { void importBackup(event.target.files?.[0]); event.currentTarget.value = ""; }}/></label>
       {importError && <p className="ai-import-error"><AlertCircle size={14}/>{importError}</p>}
       <p className="form-hint">Задачи выполняются только пока приложение открыто. При закрытии вкладки незавершённый запуск отмечается как прерванный. Данные хранятся локально в этом браузере; регулярные резервные копии обязательны. Автоматический фоновый запуск по расписанию потребует серверного планировщика.</p>
