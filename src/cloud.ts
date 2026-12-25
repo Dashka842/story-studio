@@ -29,13 +29,23 @@ export function isCloudConfigured() {
   return Boolean(supabase);
 }
 
-export async function readCloudWorkspace(userId: string): Promise<StudioData | null> {
+export type CloudWorkspaceSnapshot = { workspace: StudioData | null; updatedAt: string | null };
+
+export async function fetchCloudWorkspaceSnapshot(userId: string): Promise<CloudWorkspaceSnapshot> {
   if (!supabase) throw new Error("Supabase не настроен. Проверь переменные VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY.");
   const { data, error } = await supabase.from("user_workspaces")
     .select("workspace, updated_at").eq("user_id", userId).maybeSingle();
   if (error) throw error;
-  cloudRevision = data?.updated_at ?? null;
-  return data?.workspace && typeof data.workspace === "object" ? data.workspace as StudioData : null;
+  return {
+    workspace: data?.workspace && typeof data.workspace === "object" ? data.workspace as StudioData : null,
+    updatedAt: data?.updated_at ?? null
+  };
+}
+
+export async function readCloudWorkspace(userId: string): Promise<StudioData | null> {
+  const snapshot = await fetchCloudWorkspaceSnapshot(userId);
+  cloudRevision = snapshot.updatedAt;
+  return snapshot.workspace;
 }
 
 export async function writeCloudWorkspace(data: StudioData): Promise<void> {
