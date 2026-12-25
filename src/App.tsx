@@ -90,6 +90,14 @@ function uid() {
   return Math.random().toString(36).slice(2, 10);
 }
 
+function normalizeSavedBookSection(section: Section): Section {
+  const legacy: Partial<Record<Section, Section>> = {
+    characters: "bookCharacters", ideas: "bookNotes", plot: "bookPlot", studio: "bookEditor", world: "bookWorld"
+  };
+  return legacy[section] ?? section;
+}
+
+
 export default function App() {
   const [data, setData] = useState(loadData);
   const [storageReady, setStorageReady] = useState(false);
@@ -101,7 +109,7 @@ export default function App() {
   const layoutScopeRef = useRef<string | null>(workspacePreferences.selectedStoryId);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [section, setSection] = useState<Section>(() => workspacePreferences.selectedStoryId
-    ? (workspacePreferences.bookSections[workspacePreferences.selectedStoryId] as Section) || "book"
+    ? normalizeSavedBookSection((workspacePreferences.bookSections[workspacePreferences.selectedStoryId] as Section) || "book")
     : (workspacePreferences.librarySection as Section) || "overview");
   const [selectedStoryId, setSelectedStoryId] = useState<string | null>(() => workspacePreferences.selectedStoryId);
   const [bookSections, setBookSections] = useState<Record<string, Section>>(() => workspacePreferences.bookSections as Record<string, Section>);
@@ -518,7 +526,7 @@ export default function App() {
   function openBook(story: Story) {
     setLayoutConfig(loadLayoutPreferences(story.id));
     setSelectedStoryId(story.id);
-    setSection(bookSections[story.id] ?? "book");
+    setSection(normalizeSavedBookSection(bookSections[story.id] ?? "book"));
     setQuery("");
     setMobileOpen(false);
   }
