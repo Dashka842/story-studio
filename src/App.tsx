@@ -36,7 +36,6 @@ const bookNavItems: { id: Section; label: string; icon: typeof LayoutDashboard }
   { id: "previewTesting", label: "Предпросмотр и бета", icon: FlaskConical },
   { id: "assistant", label: "Чаты с ИИ", icon: Bot },
   { id: "aiWorkbench", label: "Память и правила ИИ", icon: Brain },
-  { id: "settings", label: "Настройки книги", icon: Settings },
 ];
 
 const WORLD_ENTITY_TYPES = [
@@ -682,7 +681,7 @@ export default function App() {
           {section === "assets" && <AssetsLibrary data={data} storyId={selectedStoryId ?? data.stories[0]?.id ?? null} onDataChange={setData}/>}
           {section === "publishing" && <ImportExportStudio data={data} onDataChange={setData} storyId={selectedStoryId ?? data.stories[0]?.id ?? null}/>}
           {section === "previewTesting" && <PreviewTestingStudio data={data} onDataChange={setData} storyId={selectedStoryId ?? data.stories[0]?.id ?? null}/>}
-          {section === "assistant" && <Assistant data={selectedStory ? { ...data, chats: data.chats.filter(chat => chat.storyId === selectedStory.id), memories: (data.memories ?? []).filter(memory => memory.storyId === selectedStory.id), assets: (data.assets ?? []).filter(asset => asset.storyId === selectedStory.id || !asset.storyId) } : data} onDataChange={setData}/>} 
+          {section === "assistant" && <Assistant data={selectedStory ? { ...data, chats: data.chats.filter(chat => chat.storyId === selectedStory.id), memories: (data.memories ?? []).filter(memory => memory.storyId === selectedStory.id), assets: (data.assets ?? []).filter(asset => asset.storyId === selectedStory.id || !asset.storyId) } : data} onDataChange={setData} storyId={selectedStory?.id ?? null}/>} 
           {section === "aiWorkbench" && <AIWorkbench data={selectedStory ? { ...data, memories: (data.memories ?? []).filter(memory => memory.storyId === selectedStory.id), chats: data.chats.filter(chat => chat.storyId === selectedStory.id) } : data} onDataChange={setData} storyId={selectedStoryId ?? data.stories[0]?.id ?? null} onStoryChange={setSelectedStoryId} universeId={selectedStory?.activeUniverseId ?? (data.universes ?? []).find(item => item.storyId === (selectedStoryId ?? data.stories[0]?.id) && item.kind === "canon")?.id ?? ""}/> }
           {section === "settings" && <SettingsPage onExport={() => exportBackup(data)} onImport={(file) => { const reader = new FileReader(); reader.onload = () => { try { const parsed = JSON.parse(String(reader.result)); if (!parsed || !Array.isArray(parsed.stories) || !Array.isArray(parsed.characters) || !Array.isArray(parsed.notes)) throw new Error("Неверный формат"); setData({ ...parsed, chats: Array.isArray(parsed.chats) ? parsed.chats : [], trash: Array.isArray(parsed.trash) ? parsed.trash : [], notes: parsed.notes.map((n: Note) => ({ ...n, kind: n.kind ?? (n.category === "Идея" ? "idea" : "note") })) }); alert("Резервная копия успешно импортирована."); } catch { alert("Не удалось импортировать файл. Выбери резервную копию Story Studio в формате JSON."); } }; reader.readAsText(file); }} onReset={() => { if (confirm("Вернуть демонстрационные данные? Текущие данные будут заменены.")) setData((awaitlessInitial())); }}/>}
         </div>
