@@ -5,6 +5,7 @@ import CloudWorkspace from "./CloudWorkspace";
 import "./cloud.css";
 import "./styles.css";
 import "./workspace-layout.css";
+import "./visual-polish.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
