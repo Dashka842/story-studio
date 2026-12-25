@@ -35,7 +35,7 @@ const presets: Array<{ name: string; visible: string[] }> = [
 
 function uid() { return Math.random().toString(36).slice(2, 10); }
 
-export default function StudioWorkspace({ data, storyId, onDataChange, onNewNote, onEditNote }: Props) {
+export default function StudioWorkspace({ data, storyId, onDataChange, onStoryChange, onNewNote, onEditNote }: Props) {
   const [view, setView] = useState<View>("overview");
   const [search, setSearch] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
@@ -74,12 +74,12 @@ export default function StudioWorkspace({ data, storyId, onDataChange, onNewNote
 
   const filteredNotes = storyNotes.filter(note => Boolean(note.archivedAt) === showArchived && (note.title + " " + note.text + " " + note.category).toLowerCase().includes(search.toLowerCase()));
   const globalResults = search.trim() ? [
-    ...data.notes.filter(item => (item.title + " " + item.text).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "note", label: item.title, detail: "Заметка или идея" })),
-    ...characters.filter(item => (item.name + " " + item.role).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "character", label: item.name, detail: "Персонаж" })),
-    ...entities.filter(item => (item.title + " " + item.typeId).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "entity", label: item.title, detail: "Сущность мира" })),
-    ...scenes.filter(item => (item.title + " " + item.body).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "scene", label: item.title, detail: "Сцена" })),
-    ...events.filter(item => (item.title + " " + (item.description ?? "")).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "event", label: item.title, detail: "Событие хронологии" })),
-    ...assets.filter(item => item.name.toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, type: "asset", label: item.name, detail: "Файл или изображение" }))
+    ...data.notes.filter(item => (item.title + " " + item.text).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, storyId: item.storyId, type: "note", label: item.title, detail: "Заметка или идея" })),
+    ...data.characters.filter(item => (item.name + " " + item.role).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, storyId: item.storyId, type: "character", label: item.name, detail: "Персонаж" })),
+    ...(data.entities ?? []).filter(item => (item.title + " " + item.typeId).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, storyId: item.storyId, type: "entity", label: item.title, detail: "Сущность мира" })),
+    ...(data.scenes ?? []).filter(item => (item.title + " " + item.body).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, storyId: item.storyId, type: "scene", label: item.title, detail: "Сцена" })),
+    ...(data.timelineEvents ?? []).filter(item => (item.title + " " + (item.description ?? "")).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, storyId: item.storyId, type: "event", label: item.title, detail: "Событие хронологии" })),
+    ...(data.assets ?? []).filter(item => item.name.toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, storyId: item.storyId, type: "asset", label: item.name, detail: "Файл или изображение" }))
   ].slice(0, 10) : [];
   function openSearchResult(result: { id: string; type: string }) {
     if (result.type === "note") { const note = data.notes.find(item => item.id === result.id); if (note) { setView("ideas"); onEditNote(note); } }
@@ -160,7 +160,7 @@ export default function StudioWorkspace({ data, storyId, onDataChange, onNewNote
     </div>
     {search.trim() && <div className="studio-search-results">{globalResults.length ? globalResults.map(result => <button key={result.type + result.id} onClick={() => openSearchResult(result)}><b>{result.label}</b><small>{result.detail}</small></button>) : <p>Совпадений не найдено.</p>}</div>}
     {showSettings && <div className="studio-layout-settings"><div><b>Раскладки для этой книги</b><small>Выбери рабочий пресет или настрой панели вручную.</small></div><div className="studio-preset-list">{presets.map(item => <button key={item.name} onClick={() => applyPreset(item.name)}>{item.name}</button>)}</div><div className="studio-panel-toggles">{[["notes","Заметки"],["tasks","Задачи"]].map(([key,label]) => <label key={key}><input type="checkbox" checked={visible(key)} onChange={event => saveLayout({ [key]: { visible: event.target.checked } })}/>{label}</label>)}</div><label className="studio-width-control">Ширина основной панели <input type="range" min="45" max="78" value={panelState.main?.width ?? 60} onChange={event => saveLayout({ main: { visible: true, width: Number(event.target.value) } })}/><b>{panelState.main?.width ?? 60}%</b></label><button className="icon-button" onClick={() => setShowSettings(false)} aria-label="Закрыть настройки"><X size={15}/></button></div>}
-    <div className="studio-columns" style={{ gridTemplateColumns: visible("notes") && visible("tasks") ? `minmax(0, ${panelState.main?.width ?? 60}fr) minmax(185px, 1fr) minmax(185px, 1fr)` : visible("notes") || visible("tasks") ? `minmax(0, ${panelState.main?.width ?? 68}fr) minmax(220px, 1fr)` : "minmax(0, 1fr)" }}>
+    <div className="studio-columns" style={{ gridTemplateColumns: visible("notes") && visible("tasks") ? `minmax(0, ${(panelState.main?.width ?? 60) / 10}fr) minmax(185px, 1fr) minmax(185px, 1fr)` : visible("notes") || visible("tasks") ? `minmax(0, ${(panelState.main?.width ?? 68) / 10}fr) minmax(220px, 1fr)` : "minmax(0, 1fr)" }}>
       <section className="studio-main-panel" style={{ "--studio-main-width": `${panelState.main?.width ?? 68}%` } as CSSProperties}>
         {view === "overview" && <div className="studio-overview">
           <div className="studio-stat-grid"><div><span>Сцены</span><b>{scenes.length}</b><small>{scenes.filter(item => item.status === "ready").length} готовы</small></div><div><span>Слова</span><b>{wordCount.toLocaleString("ru-RU")}</b><small>в сценах книги</small></div><div><span>Персонажи</span><b>{characters.length}</b><small>{entities.length} сущностей мира</small></div><div><span>Задачи</span><b>{doneTasks}/{tasks.length}</b><small>выполнено</small></div></div>
