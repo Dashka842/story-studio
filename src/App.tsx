@@ -11,8 +11,8 @@ import AssetsLibrary from "./AssetsLibrary";
 import StudioWorkspace from "./StudioWorkspace";
 import ImportExportStudio from "./ImportExportStudio";
 import PreviewTestingStudio from "./PreviewTestingStudio";
-import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
-import { exportBackup, exportRecoveryCopy, hasRecoveryCopy, loadData, loadDataAsync, saveDataAsync } from "./storage";
+import type { StudioData, Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
+import { exportBackup, exportRecoveryCopy, hasRecoveryCopy, loadData, loadDataAsync, parseBackup, saveDataAsync } from "./storage";
 import { loadWorkspacePreferences, saveWorkspacePreferences } from "./workspaceState";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "studio" | "assets" | "publishing" | "previewTesting" | "assistant" | "aiWorkbench" | "settings";
@@ -733,7 +733,7 @@ export default function App() {
             <div className="panel book-settings-panel"><StoryForm initial={selectedStory} onSave={form => setData(prev => ({ ...prev, stories: prev.stories.map(story => story.id === selectedStory.id ? { ...story, ...form, updatedAt: new Date().toISOString() } : story) }))} onCancel={() => navigateBookSection("book")}/></div>
             <div className="panel book-settings-info"><h3>Изоляция проекта</h3><p>Персонажи, сцены, заметки, материалы мира, связи, альтернативы и чаты ИИ остаются привязаны к этой книге. Общие идеи и заметки находятся в библиотеке и не переносятся сюда автоматически.</p></div>
           </section>}
-          {section === "settings" && !selectedStory && <SettingsPage onExport={() => exportBackup(data)} onImport={(file) => { const reader = new FileReader(); reader.onload = () => { try { const parsed = JSON.parse(String(reader.result)); if (!parsed || !Array.isArray(parsed.stories) || !Array.isArray(parsed.characters) || !Array.isArray(parsed.notes)) throw new Error("Неверный формат"); setData({ ...parsed, chats: Array.isArray(parsed.chats) ? parsed.chats : [], trash: Array.isArray(parsed.trash) ? parsed.trash : [], notes: parsed.notes.map((n: Note) => ({ ...n, kind: n.kind ?? (n.category === "Идея" ? "idea" : "note") })) }); alert("Резервная копия успешно импортирована."); } catch { alert("Не удалось импортировать файл. Выбери резервную копию Story Studio в формате JSON."); } }; reader.readAsText(file); }} onReset={() => { if (confirm("Вернуть демонстрационные данные? Текущие данные будут заменены.")) setData((awaitlessInitial())); }}/>}
+          {section === "settings" && !selectedStory && <SettingsPage data={data} onExport={() => exportBackup(data)} onRestore={setData} onReset={() => { if (confirm("Вернуть демонстрационные данные? Текущие данные будут заменены.")) setData((awaitlessInitial())); }}/>}
         </div>
       </main>
 
@@ -1261,8 +1261,56 @@ function Placeholder({ icon: Icon, title, description, detail }: { icon: typeof 
 function EmptyState({ title, text }: { title: string; text: string }) {
   return <div className="empty-state"><div><BookOpen size={23}/></div><h3>{title}</h3><p>{text}</p></div>;
 }
-function SettingsPage({ onExport, onImport, onReset }: { onExport: () => void; onImport: (file: File) => void; onReset: () => void }) {
-  return <><PageHeading eyebrow="ПАРАМЕТРЫ СТУДИИ" title="Настройки" description="Управление данными и рабочим пространством."/><div className="settings-list"><div className="settings-row"><div><b>Резервная копия</b><p>Скачать все истории, персонажей и заметки в JSON.</p></div><div className="settings-actions"><button className="secondary-button" onClick={onExport}>Экспортировать данные</button><label className="secondary-button import-button">Импортировать JSON<input type="file" accept="application/json,.json" onChange={e => { const file=e.target.files?.[0]; if(file) onImport(file); e.currentTarget.value=""; }}/></label></div></div><div className="settings-row"><div><b>Демонстрационные данные</b><p>Вернуть начальный пример Story Studio.</p></div><button className="secondary-button danger-button" onClick={onReset}>Сбросить данные</button></div><div className="settings-row"><div><b>Хранение</b><p>Сейчас данные сохраняются в локальном хранилище этого браузера.</p></div><span className="local-badge">Локально</span></div></div></>;
+function SettingsPage({ data, onExport, onRestore, onReset }: { data: StudioData; onExport: () => void; onRestore: (data: StudioData) => void; onReset: () => void }) {
+  const [preview, setPreview] = useState<StudioData | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
+
+  async function inspectBackup(file: File) {
+    setReading(true);
+    setPreview(null);
+    setError("");
+    setFileName(file.name);
+    try {
+      const text = await file.text();
+      const parsed = parseBackup(JSON.parse(text));
+      setPreview(parsed);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось прочитать резервную копию.");
+    } finally {
+      setReading(false);
+    }
+  }
+
+  function restoreBackup() {
+    if (!preview) return;
+    const confirmed = window.confirm("Восстановить эту резервную копию? Текущее рабочее пространство будет заменено на всех синхронизированных устройствах.");
+    if (!confirmed) return;
+    onRestore(preview);
+    setPreview(null);
+    setFileName("");
+    setError("");
+  }
+
+  const counts = preview ? [
+    ["Книги", preview.stories.length],
+    ["Персонажи", preview.characters.length],
+    ["Сцены", preview.scenes?.length ?? 0],
+    ["Материалы мира", preview.entities?.length ?? 0],
+    ["Заметки", preview.notes.length],
+    ["Чаты ИИ", preview.chats.length]
+  ] : [];
+
+  return <><PageHeading eyebrow="ПАРАМЕТРЫ СТУДИИ" title="Настройки" description="Управление данными и рабочим пространством."/>
+    <div className="settings-list">
+      <div className="settings-row"><div><b>Резервная копия</b><p>Экспортируй всю мастерскую или восстанови её из JSON. Перед заменой данных можно проверить содержимое копии.</p></div><div className="settings-actions"><button className="secondary-button" onClick={onExport}>Экспортировать данные</button><label className="secondary-button import-button">{reading ? "Проверяем файл…" : "Выбрать JSON"}<input type="file" accept="application/json,.json" disabled={reading} onChange={event => { const file=event.target.files?.[0]; if(file) void inspectBackup(file); event.currentTarget.value=""; }}/></label></div></div>
+      {error && <div className="settings-row"><div><b>Не удалось проверить копию</b><p role="alert">{error}</p></div><button className="secondary-button" onClick={() => setError("")}>Закрыть</button></div>}
+      {preview && <div className="settings-row backup-preview"><div><b>Проверенная копия: {fileName}</b><p>Версия схемы: {preview.schemaVersion ?? "старая"} · Размер файла: {(new Blob([JSON.stringify(preview)]).size / 1024).toFixed(1)} КБ</p><p>{counts.map(([label, count]) => label + ": " + count).join(" · ")}</p><p>Восстановление заменит текущие данные и отправит новую версию в облако после сохранения.</p></div><div className="settings-actions"><button className="secondary-button danger-button" onClick={restoreBackup}>Восстановить копию</button><button className="secondary-button" onClick={() => {setPreview(null);setFileName("");}}>Отмена</button></div></div>}
+      <div className="settings-row"><div><b>Демонстрационные данные</b><p>Вернуть начальный пример Story Studio.</p></div><button className="secondary-button danger-button" onClick={onReset}>Сбросить данные</button></div>
+      <div className="settings-row"><div><b>Хранение</b><p>Основная копия хранится в IndexedDB этого браузера. При входе в аккаунт мастерская синхронизируется с личным облачным пространством Supabase.</p></div><span className="local-badge">Локально + облако</span></div>
+    </div>
+  </>;
 }
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
