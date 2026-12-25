@@ -54,6 +54,20 @@ grant select on public.workspace_revisions to authenticated;
 grant select, insert, update, delete on public.workspace_backup_preferences to authenticated;
 grant select, insert, update, delete on public.workspace_devices to authenticated;
 
+create or replace function public.ensure_workspace_backup_preferences()
+returns trigger language plpgsql security definer set search_path = public
+as $
+begin
+  insert into public.workspace_backup_preferences(user_id) values (new.user_id)
+  on conflict (user_id) do nothing;
+  return new;
+end;
+$;
+drop trigger if exists user_workspaces_default_backup_preferences on public.user_workspaces;
+create trigger user_workspaces_default_backup_preferences
+  after insert on public.user_workspaces
+  for each row execute function public.ensure_workspace_backup_preferences();
+
 create or replace function public.capture_workspace_revision()
 returns trigger language plpgsql security definer set search_path = public
 as $$
@@ -127,10 +141,10 @@ begin
     values (v_row.user_id, v_row.workspace, 'scheduled', 'Автоматическая резервная копия',
             octet_length(v_row.workspace::text));
     delete from public.workspace_revisions
-      where user_id = v_row.user_id and revision_kind in ('scheduled','change')
+      where user_id = v_row.user_id and revision_kind = 'scheduled'
         and id not in (
           select id from public.workspace_revisions
-          where user_id = v_row.user_id and revision_kind in ('scheduled','change')
+          where user_id = v_row.user_id and revision_kind = 'scheduled'
           order by created_at desc limit v_row.retention_count
         );
     v_count := v_count + 1;
