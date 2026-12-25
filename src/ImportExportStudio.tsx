@@ -72,7 +72,8 @@ function classifyHeading(raw: string): LocalSection["kind"] | null {
   if(/^(персонажи|герои|действующие лица|character(?:s)?)\b/.test(h)) return "characters";
   if(/^(локации|места|география|locations?|places?)\b/.test(h)) return "locations";
   if(/^(оригинал|оригинальное произведение|канон оригинала|анимация внутри мира|original work)\b/.test(h)) return "original";
-  if(/^(название|жанр|основа|концепция|аннотация|основная история|сеттинг|правила мира|завязка|сюжет|хронология|сцены|пролог|эпилог|глава|часть|сценарий|маршруты|финалы|заметки|идеи|организации|предметы|отношения|связи)\b/.test(h)) return "scenes";
+  if(/^(организации|предметы|артефакты|объекты|правила мира|organizations?|items?|artifacts?|world rules)\b/.test(h)) return "entities";
+  if(/^(название|жанр|основа|концепция|аннотация|основная история|сеттинг|завязка|сюжет|хронология|сцены|пролог|эпилог|глава|часть|сценарий|маршруты|финалы|заметки|идеи|отношения|связи)\b/.test(h)) return "scenes";
   return null;
 }
 function isLikelyHeading(line: string) {
