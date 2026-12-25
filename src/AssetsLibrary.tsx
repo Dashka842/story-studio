@@ -20,10 +20,11 @@ export default function AssetsLibrary({ data, storyId, onDataChange }: Props) {
     for (const file of Array.from(files)) {
       const isImage = file.type.startsWith("image/");
       const isText = /^(text\/|application\/(json|xml))/.test(file.type) || /\.(txt|md|csv|json|xml)$/i.test(file.name);
-      if (!isImage && !isText) { setError("Пока поддерживаются изображения и текстовые файлы TXT, MD, CSV, JSON, XML. PDF и DOCX добавим отдельным импортёром."); continue; }
+      if (!isImage && !isText) { setError("Пока поддерживаются изображения PNG, JPEG, WebP и текстовые файлы TXT, MD, CSV, JSON, XML. PDF и DOCX добавим отдельным импортёром."); continue; }
+      if (isImage && !["image/png","image/jpeg","image/webp"].includes(file.type)) { setError("Для передачи изображений ИИ пока поддерживаются PNG, JPEG и WebP."); continue; }
       if (file.size > (isImage ? 700 * 1024 : 180 * 1024)) { setError(isImage ? "Изображение больше 700 КБ. Уменьши его перед загрузкой." : "Текстовый файл больше 180 КБ."); continue; }
       const currentSize = (data.assets ?? []).reduce((total, item) => total + item.size, 0);
-      if (currentSize + file.size > 3_500 * 1024) { setError("Локальная библиотека ограничена 3,5 МБ, чтобы не переполнить хранилище браузера. Удали ненужные файлы или уменьши изображения."); continue; }
+      if (currentSize + file.size > 2_500 * 1024) { setError("Локальная библиотека ограничена 2,5 МБ, чтобы не переполнить хранилище браузера. Удали ненужные файлы или уменьши изображения."); continue; }
       const reader = new FileReader();
       reader.onload = () => {
         const asset: StudioAsset = { id: "asset-" + Date.now() + "-" + Math.random().toString(36).slice(2,7), storyId: storyId ?? undefined, name: file.name, mimeType: file.type || "text/plain", size: file.size, dataUrl: isImage ? String(reader.result) : undefined, textContent: isText ? String(reader.result).slice(0, 120000) : undefined, tags: [], createdAt: new Date().toISOString() };
@@ -50,7 +51,7 @@ export default function AssetsLibrary({ data, storyId, onDataChange }: Props) {
 
   return <section className="assets-library">
     <div className="assistant-heading"><div><div className="eyebrow">ВИЗУАЛЬНЫЕ МАТЕРИАЛЫ КНИГИ</div><h1>Файлы и визуальный соавтор</h1><p>Храни референсы, иллюстрации и текстовые материалы рядом с книгой. Файлы сохраняются локально в этом браузере.</p></div>
-      <label className="primary-button asset-upload-button"><Paperclip size={15}/> Добавить файлы<input type="file" multiple accept="image/*,.txt,.md,.csv,.json,.xml" onChange={event => { void addFiles(event.target.files); event.currentTarget.value = ""; }}/></label>
+      <label className="primary-button asset-upload-button"><Paperclip size={15}/> Добавить файлы<input type="file" multiple accept="image/png,image/jpeg,image/webp,.txt,.md,.csv,.json,.xml" onChange={event => { void addFiles(event.target.files); event.currentTarget.value = ""; }}/></label>
     </div>
     {error && <div className="assistant-error">{error}</div>}
     <div className="assets-grid">
