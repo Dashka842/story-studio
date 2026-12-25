@@ -142,6 +142,9 @@ export type TextComment = {
   status: "open" | "resolved" | "rejected"; visibility: "private" | "shared";
   parentId?: string; authorLabel?: string; createdAt: string;
 };
+export type StudioAsset = { id: string; storyId?: string; name: string; mimeType: string; size: number; dataUrl?: string; textContent?: string; description?: string; tags: string[]; createdAt: string; linkedEntityId?: string; linkedSceneId?: string; };
+export type AIActionProposal = { id: string; storyId?: string; chatId?: string; name: string; args: Record<string, unknown>; status: "proposed" | "approved" | "rejected" | "undone"; createdAt: string; reviewedAt?: string; summary: string; };
+
 export type PublicationSnapshot = {
   id: string; storyId: string; universeId?: string; name: string;
   channel: "local" | "hosted" | "external"; status: "draft" | "published" | "unpublished";
@@ -214,7 +217,7 @@ export type StudioData = {
   calendars?: CalendarDefinition[];
   timelineEvents?: TimelineEvent[];
   knowledgeClaims?: KnowledgeClaim[];
-  memories?: MemoryEntry[];
+  memories?: MemoryEntry[];\n  assets?: StudioAsset[];\n  aiActionHistory?: AIActionProposal[];
   aiSettings?: AISettings;
   comments?: TextComment[];
   publications?: PublicationSnapshot[];
