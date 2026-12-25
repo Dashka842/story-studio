@@ -427,7 +427,8 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       const plan:ImportPlan={
         summary:String(parsed.summary??"Структурированный разбор исходного файла."),
         storyTitle:typeof parsed.storyTitle==="string"?parsed.storyTitle.trim():undefined,
-        storyDescription:typeof parsed.storyDescription==="string"?parsed.storyDescription.trim():undefined,\n        storyGenre:typeof parsed.storyGenre==="string"?parsed.storyGenre.trim():undefined,
+        storyDescription:typeof parsed.storyDescription==="string"?parsed.storyDescription.trim():undefined,
+        storyGenre:typeof parsed.storyGenre==="string"?parsed.storyGenre.trim():undefined,
         originalWork:parsed.originalWork&&typeof parsed.originalWork.title==="string"?parsed.originalWork:undefined,
         characters:Array.isArray(parsed.characters)?Array.from(new Map(parsed.characters.filter(x=>x&&typeof x.name==="string"&&x.name.trim()).map(x=>[x.name.trim().toLocaleLowerCase(),{...x,name:x.name.trim()}])).values()):[],
         entities:Array.isArray(parsed.entities)?parsed.entities.filter(x=>x&&typeof x.title==="string"):[],
@@ -582,7 +583,8 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
                 {preview.importPlan ? (
                   <>
                     <div className="import-proposals">
-                      {preview.importPlan.storyTitle && <span>Название книги: {preview.importPlan.storyTitle}</span>}\n                      {preview.importPlan.storyDescription && <span>Описание книги: {preview.importPlan.storyDescription}</span>}\n                      {preview.importPlan.storyGenre && <span>Жанр: {preview.importPlan.storyGenre}</span>}
+                      {preview.importPlan.storyTitle && <span>Название книги: {preview.importPlan.storyTitle}</span>}
+                      {preview.importPlan.storyDescription && <span>Описание книги: {preview.importPlan.storyDescription}</span>}\n                      {preview.importPlan.storyGenre && <span>Жанр: {preview.importPlan.storyGenre}</span>}
                       {preview.importPlan.originalWork && <span>Оригинал: {preview.importPlan.originalWork.title}</span>}
                       <span>{preview.importPlan.characters.length} персонажей</span>
                       <span>{preview.importPlan.entities.length} сущностей мира</span>
