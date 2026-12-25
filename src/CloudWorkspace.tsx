@@ -55,7 +55,7 @@ export default function CloudWorkspace({ children }: Props) {
       }
     });
     const onSync = (event: Event) => {
-      const detail = (event as CustomEvent<{status?: string; message?: string; data?: StudioData}>).detail;
+      const detail = (event as CustomEvent<{status?: string; message?: string; data?: StudioData; updatedAt?: string}>).detail;
       if (detail?.status === "synced") {
         setSyncStatus("synced");
         if (detail.data) lastSyncedData.current = detail.data;
