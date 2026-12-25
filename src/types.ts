@@ -24,6 +24,8 @@ export type Character = {
   goals?: string;
   fears?: string;
   secrets?: string;
+  /** Author-defined character attributes; values are stored with the character. */
+  customFields?: CustomEntityField[];
   avatarImage?: string;
   /** Universe where this character version belongs; missing means legacy canon. */
   universeId?: string;

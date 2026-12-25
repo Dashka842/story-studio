@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bot, Send, Sparkles, User, RotateCcw, AlertCircle, Paperclip } from "lucide-react";
-import type { StudioData } from "./types";
+import type { CustomEntityField, StudioData } from "./types";
 import { collectContextMaterials, selectContextMaterials } from "./aiContext";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -85,6 +85,27 @@ function FormattedMessage({ content }: { content: string }) {
   return <div className="message-markdown">{blocks}</div>;
 }
 
+function normalizeCharacterCustomFields(input: unknown, existing: CustomEntityField[] = []): CustomEntityField[] {
+  let parsed = input;
+  if (typeof parsed === "string") { try { parsed = JSON.parse(parsed); } catch { return existing; } }
+  if (!Array.isArray(parsed)) return existing;
+  const validTypes = ["text","longText","number","date","boolean","select"] as const;
+  const result = [...existing];
+  for (const raw of parsed) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const name = typeof item.name === "string" ? item.name.trim() : "";
+    if (!name) continue;
+    const type = validTypes.includes(item.type as typeof validTypes[number]) ? item.type as CustomEntityField["type"] : "text";
+    const options = Array.isArray(item.options) ? item.options.filter((value): value is string => typeof value === "string").slice(0,40) : undefined;
+    const value = type === "boolean" ? Boolean(item.value) : type === "number" ? (typeof item.value === "number" && Number.isFinite(item.value) ? item.value : 0) : typeof item.value === "string" || typeof item.value === "number" ? item.value : "";
+    const index = result.findIndex(field => field.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase());
+    const field: CustomEntityField = { id: index >= 0 ? result[index].id : "ai-field-" + Date.now() + "-" + result.length, name, type, value, ...(options ? {options} : {}) };
+    if (index >= 0) result[index] = {...result[index],...field}; else result.push(field);
+  }
+  return result;
+}
+
 export default function Assistant({ data, onDataChange, storyId = null }: { data: StudioData; onDataChange: (next: StudioData | ((prev: StudioData) => StudioData)) => void; storyId?: string | null }) {
   const [activeId, setActiveId] = useState(data.chats[0]?.id ?? "");
   const [draft, setDraft] = useState("");
@@ -157,7 +178,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       selectedStory: story ? { title: story.title, genre: story.genre, description: story.description } : null,
       activeUniverseId: storyUniverseId,
       activeScene: activeScene ? { id: activeScene.id, title: activeScene.title, chapter: activeScene.chapter, format: activeScene.format, status: activeScene.status } : null,
-      mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: [activeProfile?.instructions, aiSettings.profileInstructions, "Если автор явно просит изменить существующий материал книги или создать запись, не ограничивайся обещанием в тексте: подготовь структурированное предложение действия для поддерживаемых типов (персонаж, заметка, сцена, событие хронологии). Для изменения используй точный id из переданного контекста и передавай только те поля, которые нужно изменить. Не выдумывай id и не меняй канон без явного указания. Любое изменение сначала показывается автору в предпросмотре и применяется только после подтверждения."].filter(Boolean).join("\n\n"), allowedActions: aiSettings.mode === "executor" ? ["propose_memory", "create_character", "update_character", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"] : [], generation: { temperature: aiSettings.temperature ?? 0.75, maxOutputTokens: aiSettings.maxOutputTokens ?? 4096 },
+      mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: [activeProfile?.instructions, aiSettings.profileInstructions, "Если автор явно просит изменить существующий материал книги или создать запись, подготовь структурированное предложение действия для поддерживаемых типов. Для персонажей разрешено создавать новые пользовательские поля: передавай customFields как массив объектов {name,type,value,options?}; поддерживаемые type: text, longText, number, date, boolean, select. При обновлении передавай только новые/изменённые customFields; приложение объединит их с существующими по имени и сохранит остальные. Не выдумывай значения и не меняй неизвестные факты. Для изменения используй точный id из контекста. Не меняй канон без явного указания. Любое изменение сначала показывается автору в предпросмотре и применяется только после подтверждения."].filter(Boolean).join("\n\n"), allowedActions: aiSettings.mode === "executor" ? ["propose_memory", "create_character", "update_character", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"] : [], generation: { temperature: aiSettings.temperature ?? 0.75, maxOutputTokens: aiSettings.maxOutputTokens ?? 4096 },
       stories: activeChat.storyId ? data.stories.filter(item => item.id === activeChat.storyId) : data.stories,
       characters: data.characters.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id) && inContextUniverse(item)),
       notes: data.notes.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id)),
@@ -247,6 +268,16 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
     if (!["propose_memory", "create_character", "update_character", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"].includes(name)) { setError("Это действие не входит в разрешённый список. Ничего не изменено."); setPendingAction(null); return; }
     if ((data.aiSettings?.confirmationLevel ?? "important") === "all" || name.startsWith("update_")) { if (!confirm("Подтвердить изменение материалов Story Studio?")) return; }
     const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
+    if ((name === "create_character" || name === "update_character") && typeof args.customFields === "string") {
+      try {
+        const parsed = JSON.parse(args.customFields);
+        if (!Array.isArray(parsed)) throw new Error("Ожидается массив полей.");
+        args.customFields = parsed;
+      } catch {
+        setError("Не удалось прочитать пользовательские поля. Проверь JSON в предпросмотре; изменения не применены.");
+        return;
+      }
+    }
     const createdId = "ai-record-" + Date.now();
     const activeStoryForAction = data.stories.find(item => item.id === activeChat?.storyId);
     const activeUniverseForAction = (data.universes ?? []).find(item => item.id === activeStoryForAction?.activeUniverseId);
@@ -262,13 +293,13 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
     } else if (name === "create_character") {
       if (!stringValue("name").trim()) { setError("Не удалось создать персонажа: не указано имя."); return; }
       undoMeta = { targetCollection: "characters", createdRecordId: createdId };
-      onDataChange(prev => ({ ...prev, characters: [{ id: createdId, name: stringValue("name"), role: stringValue("role"), universeId: activeStoryForAction?.activeUniverseId, storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : activeChat?.storyId ?? "", traits: stringValue("traits"), notes: stringValue("biography") || stringValue("notes"), appearance: stringValue("appearance"), biography: stringValue("biography") || stringValue("notes"), goals: stringValue("goals"), fears: stringValue("fears"), secrets: stringValue("secrets") }, ...prev.characters] }));
+      onDataChange(prev => ({ ...prev, characters: [{ id: createdId, name: stringValue("name"), role: stringValue("role"), universeId: activeStoryForAction?.activeUniverseId, storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : activeChat?.storyId ?? "", traits: stringValue("traits"), notes: stringValue("biography") || stringValue("notes"), appearance: stringValue("appearance"), biography: stringValue("biography") || stringValue("notes"), goals: stringValue("goals"), fears: stringValue("fears"), secrets: stringValue("secrets"), customFields: normalizeCharacterCustomFields(args.customFields) }, ...prev.characters] }));
     } else if (name === "update_character") {
       const id = stringValue("id");
       const before = data.characters.find(item => item.id === id);
       if (!before) { setError("Не удалось найти персонажа для изменения. Ничего не сохранено."); return; }
       if (isInheritedCanonRecord(before)) { setError("Этот персонаж наследуется из канона. Создай override в редакторе альтернативы, чтобы ИИ не изменил каноническую версию."); return; }
-      const after = { ...before, name: stringValue("name") || before.name, role: stringValue("role") || before.role, traits: stringValue("traits") || before.traits, notes: stringValue("biography") || stringValue("notes") || before.notes, appearance: args.appearance === undefined ? before.appearance : stringValue("appearance"), biography: args.biography === undefined ? before.biography : stringValue("biography"), goals: args.goals === undefined ? before.goals : stringValue("goals"), fears: args.fears === undefined ? before.fears : stringValue("fears"), secrets: args.secrets === undefined ? before.secrets : stringValue("secrets") };
+      const after = { ...before, name: stringValue("name") || before.name, role: stringValue("role") || before.role, traits: stringValue("traits") || before.traits, notes: stringValue("biography") || stringValue("notes") || before.notes, appearance: args.appearance === undefined ? before.appearance : stringValue("appearance"), biography: args.biography === undefined ? before.biography : stringValue("biography"), goals: args.goals === undefined ? before.goals : stringValue("goals"), fears: args.fears === undefined ? before.fears : stringValue("fears"), secrets: args.secrets === undefined ? before.secrets : stringValue("secrets"), customFields: args.customFields === undefined ? before.customFields : normalizeCharacterCustomFields(args.customFields, before.customFields ?? []) };
       undoMeta = { targetCollection: "characters", targetId: id, beforeSnapshot: before, afterSnapshot: after };
       onDataChange(prev => ({ ...prev, characters: prev.characters.map(item => item.id === id ? after : item) }));
     } else if (name === "create_note") {
@@ -400,12 +431,12 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
                     : actionName.endsWith("_timeline_event") ? (data.timelineEvents ?? []).find(item => item.id === pendingAction.args.id) : undefined;
                   const targetRecord = target as unknown as Record<string, unknown> | undefined;
                   const oldValue = targetRecord ? (targetRecord[key] ?? (key === "biography" ? targetRecord.notes : undefined)) : undefined;
-                  const labels: Record<string,string> = { id:"ID записи", name:"Имя", title:"Название", role:"Роль", traits:"Черты", biography:"Биография", notes:"Заметки", appearance:"Внешность", goals:"Цели", fears:"Страхи", secrets:"Секреты", text:"Текст заметки", category:"Категория", storyId:"Книга", body:"Содержимое сцены", format:"Формат", chapter:"Глава", tags:"Теги", description:"Описание", dateValue:"Дата", datePrecision:"Точность даты", endDateValue:"Конечная дата", content:"Содержание памяти", kind:"Тип записи", sourceDescription:"Источник" };
+                  const labels: Record<string,string> = { id:"ID записи", name:"Имя", title:"Название", role:"Роль", traits:"Черты", biography:"Биография", notes:"Заметки", appearance:"Внешность", goals:"Цели", fears:"Страхи", secrets:"Секреты", customFields:"Собственные поля (JSON)", text:"Текст заметки", category:"Категория", storyId:"Книга", body:"Содержимое сцены", format:"Формат", chapter:"Глава", tags:"Теги", description:"Описание", dateValue:"Дата", datePrecision:"Точность даты", endDateValue:"Конечная дата", content:"Содержание памяти", kind:"Тип записи", sourceDescription:"Источник" };
                   return <div className="assistant-action-change" key={key}>
                     <h3>{labels[key] ?? key}</h3>
                     <div className="assistant-action-change-columns">
                       <div><span>СЕЙЧАС</span><pre>{oldValue === undefined || oldValue === null || oldValue === "" ? (target ? "—" : "Новая запись") : typeof oldValue === "string" ? oldValue : JSON.stringify(oldValue, null, 2)}</pre></div>
-                      <label><span>ПРЕДЛАГАЕТ ИИ</span>{typeof value === "string" && key !== "id" ? <textarea rows={Math.min(10,Math.max(3,value.split("\n").length))} value={value} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : <pre>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>}</label>
+                      <label><span>ПРЕДЛАГАЕТ ИИ</span>{(typeof value === "string" && key !== "id") || key === "customFields" ? <textarea rows={Math.min(12,Math.max(4,(typeof value === "string" ? value : JSON.stringify(value,null,2)).split("\n").length))} value={typeof value === "string" ? value : JSON.stringify(value,null,2)} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : <pre>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>}</label>
                     </div>
                   </div>;
                 })}
