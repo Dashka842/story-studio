@@ -271,7 +271,22 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       const story=data.stories.find(item=>item.id===targetStory);
       const universeId=story?.activeUniverseId??(data.universes??[]).find(item=>item.storyId===targetStory&&item.kind==="canon")?.id;
       const newCharacters=plan.characters.filter(item=>!data.characters.some(existing=>existing.storyId===targetStory&&existing.name.trim().toLocaleLowerCase()===item.name.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,name:item.name.trim(),role:item.role??"Не указана",appearance:item.appearance??"",traits:item.traits??"",biography:item.biography??"",goals:item.goals??"",fears:item.fears??"",secrets:item.secrets??"",notes:"Импортировано из «"+preview.name+"». Сверено с исходным материалом."}));
-      const allEntitySeeds=[...plan.characters.map(item=>({type:"Персонаж",title:item.name,description:[item.role,item.biography,item.traits].filter(Boolean).join("\n\n"),fields:{role:item.role??"",appearance:item.appearance??"",traits:item.traits??"",biography:item.biography??"",goals:item.goals??"",fears:item.fears??"",secrets:item.secrets??"},tags:["импорт","персонаж"]})),...plan.entities];
+      const characterSeeds = plan.characters.map(item => ({
+        type: "Персонаж",
+        title: item.name,
+        description: [item.role, item.biography, item.traits].filter(Boolean).join(String.fromCharCode(10, 10)),
+        fields: {
+          role: item.role ?? "",
+          appearance: item.appearance ?? "",
+          traits: item.traits ?? "",
+          biography: item.biography ?? "",
+          goals: item.goals ?? "",
+          fears: item.fears ?? "",
+          secrets: item.secrets ?? ""
+        },
+        tags: ["импорт", "персонаж"]
+      }));
+      const allEntitySeeds = [...characterSeeds, ...plan.entities];
       const typeNames=[...new Set(allEntitySeeds.map(item=>item.type||"Другое"))];
       const typeIds=new Map<string,string>();
       const newTypes=typeNames.filter(name=>!(data.entityTypes??[]).some(item=>item.storyId===targetStory&&item.name.toLocaleLowerCase()===name.toLocaleLowerCase())).map(name=>{const id=uid();typeIds.set(name,id);return{id,name,storyId:targetStory,description:"Тип создан при структурированном импорте.",schemaVersion:1,fields:[],createdAt:now,updatedAt:now};});
