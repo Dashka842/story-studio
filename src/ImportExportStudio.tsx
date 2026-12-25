@@ -122,17 +122,17 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
   const scenes:Array<{title:string;body:string;chapter?:string;format?:"prose"|"script"|"interactive"}>=[];
   const notes:Array<{title:string;text:string;category?:string}>=[];
   let originalWork:ImportPlan["originalWork"];
-  const addCharacter=(name:string,description:string)=>{
+  const addCharacter=(name:string,description:string,role?:string)=>{
     const normalized=name.trim().replace(/^[«"']|[»"']$/g,"").replace(/\s+/g," ");
     if(normalized.length<3||normalized.length>90||characters.some(x=>x.name.toLocaleLowerCase("ru-RU")===normalized.toLocaleLowerCase("ru-RU")))return;
-    characters.push({name:normalized,role:description.trim()||"Указан(а) в разделе персонажей",biography:description.trim()||undefined});
+    characters.push({name:normalized,role:role||description.trim()||"Указан(а) в разделе персонажей",biography:description.trim()||undefined});
   };
   for(const section of sections){
     const body=section.body;
     if(!body)continue;
     if(section.kind==="characters"){
-      let active:{name:string;description:string[]}|null=null;
-      const save=()=>{if(active)addCharacter(active.name,active.description.join("\n").trim());active=null;};
+      let active:{name:string;description:string[];role?:string}|null=null;
+      const save=()=>{if(active)addCharacter(active.name,active.description.join("\n").trim(),active.role);active=null;};
       for(const row of body.split("\n")){
         const raw=row.trim();
         if(!raw){if(active)active.description.push("");continue;}
@@ -149,7 +149,7 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
         const explicit=/^(?:[-*•▪️]\s+|\d+[.)]\s+)/.test(raw);
         if(roleLabel||labelledName||(split&&looksLikeName)||(explicit&&looksLikeName)||looksLikeName&&!/[.!?]$/.test(name)){
           save();
-          active={name,description:split?.[2]?[split[2]]:[]};
+          active={name,description:split?.[2]?[split[2]]:[],role:roleLabel?value.slice(0,value.indexOf(":")).trim():undefined};
         }else if(active)active.description.push(raw);
       }
       save();
