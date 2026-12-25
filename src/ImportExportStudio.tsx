@@ -210,14 +210,15 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
       notes.push({title:section.title,text:body,category:section.kind==="metadata"?"Авторская концепция":"Импортированные разделы"});
     }
   }
-  const titleMatch=text.match(/(?:название\s+(?:нашей\s+)?истории|название\s+книги|рабочее\s+название)\s*[:—-]\s*([^\n]+)/i);
-  const genreMatch=text.match(/(?:^|\n)\s*(?:🎭\s*)?жанр\s*[:—-]\s*([^\n]+)/i);
-  const descriptionLine=text.match(/(?:^|\n)\s*(?:описание\s+(?:нашей\s+)?истории|описание\s+книги|аннотация)\s*[:—-]\s*([^\n]+)/i);
+  const metadataText=normalizeLookalikeLetters(text);
+  const titleMatch=metadataText.match(/(?:название\s+(?:нашей\s+)?истории|название\s+книги|рабочее\s+название)\s*[:—-]\s*([^\n]+)/i);
+  const genreMatch=metadataText.match(/(?:^|\n)\s*(?:🎭\s*)?жанр\s*[:—-]\s*([^\n]+)/i);
+  const descriptionLine=metadataText.match(/(?:^|\n)\s*(?:описание\s+(?:нашей\s+)?истории|описание\s+книги|аннотация)\s*[:—-]\s*([^\n]+)/i);
   const descriptionSection=sections.find(section=>/^(?:аннотация|описание(?:\s+истории|\s+книги)?)$/i.test(section.title.trim()));
   const storyDescription=(descriptionLine?.[1]??descriptionSection?.body)?.trim();
   const originalMatch=text.match(/(?:название\s+оригинала|оригинальное\s+произведение)\s*[:—-]\s*([^\n]+)/i);
   if(originalMatch&&!originalWork)originalWork={title:originalMatch[1].trim()};
-  const plan:ImportPlan={summary:"Локальный разбор по структуре документа и явным маркерам. Смысл текста не додумывался.",storyTitle:titleMatch?.[1]?.trim(),storyDescription,storyGenre:genreMatch?.[1]?.trim(),originalWork,characters,entities,relations:[],scenes,timelineEvents:[],knowledgeClaims:[],notes,warnings:[]};
+  const plan:ImportPlan={summary:"Локальный разбор по структуре документа и явным маркерам. Смысл текста не додумывался.",storyTitle:titleMatch?.[1]?.trim().replace(/^[«“”\"]|[»“”\"]$/g,"").trim(),storyDescription,storyGenre:genreMatch?.[1]?.trim(),originalWork,characters,entities,relations:[],scenes,timelineEvents:[],knowledgeClaims:[],notes,warnings:[]};
   if(!sections.some(s=>s.kind!=="notes"))plan.warnings.push("Не найдены узнаваемые структурные заголовки. Исходный текст сохранён без догадок.");
   if(!characters.length)plan.warnings.push("Не удалось выделить карточки персонажей из раздела «Персонажи». Проверь оформление имён в этом разделе.");
   if(!scenes.length)plan.warnings.push("Сцены не созданы: не найдены явные заголовки глав, пролога или эпизодов.");
