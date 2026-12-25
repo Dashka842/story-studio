@@ -284,6 +284,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
   const [replaceBackup,setReplaceBackup]=useState(false);
   const [busy,setBusy]=useState(false);
   const [aiBusy,setAiBusy]=useState(false);
+  const [aiError,setAiError]=useState("");
   const [error,setError]=useState("");
   const [exportScope,setExportScope]=useState<"book"|"scenes"|"characters"|"knowledge"|"timeline">("book");
   const [exportFormat,setExportFormat]=useState("docx");
@@ -316,8 +317,12 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
     finally {setBusy(false);}
   }
   async function analyzeImport() {
-    if(!preview || !preview.text.trim())return;
-    setAiBusy(true);setError("");
+    if(!preview || !preview.text.trim() || aiBusy)return;
+    const sourceName=preview.name;
+    const sourceText=preview.text;
+    setAiBusy(true);setAiError("");setError("");
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),75000);
     try {
       const instructions = `Ты — структурный редактор-архивариус. Твоя задача — НЕ переписывать и НЕ улучшать концепцию автора, а извлечь сведения из присланного материала и разложить их по разделам Story Studio.
 ЖЁСТКИЕ ПРАВИЛА:
@@ -342,7 +347,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
 Включай только содержимое, реально присутствующее в исходном тексте. Для knowledgeClaims: authorTruth — объективная авторская правда; belief — убеждение персонажа; false — заведомая ложь; suspected — подозрение; unknown — неизвестно. readerDisclosure hidden — читателю ещё не раскрыто. Не делай вывод о скрытом знании, если текст его не подтверждает. Максимум 30 персонажей, 50 сущностей, 60 сцен, 80 claims, 60 событий и 80 заметок. Если исходник содержит больше, укажи это в warnings.`;
       const aiSettings={...(data.aiSettings??{}),...(data.aiSettings?.storyOverrides?.[targetStory]??{})};
       const provider=aiSettings.provider??"auto";
-      const response=await fetch("https://story-studio-gemini.dashahromova842.workers.dev/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider,messages:[{role:"user",content:instructions+"\n\nРазбери файл «"+preview.name+"». Текст передан отдельным вложением."}],studioContext:{mode:aiSettings.mode??"executor",profile:aiSettings.profile??"general",profileInstructions:"Импорт — извлечение и классификация исходного материала. Не редактируй концепцию, не предлагай альтернативный сюжет. Возвращай JSON-план импорта.",allowedActions:[],generation:{temperature:0.1,maxOutputTokens:8192},attachments:[{id:"import-source",name:preview.name,mimeType:"text/plain",textContent:preview.text.slice(0,80000)}]}})});
+      const response=await fetch("https://story-studio-gemini.dashahromova842.workers.dev/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider,messages:[{role:"user",content:instructions+"\n\nРазбери файл «"+preview.name+"». Текст передан отдельным вложением."}],studioContext:{mode:aiSettings.mode??"executor",profile:aiSettings.profile??"general",profileInstructions:"Импорт — извлечение и классификация исходного материала. Не редактируй концепцию, не предлагай альтернативный сюжет. Возвращай JSON-план импорта.",allowedActions:[],generation:{temperature:0.1,maxOutputTokens:8192},attachments:[{id:"import-source",name:preview.name,mimeType:"text/plain",textContent:sourceText.slice(0,80000)}]}}),signal:controller.signal});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok) {
         const diagnostics=Array.isArray(payload.attempted)?payload.attempted.map((item:any)=>[
@@ -353,7 +358,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         throw new Error([payload.error||"ИИ-сервис не ответил.",diagnostics?("Диагностика: "+diagnostics):""].filter(Boolean).join(" "));
       }
       const raw=typeof payload.reply==="string"?payload.reply:(payload.reply&&typeof payload.reply==="object"?JSON.stringify(payload.reply):"");
-      const cleaned=raw.replace(/^﻿/,"").replace(/^s*```(?:json)?s*/i,"").replace(/s*```s*$/,"").trim();
+      const cleaned=raw.replace(/^﻿/,"").replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,"").trim();
       let parsed:Partial<ImportPlan>;
       try { parsed=JSON.parse(cleaned) as Partial<ImportPlan>; }
       catch {
@@ -380,9 +385,12 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       if(!plan.characters.length)plan.warnings.push("Персонажи не извлечены. Проверь исходный файл.");
       const bioCount=plan.characters.filter(x=>[x.biography,x.appearance,x.traits,x.goals,x.fears,x.secrets].some(v=>typeof v==="string"&&v.trim().length>80)).length;
       if(bioCount>0)plan.warnings=plan.warnings.filter(w=>!/биограф/i.test(w));
-      setPreview(current=>current?{...current,importPlan:plan,importSource:"ai",aiAnalysis:plan.summary}:current);
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось разобрать структуру. Проверь файл и повтори запрос.");}
-    finally{setAiBusy(false);}
+      setPreview(current=>current && current.name===sourceName && current.text===sourceText ? {...current,importPlan:plan,importSource:"ai",aiAnalysis:plan.summary||"ИИ завершил структурированный разбор."}:current);
+    }catch(e){
+      const message=e instanceof Error ? (e.name==="AbortError" ? "Разбор превысил лимит ожидания. Исходный документ и локальный план сохранены — можно повторить попытку." : e.message) : "Не удалось разобрать структуру. Проверь файл и повтори запрос.";
+      setAiError(message);
+    }
+    finally{clearTimeout(timeout);setAiBusy(false);}
   }
   async function confirmImport() {
     if(!preview)return;
@@ -508,6 +516,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
             <button className="secondary-button" disabled={aiBusy} onClick={() => void analyzeImport()}>
               <BookOpen size={14} />{aiBusy ? "ИИ распределяет материалы…" : "Дополнительно разобрать с ИИ"}
             </button>
+            {aiError && <p className="ai-import-error" role="alert">{aiError}</p>}
             {preview.aiAnalysis ? (
               <div className="import-ai-analysis">
                 <b>План импорта — проверь перед сохранением</b>
