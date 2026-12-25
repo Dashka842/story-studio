@@ -126,10 +126,10 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
     const line=lines[i];
     if(isLikelyHeading(line,lines[i-1]??"",lines[i+1]??"")){
       const title=cleanHeading(line);
-      const normalizedTitle=normalizeLookalikeLetters(title.replace(/^#{1,6}\\s*/,"").replace(/^\\*\\*(.*?)\\*\\*$/,"$1"));
-      const words=normalizedTitle.split(/\\s+/);
+      const normalizedTitle=normalizeLookalikeLetters(title.replace(/^#{1,6}\s*/,"").replace(/^\*\*(.*?)\*\*$/,"$1"));
+      const words=normalizedTitle.split(/\s+/);
       const looksLikeNestedCharacter= current.kind==="characters" && !classifyHeading(title) && words.length>=2 && words.length<=7
-        && words.every((word,index)=>index===0 ? /^[А-ЯЁA-Z][\\p{L}\\p{M}'’.-]*$/u.test(word) : /^(?:[А-ЯЁA-Z][\\p{L}\\p{M}'’.-]*|де|ван|фон|дер|да|del|de|van|von)$/u.test(word));
+        && words.every((word,index)=>index===0 ? /^[А-ЯЁA-Z][\p{L}\p{M}'’.-]*$/u.test(word) : /^(?:[А-ЯЁA-Z][\p{L}\p{M}'’.-]*|де|ван|фон|дер|да|del|de|van|von)$/u.test(word));
       if(looksLikeNestedCharacter){
         current.body.push(normalizedTitle);
         continue;
