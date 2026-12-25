@@ -107,8 +107,9 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
 
   const activeChat = data.chats.find(chat => chat.id === activeId);
   const activeChatStory = data.stories.find(item => item.id === activeChat?.storyId);
-  const activeChatUniverse = (data.universes ?? []).find(item => item.id === activeChatStory?.activeUniverseId);
-  const activeChatUniverseIds = new Set([activeChatStory?.activeUniverseId, activeChatUniverse?.parentUniverseId].filter((id): id is string => Boolean(id)));
+  const activeChatUniverseId = activeChatStory?.activeUniverseId ?? (data.universes ?? []).find(item => item.storyId === activeChatStory?.id && item.kind === "canon")?.id;
+  const activeChatUniverse = (data.universes ?? []).find(item => item.id === activeChatUniverseId);
+  const activeChatUniverseIds = new Set([activeChatUniverseId, activeChatUniverse?.parentUniverseId].filter((id): id is string => Boolean(id)));
   const messages = activeChat?.messages ?? [];
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: busy ? "smooth" : "auto", block: "end" }); }, [messages.length, busy]);
   const baseAISettings = data.aiSettings ?? { mode: "coauthor" as const, profile: "literary-editor", autoMode: true, confirmationLevel: "important" as const, contextMaterialIds: [], includeChatMemory: true, protectSpoilers: true };
