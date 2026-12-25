@@ -390,7 +390,11 @@ export default function App() {
       if (editingCharacter?.baseCharacterId && sourceRecordId && !form.baseCharacterId) {
         return { ...prev, characters: prev.characters.map(character => character.id === editingCharacter.baseCharacterId ? { ...character, ...form, id: character.id } : character).filter(character => character.id !== sourceRecordId) };
       }
-      if (sourceRecordId) return { ...prev, characters: prev.characters.map(character => character.id === sourceRecordId ? { ...character, ...form } : character) };
+      if (sourceRecordId) {
+        const current = prev.characters.find(character => character.id === sourceRecordId);
+        const revision = current ? makeRevision(current as unknown as Record<string, unknown>, "characters", current.storyId, current.name) : undefined;
+        return { ...prev, characters: prev.characters.map(character => character.id === sourceRecordId ? { ...character, ...form } : character), revisions: [...(prev.revisions ?? []), ...(revision ? [revision] : [])] };
+      }
       return { ...prev, characters: [{ ...form, id: uid() }, ...prev.characters] };
     });
     closeModal();
@@ -419,7 +423,11 @@ export default function App() {
       if (editingEntity?.baseEntityId && sourceRecordId && !form.baseEntityId) {
         return { ...prev, entities: entities.map(entity => entity.id === editingEntity.baseEntityId ? { ...entity, ...form, id: entity.id, updatedAt: now } : entity).filter(entity => entity.id !== sourceRecordId) };
       }
-      if (sourceRecordId) return { ...prev, entities: entities.map(entity => entity.id === sourceRecordId ? { ...entity, ...form, updatedAt: now } : entity) };
+      if (sourceRecordId) {
+        const current = entities.find(entity => entity.id === sourceRecordId);
+        const revision = current ? makeRevision(current as unknown as Record<string, unknown>, "entities", current.storyId, current.title) : undefined;
+        return { ...prev, entities: entities.map(entity => entity.id === sourceRecordId ? { ...entity, ...form, updatedAt: now } : entity), revisions: [...(prev.revisions ?? []), ...(revision ? [revision] : [])] };
+      }
       return { ...prev, entities: [{ ...form, id: uid(), createdAt: now, updatedAt: now }, ...entities] };
     });
     closeModal();
@@ -447,9 +455,12 @@ export default function App() {
       const events = prev.timelineEvents ?? [];
       const universeId = selectedStory?.activeUniverseId ?? (prev.universes ?? []).find(item => item.storyId === (selectedStoryId ?? "") && item.kind === "canon")?.id;
       if (editingTimelineEvent?.id && form.baseEventId && editingTimelineEvent.id === form.baseEventId) return { ...prev, timelineEvents: [...events, { ...form, id: uid() }] };
-      return { ...prev, timelineEvents: editingTimelineEvent?.id
-        ? events.map(item => item.id === editingTimelineEvent.id ? { ...item, ...form, universeId: form.universeId ?? universeId } : item)
-        : [{ ...form, universeId: form.universeId ?? universeId, id: uid() }, ...events] };
+      if (editingTimelineEvent?.id) {
+        const current = events.find(item => item.id === editingTimelineEvent.id);
+        const revision = current ? makeRevision(current as unknown as Record<string, unknown>, "timelineEvents", current.storyId, current.title) : undefined;
+        return { ...prev, timelineEvents: events.map(item => item.id === editingTimelineEvent.id ? { ...item, ...form, universeId: form.universeId ?? universeId } : item), revisions: [...(prev.revisions ?? []), ...(revision ? [revision] : [])] };
+      }
+      return { ...prev, timelineEvents: [{ ...form, universeId: form.universeId ?? universeId, id: uid() }, ...events] };
     });
     closeModal();
   }
@@ -494,7 +505,11 @@ export default function App() {
       if (editingRelation?.baseRelationId && sourceRecordId && !form.baseRelationId) {
         return { ...prev, relations: relations.map(item => item.id === editingRelation.baseRelationId ? { ...item, ...form, id: item.id } : item).filter(item => item.id !== sourceRecordId) };
       }
-      if (sourceRecordId) return { ...prev, relations: relations.map(item => item.id === sourceRecordId ? { ...item, ...form } : item) };
+      if (sourceRecordId) {
+        const current = relations.find(item => item.id === sourceRecordId);
+        const revision = current ? makeRevision(current as unknown as Record<string, unknown>, "relations", current.storyId, current.type) : undefined;
+        return { ...prev, relations: relations.map(item => item.id === sourceRecordId ? { ...item, ...form } : item), revisions: [...(prev.revisions ?? []), ...(revision ? [revision] : [])] };
+      }
       return { ...prev, relations: [{ ...form, id: uid() }, ...relations] };
     });
     closeModal();
