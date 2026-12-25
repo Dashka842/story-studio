@@ -13,6 +13,7 @@ import ImportExportStudio from "./ImportExportStudio";
 import PreviewTestingStudio from "./PreviewTestingStudio";
 import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
 import { exportBackup, exportRecoveryCopy, hasRecoveryCopy, loadData, loadDataAsync, saveDataAsync } from "./storage";
+import { loadWorkspacePreferences, saveWorkspacePreferences } from "./workspaceState";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "studio" | "assets" | "publishing" | "previewTesting" | "assistant" | "aiWorkbench" | "settings";
 
@@ -77,8 +78,13 @@ export default function App() {
   const [saveStatus, setSaveStatus] = useState<{ ok: boolean; bytes: number; savedAt?: string; error?: string }>({ ok: true, bytes: 0 });
   const [recoveryAvailable] = useState(hasRecoveryCopy);
   const makeRevision = (record: Record<string, unknown>, collection: MaterialRevision["collection"], storyId: string, title: string, reason = "Перед изменением"): MaterialRevision => ({ id: uid(), storyId, universeId: typeof record.universeId === "string" ? record.universeId : undefined, collection, recordId: String(record.id ?? ""), title, snapshot: JSON.parse(JSON.stringify(record)) as Record<string, unknown>, createdAt: new Date().toISOString(), reason });
-  const [section, setSection] = useState<Section>("overview");
-  const [selectedStoryId, setSelectedStoryId] = useState<string | null>(null);
+  const [workspacePreferences] = useState(loadWorkspacePreferences);
+  const [section, setSection] = useState<Section>(() => workspacePreferences.selectedStoryId
+    ? (workspacePreferences.bookSections[workspacePreferences.selectedStoryId] as Section) || "book"
+    : (workspacePreferences.librarySection as Section) || "overview");
+  const [selectedStoryId, setSelectedStoryId] = useState<string | null>(() => workspacePreferences.selectedStoryId);
+  const [bookSections, setBookSections] = useState<Record<string, Section>>(() => workspacePreferences.bookSections as Record<string, Section>);
+  const [librarySection, setLibrarySection] = useState<Section>(() => (workspacePreferences.librarySection as Section) || "overview");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState<"story" | "character" | "note" | "entity" | "relation" | "scene" | "choice" | "timelineEvent" | "calendar" | null>(null);
@@ -111,6 +117,16 @@ export default function App() {
     saveDataAsync(data).then(result => { if (active) setSaveStatus(result); });
     return () => { active = false; };
   }, [data, storageReady]);
+
+  useEffect(() => {
+    saveWorkspacePreferences({ selectedStoryId, librarySection, bookSections });
+  }, [selectedStoryId, librarySection, bookSections]);
+
+  useEffect(() => {
+    if (!storageReady || !selectedStoryId || data.stories.some(story => story.id === selectedStoryId)) return;
+    setSelectedStoryId(null);
+    setSection(librarySection);
+  }, [storageReady, selectedStoryId, data.stories, librarySection]);
 
   const activeStory = data.stories[0];
   const selectedStory = data.stories.find(story => story.id === selectedStoryId) ?? null;
@@ -381,19 +397,20 @@ export default function App() {
 
   function openBook(story: Story) {
     setSelectedStoryId(story.id);
-    setSection("book");
+    setSection(bookSections[story.id] ?? "book");
     setQuery("");
     setMobileOpen(false);
   }
 
   function returnToLibrary() {
     setSelectedStoryId(null);
-    setSection("overview");
+    setSection(librarySection);
     setMobileOpen(false);
   }
 
   function navigateBookSection(next: Section) {
     if (!selectedStory) return;
+    setBookSections(previous => ({ ...previous, [selectedStory.id]: next }));
     setSection(next);
     setMobileOpen(false);
   }
@@ -411,7 +428,7 @@ export default function App() {
         messages: [{ role: "assistant", content: `Это диалог по книге «${selectedStory.title}». Я буду учитывать материалы именно этой истории.` }]
       }, ...prev.chats]
     }));
-    setSection("assistant");
+    navigateBookSection("assistant");
   }
 
   function openStory(story?: Story) {
@@ -651,7 +668,7 @@ export default function App() {
           <nav className="main-nav">
             {navItems.map(item => {
               const Icon = item.icon;
-              return <button key={item.id} className={`nav-item ${section === item.id ? "active" : ""}`} onClick={() => { setSection(item.id); setMobileOpen(false); }}>
+              return <button key={item.id} className={`nav-item ${section === item.id ? "active" : ""}`} onClick={() => { setLibrarySection(item.id); setSection(item.id); setMobileOpen(false); }}>
                 <Icon size={17}/><span>{item.label}</span>
               </button>;
             })}
@@ -662,7 +679,7 @@ export default function App() {
             <div className="storage-icon"><Sparkles size={16}/></div>
             <div><b>Твоя мастерская</b><p>Идеи превращаются в истории.</p></div>
           </div>}
-          {!selectedStory && <button className={`nav-item ${section === "settings" ? "active" : ""}`} onClick={() => { setSection("settings"); setMobileOpen(false); }}><Settings size={17}/><span>Настройки студии</span></button>}
+          {!selectedStory && <button className={`nav-item ${section === "settings" ? "active" : ""}`} onClick={() => { setLibrarySection("settings"); setSection("settings"); setMobileOpen(false); }}><Settings size={17}/><span>Настройки студии</span></button>}
           <div className="profile-row"><div className="profile-avatar">А</div><div><b>Автор</b><small>Личный аккаунт</small></div><MoreHorizontal size={18}/></div>
         </div>
       </aside>
@@ -671,7 +688,7 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-left">
             <button className="icon-button mobile-menu-button" onClick={() => setMobileOpen(true)} aria-label="Открыть меню"><Menu size={19}/></button>
-            <button className="breadcrumb breadcrumb-button" onClick={selectedStory ? returnToLibrary : () => setSection("overview")}>{selectedStory ? selectedStory.title : "Моя студия"}</button><span className="crumb-sep">/</span><b>{sectionTitles[section]}</b>
+            <button className="breadcrumb breadcrumb-button" onClick={selectedStory ? returnToLibrary : () => { setLibrarySection("overview"); setSection("overview"); }}>{selectedStory ? selectedStory.title : "Моя студия"}</button><span className="crumb-sep">/</span><b>{sectionTitles[section]}</b>
           </div>
           <div className="topbar-right">
             <div className={`save-indicator ${saveStatus.ok ? "saved" : "save-error"}`} title={saveStatus.ok ? `Локально сохранено · ${(saveStatus.bytes / 1024).toFixed(0)} КБ` : saveStatus.error}>
@@ -703,8 +720,8 @@ export default function App() {
           {section === "assistant" && <Assistant data={selectedStory ? { ...data, chats: data.chats.filter(chat => chat.storyId === selectedStory.id), memories: (data.memories ?? []).filter(memory => memory.storyId === selectedStory.id), assets: (data.assets ?? []).filter(asset => asset.storyId === selectedStory.id || !asset.storyId) } : data} onDataChange={setData} storyId={selectedStory?.id ?? null}/>} 
           {section === "aiWorkbench" && <AIWorkbench data={selectedStory ? { ...data, memories: (data.memories ?? []).filter(memory => memory.storyId === selectedStory.id), chats: data.chats.filter(chat => chat.storyId === selectedStory.id) } : data} onDataChange={setData} storyId={selectedStoryId ?? data.stories[0]?.id ?? null} onStoryChange={setSelectedStoryId} universeId={selectedStory?.activeUniverseId ?? (data.universes ?? []).find(item => item.storyId === (selectedStoryId ?? data.stories[0]?.id) && item.kind === "canon")?.id ?? ""}/> }
           {section === "settings" && selectedStory && <section className="book-settings-page">
-            <div className="section-title-row"><div><div className="eyebrow">НАСТРОЙКИ ПРОЕКТА</div><h2>{selectedStory.title}</h2><p>Параметры относятся только к этой книге.</p></div><button className="secondary-button" onClick={() => setSection("book")}>← К обзору книги</button></div>
-            <div className="panel book-settings-panel"><StoryForm initial={selectedStory} onSave={form => setData(prev => ({ ...prev, stories: prev.stories.map(story => story.id === selectedStory.id ? { ...story, ...form, updatedAt: new Date().toISOString() } : story) }))} onCancel={() => setSection("book")}/></div>
+            <div className="section-title-row"><div><div className="eyebrow">НАСТРОЙКИ ПРОЕКТА</div><h2>{selectedStory.title}</h2><p>Параметры относятся только к этой книге.</p></div><button className="secondary-button" onClick={() => navigateBookSection("book")}>← К обзору книги</button></div>
+            <div className="panel book-settings-panel"><StoryForm initial={selectedStory} onSave={form => setData(prev => ({ ...prev, stories: prev.stories.map(story => story.id === selectedStory.id ? { ...story, ...form, updatedAt: new Date().toISOString() } : story) }))} onCancel={() => navigateBookSection("book")}/></div>
             <div className="panel book-settings-info"><h3>Изоляция проекта</h3><p>Персонажи, сцены, заметки, материалы мира, связи, альтернативы и чаты ИИ остаются привязаны к этой книге. Общие идеи и заметки находятся в библиотеке и не переносятся сюда автоматически.</p></div>
           </section>}
           {section === "settings" && !selectedStory && <SettingsPage onExport={() => exportBackup(data)} onImport={(file) => { const reader = new FileReader(); reader.onload = () => { try { const parsed = JSON.parse(String(reader.result)); if (!parsed || !Array.isArray(parsed.stories) || !Array.isArray(parsed.characters) || !Array.isArray(parsed.notes)) throw new Error("Неверный формат"); setData({ ...parsed, chats: Array.isArray(parsed.chats) ? parsed.chats : [], trash: Array.isArray(parsed.trash) ? parsed.trash : [], notes: parsed.notes.map((n: Note) => ({ ...n, kind: n.kind ?? (n.category === "Идея" ? "idea" : "note") })) }); alert("Резервная копия успешно импортирована."); } catch { alert("Не удалось импортировать файл. Выбери резервную копию Story Studio в формате JSON."); } }; reader.readAsText(file); }} onReset={() => { if (confirm("Вернуть демонстрационные данные? Текущие данные будут заменены.")) setData((awaitlessInitial())); }}/>}
