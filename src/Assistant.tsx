@@ -141,7 +141,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     const inContextUniverse = (item: { universeId?: string }) => !storyUniverseId || !item.universeId || contextUniverseIds.has(item.universeId);
     const bookMaterials = story ? collectContextMaterials(data, story.id, storyUniverseId) : [];
     const rankedContext = story ? selectContextMaterials(bookMaterials, effectivePrompt, selectedIds, 24) : [];
-    const activeScene = (data.scenes ?? []).find(item => item.id === activeChat.activeSceneId && item.storyId === activeChat.storyId && inContextUniverse(item));
+    const activeScene = (data.scenes ?? []).find(item => item.id === activeChat.activeSceneId && item.storyId === activeChat.storyId && inContextUniverse(item) && bookMaterials.some(material => material.id === item.id));
     const activeSceneMaterial = activeScene ? bookMaterials.find(item => item.id === activeScene.id) : undefined;
     const selectedContext = activeSceneMaterial && !rankedContext.some(item => item.id === activeSceneMaterial.id) ? [activeSceneMaterial, ...rankedContext].slice(0, 24) : rankedContext;
     const contextIds = new Set(selectedContext.map(item => item.id));
