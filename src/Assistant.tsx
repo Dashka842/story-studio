@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bot, Send, Sparkles, User, RotateCcw, AlertCircle } from "lucide-react";
+import { Bot, Send, Sparkles, User, RotateCcw, AlertCircle, Paperclip } from "lucide-react";
 import type { StudioData } from "./types";
 import { collectContextMaterials, selectContextMaterials } from "./aiContext";
 
@@ -88,6 +88,7 @@ function FormattedMessage({ content }: { content: string }) {
 export default function Assistant({ data, onDataChange }: { data: StudioData; onDataChange: (next: StudioData | ((prev: StudioData) => StudioData)) => void }) {
   const [activeId, setActiveId] = useState(data.chats[0]?.id ?? "");
   const [draft, setDraft] = useState("");
+  const [attachedAssetIds, setAttachedAssetIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [pendingAction, setPendingAction] = useState<{ name: string; args: Record<string, unknown> } | null>(null);
@@ -170,6 +171,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       contextSearch: { query: effectivePrompt, strategy: selectedIds.length ? "manual-selection" : "hybrid-ranked", includedMaterialIds: selectedContext.map(item => item.id), includedMaterialCount: selectedContext.length },
       relevantMaterials: selectedContext.map(item => ({ id: item.id, type: item.type, title: item.title, excerpt: item.text.slice(0, 1200) })),
       protectSpoilers: aiSettings.protectSpoilers,
+      attachments: (data.assets ?? []).filter(asset => attachedAssetIds.includes(asset.id) && (!asset.storyId || asset.storyId === activeChat.storyId)).slice(0, 6).map(asset => ({ id: asset.id, name: asset.name, mimeType: asset.mimeType, textContent: asset.textContent?.slice(0, 20000), dataUrl: asset.dataUrl })),
     };
 
     const timeoutId = window.setTimeout(() => controller.abort(), aiSettings.requestTimeoutMs ?? 90000);
@@ -328,6 +330,10 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
           {pendingAction && <div className="assistant-action-proposal"><div><b>Gemini предлагает изменить материалы</b><p>Ничего не будет сохранено, пока ты не подтвердишь действие.</p><pre>{JSON.stringify(pendingAction, null, 2)}</pre></div><div className="assistant-action-buttons"><button className="secondary-button" onClick={() => setPendingAction(null)}>Отклонить</button><button className="primary-button" onClick={applyPendingAction}>Применить изменение</button></div></div>}
           {error && <div className="assistant-error"><AlertCircle size={16}/><span>{error}</span><button onClick={retryLastRequest} disabled={busy || !messages.some(item => item.role === "user")}>Повторить запрос</button></div>}
           <form className="assistant-composer" onSubmit={e => { e.preventDefault(); void sendMessage(); }}>
+          <details className="assistant-attachment-picker">
+            <summary><Paperclip size={14}/> Материалы книги</summary>
+            <div className="assistant-attachment-list">{(data.assets ?? []).filter(asset => !asset.storyId || asset.storyId === activeChat?.storyId).map(asset => <label key={asset.id}><input type="checkbox" checked={attachedAssetIds.includes(asset.id)} onChange={event => setAttachedAssetIds(current => event.target.checked ? [...current,asset.id] : current.filter(id => id !== asset.id))}/><span>{asset.name}<small>{asset.textContent ? "Текстовый материал" : "Изображение"}</small></span></label>)}</div>
+          </details>
             <textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }} placeholder="Напиши, над чем будем работать…" rows={2} disabled={busy || !activeChat}/>
             <div className="composer-footer"><span>Enter — отправить · Shift + Enter — новая строка</span>{busy ? <button className="secondary-button" type="button" onClick={stopGeneration}><RotateCcw size={14}/> Остановить</button> : <button className="primary-button" type="submit" disabled={!draft.trim() || !activeChat}><Send size={14}/> Отправить</button>}</div>
           </form>
