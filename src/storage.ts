@@ -1,7 +1,7 @@
 import type { StudioData } from "./types";
 
 const KEY = "story-studio-data-v1";
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
 export const initialData: StudioData = {
   schemaVersion: CURRENT_SCHEMA_VERSION,
