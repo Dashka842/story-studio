@@ -150,9 +150,10 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
       let active:{name:string;description:string[];role?:string}|null=null;
       const save=()=>{if(active)addCharacter(active.name,active.description.join("\n").trim(),active.role);active=null;};
       for(const row of body.split("\n")){
-        const raw=row.trim();
+        const raw=stripInvisibleFormatting(row.normalize("NFKC")).trim();
         if(!raw){if(active)active.description.push("");continue;}
-        const value=normalizeLookalikeLetters(raw.replace(/^(?:[-*•▪️]\s+|\d+[.)]\s+)/,""));
+        // Normalize rich-text formatting before checking numbered character entries.
+        const value=normalizeLookalikeLetters(raw).replace(/^(?:[-*•▪️]\s+|\d+[.)]\s+)/u,"").trim();
         const roleLabel=value.match(/^(?:злодейка|героиня|герой|главная героиня|главный герой|роль\s+гг)\s*\([^)]*\)\s*[:—-]\s*(.+)$/i);
         const labelledName=value.match(/^(?:персонаж|имя)\s*[:—-]\s*(.+)$/i);
         const candidate=roleLabel?.[1]??labelledName?.[1]??value;
@@ -164,8 +165,9 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
         const looksLikeName=tokens.length>=2&&tokens.length<=7&&tokens.every((word,index)=>index===0
           ? /^[А-ЯЁA-Z][\p{L}\p{M}'’.-]*$/u.test(word)
           : /^(?:[А-ЯЁA-Z][\p{L}\p{M}'’.-]*|де|ван|фон|дер|да|del|de|van|von)$/u.test(word));
-        const explicit=/^(?:[-*•▪️]\s+|\d+[.)]\s+)/.test(raw);
-        if(roleLabel||labelledName||(split&&looksLikeName)||(explicit&&looksLikeName)||looksLikeName&&!/[.!?]$/.test(name)){
+        const explicit=/^(?:[-*•▪️]\s+|\d+[.)]\s+)/u.test(raw);
+        const numberedName=/^\d+[.)]\s+/u.test(raw) && looksLikeName && !/[.!?]$/.test(name);
+        if(roleLabel||labelledName||(split&&looksLikeName)||(explicit&&looksLikeName)||numberedName||looksLikeName&&!/[.!?]$/.test(name)){
           save();
           active={name,description:split?.[2]?[split[2]]:[],role:roleLabel?value.slice(0,value.indexOf(":")).trim():routeTag?.[1]??undefined};
         }else if(active)active.description.push(raw);
