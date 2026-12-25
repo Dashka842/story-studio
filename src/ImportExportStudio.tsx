@@ -125,8 +125,16 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
   for(let i=0;i<lines.length;i++){
     const line=lines[i];
     if(isLikelyHeading(line,lines[i-1]??"",lines[i+1]??"")){
-      flush();
       const title=cleanHeading(line);
+      const normalizedTitle=normalizeLookalikeLetters(title.replace(/^#{1,6}\\s*/,"").replace(/^\\*\\*(.*?)\\*\\*$/,"$1"));
+      const words=normalizedTitle.split(/\\s+/);
+      const looksLikeNestedCharacter= current.kind==="characters" && !classifyHeading(title) && words.length>=2 && words.length<=7
+        && words.every((word,index)=>index===0 ? /^[А-ЯЁA-Z][\\p{L}\\p{M}'’.-]*$/u.test(word) : /^(?:[А-ЯЁA-Z][\\p{L}\\p{M}'’.-]*|де|ван|фон|дер|да|del|de|van|von)$/u.test(word));
+      if(looksLikeNestedCharacter){
+        current.body.push(normalizedTitle);
+        continue;
+      }
+      flush();
       current={title,body:[],kind:classifyHeading(title)??"notes"};
     } else current.body.push(line);
   }
@@ -452,6 +460,16 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         notes:Array.isArray(parsed.notes)?parsed.notes.filter(x=>x&&typeof x.title==="string"&&typeof x.text==="string"):[],
         warnings:Array.isArray(parsed.warnings)?parsed.warnings.map(String):[]
       };
+      const localFallback=parseLocalStructure(sourceText).plan;
+      const usedLocalFallback:string[]=[];
+      if(!plan.characters.length&&localFallback.characters.length){plan.characters=localFallback.characters;usedLocalFallback.push("персонажи");}
+      if(!plan.scenes.length&&localFallback.scenes.length){plan.scenes=localFallback.scenes;usedLocalFallback.push("сцены");}
+      if(!plan.entities.length&&localFallback.entities.length){plan.entities=localFallback.entities;usedLocalFallback.push("сущности");}
+      if(!plan.notes.length&&localFallback.notes.length){plan.notes=localFallback.notes;usedLocalFallback.push("заметки");}
+      if(!plan.originalWork&&localFallback.originalWork)plan.originalWork=localFallback.originalWork;
+      if(!plan.storyTitle)plan.storyTitle=localFallback.storyTitle;
+      if(!plan.storyGenre)plan.storyGenre=localFallback.storyGenre;
+      if(usedLocalFallback.length)plan.warnings.push("ИИ не извлёк часть разделов; сохранены локально распознанные материалы: "+usedLocalFallback.join(", ")+".");
       if(!plan.characters.length&&!plan.entities.length&&!plan.scenes.length&&!plan.notes.length&&!plan.originalWork)throw new Error("ИИ вернул пустой план. Ничего не импортировано.");
       if(!plan.scenes.length)plan.warnings.push("Сцены не извлечены. Подтверждение импорта будет заблокировано.");
       if(!plan.characters.length)plan.warnings.push("Персонажи не извлечены. Проверь исходный файл.");
