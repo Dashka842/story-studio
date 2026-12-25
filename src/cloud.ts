@@ -136,14 +136,14 @@ export async function getCloudHealth(): Promise<Record<string, unknown>> {
   if (error) throw error;
   return data as Record<string, unknown>;
 }
-export async function getBackupPreferences(): Promise<{enabled:boolean;interval_hours:number;retention_count:number}> {
+export async function getBackupPreferences(): Promise<{enabled:boolean;interval_hours:number;retention_count:number;warning_threshold_mb:number}> {
   if (!supabase) throw new Error("Облачное хранилище не настроено.");
   const { data, error } = await supabase.from("workspace_backup_preferences")
-    .select("enabled,interval_hours,retention_count").maybeSingle();
+    .select("enabled,interval_hours,retention_count,warning_threshold_mb").maybeSingle();
   if (error) throw error;
-  return data ?? {enabled:true,interval_hours:24,retention_count:20};
+  return data ?? {enabled:true,interval_hours:24,retention_count:20,warning_threshold_mb:0};
 }
-export async function saveBackupPreferences(value: {enabled:boolean;interval_hours:number;retention_count:number}): Promise<void> {
+export async function saveBackupPreferences(value: {enabled:boolean;interval_hours:number;retention_count:number;warning_threshold_mb:number}): Promise<void> {
   if (!supabase) throw new Error("Облачное хранилище не настроено.");
   const { data: session } = await supabase.auth.getSession();
   const userId = session.session?.user.id;
