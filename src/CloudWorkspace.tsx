@@ -110,7 +110,8 @@ export default function CloudWorkspace({ children }: Props) {
           setCloudRevision(snapshot.updatedAt);
           const saved = await saveDataAsync(snapshot.workspace, { syncCloud: false });
           if (!saved.ok) throw new Error(saved.error || "Не удалось применить облачную версию.");
-          lastSyncedData.current = snapshot.workspace;\n          setLastSyncAt(snapshot.updatedAt);
+          lastSyncedData.current = snapshot.workspace;
+          setLastSyncAt(snapshot.updatedAt);
           window.dispatchEvent(new CustomEvent("story-studio-remote-workspace", { detail: { workspace: snapshot.workspace } }));
           setSyncStatus("synced");
           setMessage("");
