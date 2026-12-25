@@ -8,7 +8,7 @@ type Props = { data: StudioData; storyId: string | null; universeId: string; sel
 export default function AIContextPanel({ data, storyId, universeId, selectedIds, onChange }: Props) {
   const [query, setQuery] = useState("");
   const materials = useMemo(() => storyId ? collectContextMaterials(data, storyId, universeId) : [], [data, storyId, universeId]);
-  const ranked = useMemo(() => materials.map(item => ({...item, score: scoreContextMaterial(item, query)})).filter(item => !query.trim() || item.score > 0).sort((a,b) => b.score-a.score), [materials, query]);
+  const ranked = useMemo(() => materials.map(item => ({...item, score: scoreContextMaterial(item, query)})).filter(item => !query.trim() || item.score > 0 || selectedIds.includes(item.id)).sort((a,b) => b.score-a.score), [materials, query]);
   const preview = useMemo(() => selectContextMaterials(materials, query, selectedIds, 24), [materials, query, selectedIds]);
   if (!storyId) return <div className="panel book-panel"><h3>Контекст книги</h3><p>Сначала выбери книгу, чтобы настроить поиск и состав контекста.</p></div>;
   return <div className="ai-context-workspace">
