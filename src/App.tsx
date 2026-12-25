@@ -2072,7 +2072,32 @@ function CharacterForm({ initial, stories, templates, onSaveTemplate, activeUniv
   const removeCustomField=(id:string)=>{setCustomFields(current=>current.filter(field=>field.id!==id));setFieldOrder(current=>current.filter(key=>key!=="custom:"+id));setFieldTabAssignments(current=>{const next={...current};delete next["custom:"+id];return next;});};
   const updateCustomFieldType=(field:CustomEntityField,type:CustomEntityField["type"])=>updateCustomField(field.id,{type,value:type==="boolean"?false:type==="number"?0:""});
   const moveField=(key:string,direction:-1|1)=>setFieldOrder(current=>{const ordered=[...current,...Object.keys(standard).filter(id=>!current.includes(id)).filter(id=>!hiddenFields.includes(id)),...customFields.map(field=>"custom:"+field.id).filter(id=>!current.includes(id))];const index=ordered.indexOf(key),next=index+direction;if(index<0||next<0||next>=ordered.length)return current;[ordered[index],ordered[next]]=[ordered[next],ordered[index]];return ordered;});
-  const applyTemplate=(template:CharacterTemplate)=>{setFieldLabels({...template.standardFieldLabels});setHiddenFields([...(template.hiddenStandardFields??[])]);setFieldOrder(template.fieldOrder?.length?[...template.fieldOrder]:defaultOrder);setFieldTabs(template.fieldTabs?.length?template.fieldTabs.map(tab=>({...tab})):defaultTabs);setActiveFieldTab(template.fieldTabs?.[0]?.id??"profile");setFieldTabAssignments({...{appearance:"profile",traits:"personality",goals:"personality",fears:"personality",biography:"story",secrets:"story"},...(template.fieldTabAssignments??{})});setCustomFields(current=>template.fields.map(def=>{const existing=current.find(field=>field.name.trim().toLocaleLowerCase()===def.name.trim().toLocaleLowerCase());return existing?{...existing,name:def.name,type:def.type,options:def.options??existing.options}:{id:"field-"+uid(),name:def.name,type:def.type,value:def.type==="boolean"?false:def.type==="number"?0:"",options:def.options};}));setTemplateChoice(template.id);setTemplateMessage("Шаблон применён. Уже заполненные значения совпадающих полей сохранены.");};
+  const applyTemplate=(template:CharacterTemplate)=>{
+    const tabs=template.fieldTabs?.length?template.fieldTabs.map(tab=>({...tab})):defaultTabs;
+    const firstTab=tabs[0]?.id??"profile";
+    const preferredTabs:Record<string,string>={appearance:"profile",traits:"personality",goals:"personality",fears:"personality",biography:"story",secrets:"story"};
+    const nextFields=template.fields.map(def=>{
+      const existing=customFields.find(field=>field.name.trim().toLocaleLowerCase()===def.name.trim().toLocaleLowerCase());
+      if(existing)return {...existing,name:def.name,type:def.type,options:def.options??existing.options};
+      const id=def.id&&!customFields.some(field=>field.id===def.id)?"field-"+def.id:"field-"+uid();
+      return {id,name:def.name,type:def.type,value:def.type==="boolean"?false:def.type==="number"?0:"",options:def.options};
+    });
+    const validTab=(id:string|undefined)=>id&&tabs.some(tab=>tab.id===id)?id:firstTab;
+    const assignments:Record<string,string>={};
+    for(const key of Object.keys(standard))assignments[key]=validTab(template.fieldTabAssignments?.[key]??preferredTabs[key]);
+    template.fields.forEach((def,index)=>{assignments["custom:"+nextFields[index].id]=validTab(template.fieldTabAssignments?.["custom:"+def.id]);});
+    const idRemap=new Map(template.fields.map((def,index)=>["custom:"+def.id,"custom:"+nextFields[index].id]));
+    const nextOrder=(template.fieldOrder?.length?template.fieldOrder:defaultOrder).map(key=>idRemap.get(key)??key);
+    setFieldLabels({...template.standardFieldLabels});
+    setHiddenFields([...(template.hiddenStandardFields??[])]);
+    setFieldOrder(nextOrder);
+    setFieldTabs(tabs);
+    setActiveFieldTab(firstTab);
+    setFieldTabAssignments(assignments);
+    setCustomFields(nextFields);
+    setTemplateChoice(template.id);
+    setTemplateMessage("Шаблон применён. Уже заполненные значения совпадающих полей сохранены.");
+  };
   const saveTemplate=()=>{const cleanName=templateName.trim();if(!cleanName){setTemplateMessage("Укажи название шаблона.");return;}onSaveTemplate({storyId,name:cleanName,description:templateDescription.trim(),fields:customFields.map(({id,name,type,options})=>({id,name,type,options})),standardFieldLabels:{...fieldLabels},hiddenStandardFields:[...hiddenFields],fieldOrder:[...fieldOrder],fieldTabs:fieldTabs.map(tab=>({...tab})),fieldTabAssignments:{...fieldTabAssignments}});setTemplateMessage("Шаблон сохранён для этой книги.");setTemplateName("");setTemplateDescription("");};
   const visibleOrder=[...fieldOrder,...Object.keys(standard).filter(id=>!fieldOrder.includes(id)),...customFields.map(field=>"custom:"+field.id).filter(id=>!fieldOrder.includes(id))].filter((key,index,array)=>array.indexOf(key)===index);
   const activeTabHasFields=visibleOrder.some(key=>(standard[key]?!hiddenFields.includes(key):customFields.some(field=>"custom:"+field.id===key))&&(fieldTabAssignments[key]??"profile")===activeFieldTab);
