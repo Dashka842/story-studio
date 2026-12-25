@@ -89,6 +89,7 @@ export async function writeCloudWorkspace(data: StudioData): Promise<void> {
     throw lastError instanceof Error ? lastError : new Error("Облачная синхронизация не удалась после повторных попыток.");
   });
   syncQueue = write.catch(error => {
+    if (error instanceof Error && error.message.includes("Сначала разреши конфликт")) return;
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("story-studio-cloud-sync", {
       detail: { status: "error", message: error instanceof Error ? error.message : "Ошибка облачной синхронизации." }
     }));
