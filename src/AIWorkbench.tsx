@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { BookOpen, Brain, ShieldCheck, Sparkles, Plus, Trash2, Archive, Merge, EyeOff, Check, X } from "lucide-react";
-import type { AISettings, KnowledgeClaim, MemoryEntry, StudioData } from "./types";
+import type { AIProfile, AISettings, KnowledgeClaim, MemoryEntry, StudioData } from "./types";
 
 type Props = {
   data: StudioData;
@@ -16,12 +16,7 @@ const modes = [
   { id: "executor", label: "Исполнитель", detail: "Выполняет только разрешённые действия; критические требуют отдельного подтверждения." },
 ] as const;
 
-const profiles = [
-  ["proofreader", "Корректор"], ["literary-editor", "Литературный редактор"],
-  ["dialogue-editor", "Редактор диалогов"], ["analyst", "Аналитик"],
-  ["canon-keeper", "Хранитель канона"], ["branch-architect", "Архитектор ветвлений"],
-  ["continuity-checker", "Детектор противоречий"], ["worldbuilder", "Архитектор мира"],
-] as const;
+const builtInProfiles: AIProfile[] = [{"id":"general","name":"Универсальный помощник","description":"Общая работа с книгой.","instructions":"","allowedActions":[],"builtIn":true},{"id":"proofreader","name":"Корректор","description":"Орфография, пунктуация и грамматика.","instructions":"","allowedActions":[],"builtIn":true},{"id":"literary-editor","name":"Литературный редактор","description":"Стиль, выразительность и ритм прозы.","instructions":"","allowedActions":[],"builtIn":true},{"id":"dialogue-editor","name":"Редактор диалогов","description":"Естественность речи и индивидуальность голосов.","instructions":"","allowedActions":[],"builtIn":true},{"id":"scene-editor","name":"Редактор сцен","description":"Композиция, динамика и драматургия сцен.","instructions":"","allowedActions":[],"builtIn":true},{"id":"analyst","name":"Аналитик","description":"Анализ сюжета и структуры.","instructions":"","allowedActions":[],"builtIn":true},{"id":"canon-keeper","name":"Хранитель канона","description":"Проверка фактов и соответствия канону.","instructions":"","allowedActions":[],"builtIn":true},{"id":"branch-architect","name":"Архитектор ветвлений","description":"Альтернативы, выборы и последствия.","instructions":"","allowedActions":[],"builtIn":true},{"id":"character-psychologist","name":"Психолог персонажей","description":"Мотивация и психологическая достоверность.","instructions":"","allowedActions":[],"builtIn":true},{"id":"worldbuilder","name":"Мировед","description":"Логика мира, культур и систем.","instructions":"","allowedActions":[],"builtIn":true},{"id":"continuity-checker","name":"Детектор противоречий","description":"Поиск несоответствий и сюжетных ошибок.","instructions":"","allowedActions":[],"builtIn":true},{"id":"coauthor","name":"Соавтор","description":"Совместная разработка идей и текста.","instructions":"","allowedActions":[],"builtIn":true}];
 
 const memoryKinds: Array<[MemoryEntry["kind"], string]> = [
   ["canonFact", "Канонический факт"], ["authorRule", "Авторское правило"],
@@ -51,11 +46,10 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
   const [claimDisclosureAt, setClaimDisclosureAt] = useState("");
   const [claimNotes, setClaimNotes] = useState("");
   const [showArchived, setShowArchived] = useState(false);
-  const settings: AISettings = data.aiSettings ?? {
-    mode: "coauthor", profile: "literary-editor", autoMode: true,
-    confirmationLevel: "important", contextMaterialIds: [], includeChatMemory: true,
-    protectSpoilers: true,
-  };
+  const [profileDraft, setProfileDraft] = useState<AIProfile | null>(null);
+  const baseSettings: AISettings = data.aiSettings ?? { mode: "coauthor", profile: "literary-editor", autoMode: true, confirmationLevel: "important", contextMaterialIds: [], includeChatMemory: true, protectSpoilers: true };
+  const settings: AISettings = { ...baseSettings, ...(storyId ? baseSettings.storyOverrides?.[storyId] : {}) };
+  const allProfiles = [...builtInProfiles, ...(baseSettings.customProfiles ?? [])];
   const story = data.stories.find(item => item.id === storyId);
   const memories = (data.memories ?? []).filter(item =>
     (item.storyId === storyId || (!storyId && !item.storyId)) &&
@@ -71,8 +65,10 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
   ].flat(), [data.characters, data.scenes, data.notes, data.entities, storyId, universeId]);
 
   function updateSettings(patch: Partial<AISettings>) {
-    onDataChange(prev => ({ ...prev, aiSettings: { ...settings, ...patch } }));
+    onDataChange(prev => { const current = prev.aiSettings ?? baseSettings; if (!storyId) return { ...prev, aiSettings: { ...current, ...patch } }; const overrides = current.storyOverrides ?? {}; return { ...prev, aiSettings: { ...current, storyOverrides: { ...overrides, [storyId]: { ...(overrides[storyId] ?? {}), ...patch } } } }; });
   }
+  function saveProfile() { if (!profileDraft?.name.trim()) return; onDataChange(prev => { const current = prev.aiSettings ?? baseSettings; const profiles = current.customProfiles ?? []; const next = profiles.some(item => item.id === profileDraft.id) ? profiles.map(item => item.id === profileDraft.id ? profileDraft : item) : [...profiles, profileDraft]; return { ...prev, aiSettings: { ...current, customProfiles: next } }; }); setProfileDraft(null); }
+  function deleteProfile(profile: AIProfile) { if (profile.builtIn || !confirm(`Удалить профиль «${profile.name}»?`)) return; onDataChange(prev => ({ ...prev, aiSettings: { ...(prev.aiSettings ?? baseSettings), customProfiles: (prev.aiSettings?.customProfiles ?? []).filter(item => item.id !== profile.id), profile: prev.aiSettings?.profile === profile.id ? "general" : prev.aiSettings?.profile } })); }
   function audit(action: string, summary: string, targetId?: string) {
     return { id: uid(), storyId: storyId ?? undefined, actor: "author" as const, action, targetType: "ai", targetId, summary, createdAt: new Date().toISOString() };
   }
@@ -193,7 +189,8 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
         <div className="ai-mode-list">{modes.map(mode => <button key={mode.id} className={settings.mode === mode.id ? "selected" : ""} onClick={() => updateSettings({ mode: mode.id })}><span><b>{mode.label}</b><small>{mode.detail}</small></span>{settings.mode === mode.id && <Check size={17}/>}</button>)}</div>
         <label className="ai-toggle"><input type="checkbox" checked={settings.autoMode} onChange={event => updateSettings({ autoMode: event.target.checked })}/> Предлагать режим автоматически по типу задачи</label>
       </div>
-      <div className="panel book-panel"><h3>Профиль специализации</h3><div className="ai-profile-grid">{profiles.map(([id,label]) => <button key={id} className={settings.profile === id ? "selected" : ""} onClick={() => updateSettings({ profile: id })}>{label}{settings.profile === id && <Check size={14}/>}</button>)}</div><Field label="Дополнительные инструкции профиля"><textarea rows={4} value={settings.profileInstructions ?? ""} onChange={event => updateSettings({ profileInstructions: event.target.value })} placeholder="Например: избегай канцелярита, сохраняй иронию персонажей…"/></Field></div>
+      <div className="panel book-panel"><div className="panel-heading"><div><h3>Профили специализации</h3><p>Встроенные роли и собственные профили.</p></div><button className="secondary-button" onClick={() => setProfileDraft({ id: uid(), name: "", description: "", instructions: "", allowedActions: [] })}><Plus size={14}/> Создать</button></div><div className="ai-profile-grid">{allProfiles.map(profile => <div className="ai-profile-card" key={profile.id}><button className={settings.profile === profile.id ? "selected" : ""} onClick={() => updateSettings({ profile: profile.id })}><b>{profile.name}</b><small>{profile.description}</small>{settings.profile === profile.id && <Check size={14}/>}</button><div className="ai-profile-actions"><button className="text-button" onClick={() => setProfileDraft({ ...profile })}>Настроить</button>{!profile.builtIn && <button className="text-button danger-text" onClick={() => deleteProfile(profile)}>Удалить</button>}</div></div>)}</div><Field label="Дополнительные инструкции для книги"><textarea rows={3} value={settings.profileInstructions ?? ""} onChange={event => updateSettings({ profileInstructions: event.target.value })} placeholder="Дополнительные правила для выбранной книги…"/></Field>{profileDraft && <div className="ai-profile-editor"><h4>Настройка профиля</h4><Field label="Название"><input value={profileDraft.name} onChange={e => setProfileDraft(p => p ? { ...p, name: e.target.value } : p)}/></Field><Field label="Описание"><input value={profileDraft.description} onChange={e => setProfileDraft(p => p ? { ...p, description: e.target.value } : p)}/></Field><Field label="Инструкции"><textarea rows={4} value={profileDraft.instructions} onChange={e => setProfileDraft(p => p ? { ...p, instructions: e.target.value } : p)}/></Field><Field label="Разрешённые действия"><div className="ai-profile-permissions">{[["propose_memory","Предлагать память"],["create_character","Создавать персонажей"],["update_character","Изменять персонажей"],["create_note","Создавать заметки"],["update_note","Изменять заметки"]].map(([id,label]) => <label key={id}><input type="checkbox" checked={profileDraft.allowedActions.includes(id)} onChange={e => setProfileDraft(p => p ? { ...p, allowedActions: e.target.checked ? [...p.allowedActions,id] : p.allowedActions.filter(x => x !== id) } : p)}/>{label}</label>)}</div></Field><div className="section-actions"><button className="primary-button" onClick={saveProfile}>Сохранить</button><button className="secondary-button" onClick={() => setProfileDraft(null)}>Отмена</button></div></div>}</div>
+      <div className="panel book-panel"><h3>Параметры генерации</h3><p className="form-hint">Параметры применяются к запросам Gemini.</p><Field label="Творческая свобода"><input type="range" min="0" max="1.5" step="0.05" value={settings.temperature ?? 0.75} onChange={e => updateSettings({ temperature: Number(e.target.value) })}/><small>{(settings.temperature ?? 0.75).toFixed(2)}</small></Field><Field label="Длина ответа"><select value={settings.maxOutputTokens ?? 4096} onChange={e => updateSettings({ maxOutputTokens: Number(e.target.value) })}><option value={1024}>Короткий · 1 024</option><option value={2048}>Средний · 2 048</option><option value={4096}>Длинный · 4 096</option><option value={8192}>Очень длинный · 8 192</option></select></Field><Field label="Таймаут"><select value={settings.requestTimeoutMs ?? 90000} onChange={e => updateSettings({ requestTimeoutMs: Number(e.target.value) })}><option value={30000}>30 секунд</option><option value={60000}>60 секунд</option><option value={90000}>90 секунд</option><option value={120000}>120 секунд</option></select></Field><div className="ai-context-summary"><b>Gemini · gemini-3.8-flash</b><span>Подключение через Cloudflare Worker; ключ недоступен браузеру. Смена модели появится после проверки совместимости.</span></div></div>
     </div>}
 
     {tab === "knowledge" && <div className="ai-workbench-grid">
