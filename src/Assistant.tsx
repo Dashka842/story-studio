@@ -95,7 +95,6 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
   const [settingsOpen, setSettingsOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: busy ? "smooth" : "auto", block: "end" }); }, [messages.length, busy]);
 
   useEffect(() => {
     if (!data.chats.length) {
@@ -107,6 +106,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
 
   const activeChat = data.chats.find(chat => chat.id === activeId);
   const messages = activeChat?.messages ?? [];
+  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: busy ? "smooth" : "auto", block: "end" }); }, [messages.length, busy]);
   const aiSettings = data.aiSettings ?? { mode: "coauthor" as const, profile: "literary-editor", autoMode: true, confirmationLevel: "important" as const, contextMaterialIds: [], includeChatMemory: true, protectSpoilers: true };
   const profileOptions = [["proofreader","Корректор"],["literary-editor","Литературный редактор"],["dialogue-editor","Редактор диалогов"],["analyst","Аналитик"],["canon-keeper","Хранитель канона"],["branch-architect","Архитектор ветвлений"],["continuity-checker","Детектор противоречий"],["worldbuilder","Архитектор мира"]];
 
@@ -193,6 +193,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     if (editingIndex === null || !editingText.trim() || busy) return;
     const history = messages.slice(0, editingIndex);
     const revised = editingText.trim();
+    if (activeChat) onDataChange(prev => ({ ...prev, chats: [...prev.chats, { ...activeChat, id: `chat-branch-${Date.now()}`, title: `${activeChat.title} · исходная версия`, messages: [...activeChat.messages], updatedAt: new Date().toISOString() }] }));
     setEditingIndex(null); setEditingText("");
     void sendMessage(revised, history);
   }
