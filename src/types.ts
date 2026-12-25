@@ -9,6 +9,7 @@ export type Story = {
   activeUniverseId?: string;
   /** Optional per-story model for how changes to the past affect the timeline. */
   timeModel?: "immutablePast" | "mutableFuture" | "branching" | "mixed";
+  coverImage?: string;
 };
 export type Character = {
   id: string;
@@ -23,6 +24,7 @@ export type Character = {
   goals?: string;
   fears?: string;
   secrets?: string;
+  avatarImage?: string;
   /** Universe where this character version belongs; missing means legacy canon. */
   universeId?: string;
   /** Canonical character ID when this record is an alternate-universe override. */
@@ -69,7 +71,7 @@ export type EntityFieldTemplate = {
   fields: Array<Pick<CustomEntityField, "id" | "name" | "type" | "options">>;
 };
 export type KnowledgeEntity = {
-  id: string; storyId: string; universeId?: string; /** Canonical entity ID when this record overrides an entity in an alternate universe. */ baseEntityId?: string; /** UI-only pointer to the stored override record. */ sourceRecordId?: string; originRecordId?: string; typeId: string; title: string;
+  id: string; storyId: string; imageDataUrl?: string; universeId?: string; /** Canonical entity ID when this record overrides an entity in an alternate universe. */ baseEntityId?: string; /** UI-only pointer to the stored override record. */ sourceRecordId?: string; originRecordId?: string; typeId: string; title: string;
   fields: Record<string, unknown>; customFields?: CustomEntityField[]; tags: string[]; createdAt: string; updatedAt: string; archived?: boolean;
 };
 export type Relation = {
