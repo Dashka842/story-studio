@@ -3,13 +3,14 @@ import {
   BookOpen, Users, GitBranch, Globe2, Lightbulb, Image, Settings,
   Search, Plus, ChevronDown, Sparkles, PanelLeftClose, Menu,
   MoreHorizontal, Clock3, ArrowUpRight, X, Save, Trash2, Library,
-  LayoutDashboard, FileText, Bot
+  LayoutDashboard, FileText, Bot, Brain
 } from "lucide-react";
 import Assistant from "./Assistant";
+import AIWorkbench from "./AIWorkbench";
 import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
 import { loadData, saveData } from "./storage";
 
-type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "settings";
+type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "assets" | "assistant" | "aiWorkbench" | "settings";
 
 const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Обзор", icon: LayoutDashboard },
@@ -23,6 +24,7 @@ const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: "trash", label: "Корзина", icon: Trash2 },
   { id: "assets", label: "Иллюстрации", icon: Image },
   { id: "assistant", label: "ИИ-помощник", icon: Bot },
+  { id: "aiWorkbench", label: "Память и правила ИИ", icon: Brain },
 ];
 
 const WORLD_ENTITY_TYPES = [
@@ -47,6 +49,7 @@ const sectionTitles: Record<Section, string> = {
   trash: "Корзина",
   assets: "Иллюстрации",
   assistant: "ИИ-помощник",
+  aiWorkbench: "Память и правила ИИ",
   settings: "Настройки",
 };
 
@@ -615,7 +618,7 @@ export default function App() {
           {section === "plot" && <PlotEditor stories={data.stories} scenes={data.scenes ?? []} choices={data.choices ?? []} selectedStoryId={selectedStoryId} onStoryChange={setSelectedStoryId} onNewScene={() => { if (selectedStoryId) openScene(); }} onEditScene={openScene} onDeleteScene={deleteScene} onNewChoice={sceneId => openChoice(sceneId)} onEditChoice={(sceneId, choice) => openChoice(sceneId, choice)} variables={(data.plotVariables ?? []).filter(variable => variable.storyId === selectedStoryId)} onSaveVariables={variables => setData(prev => { const keys = new Set(variables.map(variable => variable.key)); return { ...prev, plotVariables: [...(prev.plotVariables ?? []).filter(variable => variable.storyId !== selectedStoryId), ...variables], choices: (prev.choices ?? []).map(choice => ({ ...choice, conditions: choice.conditions.filter(condition => !("path" in condition) || keys.has(condition.path.replace(/^variables\\./, ""))), effects: choice.effects.filter(effect => keys.has(effect.variable)) })) }; })}/>}
           {section === "world" && <Placeholder icon={Globe2} title="Энциклопедия мира" description="Собирай в одном месте страны, города, правила магии, исторические события и локации." detail="Раздел будет связан с историями и персонажами."/>}
           {section === "assets" && <Placeholder icon={Image} title="Библиотека иллюстраций" description="Портреты героев, фоны сцен, предметы и визуальные референсы." detail="Позже добавим загрузку изображений и привязку к персонажам и сценам."/>}
-          {section === "assistant" && <Assistant data={data} onDataChange={setData}/> }
+          {section === "assistant" && <Assistant data={data} onDataChange={setData}/>}\n          {section === "aiWorkbench" && <AIWorkbench data={data} onDataChange={setData} storyId={selectedStoryId ?? data.stories[0]?.id ?? null} onStoryChange={setSelectedStoryId} universeId={selectedStory?.activeUniverseId ?? (data.universes ?? []).find(item => item.storyId === (selectedStoryId ?? data.stories[0]?.id) && item.kind === "canon")?.id ?? ""}/> }
           {section === "settings" && <SettingsPage onExport={() => {
             const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
