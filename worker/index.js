@@ -58,16 +58,15 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
     body = {
       model: config.model,
       messages: [
-        { role: "system", content: systemPrompt.slice(0, 7000) },
-        ...messages.slice(-2).map((message, index, recent) => {
-          const attachment = index === recent.length - 1 ? message.attachmentText : "";
-          const instruction = message.content.slice(0, 10000);
-          const attachmentBudget = Math.max(0, 18000 - instruction.length);
-          return { role: message.role, content: instruction + attachment.slice(0, attachmentBudget) };
+        { role: "system", content: systemPrompt.slice(0, 3200) },
+        ...messages.slice(-1).map(message => {
+          const instruction = message.content.slice(0, 4200);
+          const attachment = message.attachmentText.slice(0, 2600);
+          return { role: message.role, content: instruction + attachment };
         }),
       ],
       temperature,
-      max_completion_tokens: Math.min(1536, maxOutputTokens),
+      max_completion_tokens: Math.min(512, maxOutputTokens),
       response_format: { type: "json_object" },
     };
   }
