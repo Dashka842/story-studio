@@ -1,7 +1,7 @@
 const ALLOWED_ORIGIN = "https://dashka842.github.io";
 const PROVIDERS = {
   gemini: { model: "gemini-3.8-flash", key: "GEMINI_API_KEY" },
-  groq: { model: "llama-3.3-70b-versatile", key: "GROQ_API_KEY" },
+  groq: { model: "openai/gpt-oss-120b", key: "GROQ_API_KEY" },
 };
 const MAX_BODY_BYTES = 2_500_000;
 
@@ -58,14 +58,14 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
     body = {
       model: config.model,
       messages: [
-        { role: "system", content: systemPrompt },
-        ...messages.map((message, index) => ({
+        { role: "system", content: systemPrompt.slice(0, 18000) },
+        ...messages.slice(-2).map((message, index, recent) => ({
           role: message.role,
-          content: message.content + (index === messages.length - 1 ? message.attachmentText : ""),
+          content: (message.content + (index === recent.length - 1 ? message.attachmentText : "")).slice(-4000),
         })),
       ],
       temperature,
-      max_tokens: maxOutputTokens,
+      max_completion_tokens: Math.min(2048, maxOutputTokens),
       response_format: { type: "json_object" },
     };
   }
