@@ -994,7 +994,7 @@ function BookWorkspace({ initialTab = "overview", onTabChange, story, activeUniv
   revisions: MaterialRevision[]; onRestoreRevision: (revision: MaterialRevision) => void; onUpdateScene: (scene: PlotScene) => void; comments: TextComment[]; onAddComment: (comment: Omit<TextComment, "id" | "createdAt">) => void; onSetCommentStatus: (id: string, status: TextComment["status"]) => void; auditLog: AuditEntry[];
 }) {
   const [tab, setTab] = useState<"overview" | "characters" | "notes" | "plot" | "world" | "relations" | "map" | "timeline" | "universes" | "editor" | "history">(initialTab);
-  useEffect(() => { changeTab(initialTab); }, [initialTab]);
+  useEffect(() => { setTab(initialTab); }, [initialTab]);
   const changeTab = (next: typeof tab) => { setTab(next); onTabChange(next); };
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const visibleEntities = typeFilter === "all" ? entities : entities.filter(entity => entity.typeId === typeFilter);
@@ -1013,36 +1013,36 @@ function BookWorkspace({ initialTab = "overview", onTabChange, story, activeUniv
       </div>
     </div>
     <div className="book-tabs" role="tablist" aria-label="Разделы книги">
-      <button className={tab === "overview" ? "active" : ""} onClick={() => setTab("overview")}>Обзор</button>
-      <button className={tab === "characters" ? "active" : ""} onClick={() => setTab("characters")}>Персонажи <span>{characters.length}</span></button>
-      <button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}>Заметки и идеи <span>{notes.length}</span></button>
-      <button className={tab === "plot" ? "active" : ""} onClick={() => setTab("plot")}>Сюжет <span>{scenes.length}</span></button>
-      <button className={tab === "editor" ? "active" : ""} onClick={() => setTab("editor")}>Редактор</button>
-      <button className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>История <span>{revisions.length}</span></button>
-      <button className={tab === "world" ? "active" : ""} onClick={() => setTab("world")}>Энциклопедия <span>{entities.length}</span></button>
-      <button className={tab === "relations" ? "active" : ""} onClick={() => setTab("relations")}>Связи <span>{relations.length}</span></button>
-      <button className={tab === "map" ? "active" : ""} onClick={() => setTab("map")}>Карта</button>
-      <button className={tab === "timeline" ? "active" : ""} onClick={() => setTab("timeline")}>Хронология <span>{timelineEvents.length}</span></button>
-      <button className={tab === "universes" ? "active" : ""} onClick={() => setTab("universes")}>Канон и альтернативы <span>{universes.length}</span></button>
+      <button className={tab === "overview" ? "active" : ""} onClick={() => changeTab("overview")}>Обзор</button>
+      <button className={tab === "characters" ? "active" : ""} onClick={() => changeTab("characters")}>Персонажи <span>{characters.length}</span></button>
+      <button className={tab === "notes" ? "active" : ""} onClick={() => changeTab("notes")}>Заметки и идеи <span>{notes.length}</span></button>
+      <button className={tab === "plot" ? "active" : ""} onClick={() => changeTab("plot")}>Сюжет <span>{scenes.length}</span></button>
+      <button className={tab === "editor" ? "active" : ""} onClick={() => changeTab("editor")}>Редактор</button>
+      <button className={tab === "history" ? "active" : ""} onClick={() => changeTab("history")}>История <span>{revisions.length}</span></button>
+      <button className={tab === "world" ? "active" : ""} onClick={() => changeTab("world")}>Энциклопедия <span>{entities.length}</span></button>
+      <button className={tab === "relations" ? "active" : ""} onClick={() => changeTab("relations")}>Связи <span>{relations.length}</span></button>
+      <button className={tab === "map" ? "active" : ""} onClick={() => changeTab("map")}>Карта</button>
+      <button className={tab === "timeline" ? "active" : ""} onClick={() => changeTab("timeline")}>Хронология <span>{timelineEvents.length}</span></button>
+      <button className={tab === "universes" ? "active" : ""} onClick={() => changeTab("universes")}>Канон и альтернативы <span>{universes.length}</span></button>
     </div>
     {tab === "overview" && <>
       <div className="book-stat-grid">
-        <button onClick={() => setTab("characters")}><Users size={19}/><strong>{characters.length}</strong><span>Персонажей</span></button>
-        <button onClick={() => setTab("notes")}><FileText size={19}/><strong>{notes.length}</strong><span>Заметок и идей</span></button>
-        <button onClick={() => setTab("world")}><Globe2 size={19}/><strong>{entities.length}</strong><span>Материалов мира</span></button>
-        <button onClick={() => setTab("relations")}><GitBranch size={19}/><strong>{relations.length}</strong><span>Связей</span></button>
-        <button onClick={() => setTab("plot")}><PanelsTopLeft size={19}/><strong>{scenes.length}</strong><span>Сцен</span></button>
-        <button onClick={() => setTab("timeline")}><Clock3 size={19}/><strong>{timelineEvents.length}</strong><span>Событий</span></button>
+        <button onClick={() => changeTab("characters")}><Users size={19}/><strong>{characters.length}</strong><span>Персонажей</span></button>
+        <button onClick={() => changeTab("notes")}><FileText size={19}/><strong>{notes.length}</strong><span>Заметок и идей</span></button>
+        <button onClick={() => changeTab("world")}><Globe2 size={19}/><strong>{entities.length}</strong><span>Материалов мира</span></button>
+        <button onClick={() => changeTab("relations")}><GitBranch size={19}/><strong>{relations.length}</strong><span>Связей</span></button>
+        <button onClick={() => changeTab("plot")}><PanelsTopLeft size={19}/><strong>{scenes.length}</strong><span>Сцен</span></button>
+        <button onClick={() => changeTab("timeline")}><Clock3 size={19}/><strong>{timelineEvents.length}</strong><span>Событий</span></button>
         <button onClick={onOpenAssistant}><Bot size={19}/><strong>ИИ</strong><span>Открыть помощника</span></button>
       </div>
       <div className="book-columns">
         <section className="panel book-panel">
-          <div className="panel-heading"><div><h3>Состав истории</h3><p>Персонажи, которые уже появились в книге</p></div><button className="text-button" onClick={() => setTab("characters")}>Все</button></div>
+          <div className="panel-heading"><div><h3>Состав истории</h3><p>Персонажи, которые уже появились в книге</p></div><button className="text-button" onClick={() => changeTab("characters")}>Все</button></div>
           {characters.length ? characters.slice(0,4).map((item,index) => <button className="book-list-row" key={item.id} onClick={() => onEditCharacter(item)}><span className={`book-avatar book-avatar-${index%4}`}>{item.name.slice(0,1).toUpperCase()}</span><span><b>{item.name}</b><small>{item.role || "Роль пока не указана"}</small></span><ArrowUpRight size={15}/></button>) : <p className="book-empty">Пока нет персонажей. Создай первого героя.</p>}
           <button className="secondary-button book-add-button" onClick={onNewCharacter}><Plus size={15}/> Добавить персонажа</button>
         </section>
         <section className="panel book-panel">
-          <div className="panel-heading"><div><h3>Рабочие заметки</h3><p>Идеи и материалы этой книги</p></div><button className="text-button" onClick={() => setTab("notes")}>Все</button></div>
+          <div className="panel-heading"><div><h3>Рабочие заметки</h3><p>Идеи и материалы этой книги</p></div><button className="text-button" onClick={() => changeTab("notes")}>Все</button></div>
           {notes.length ? notes.slice(0,4).map(item => <button className="book-note-row" key={item.id} onClick={() => onEditNote(item)}><span className="book-note-icon"><Lightbulb size={16}/></span><span><b>{item.title}</b><small>{item.category}</small></span><ArrowUpRight size={15}/></button>) : <p className="book-empty">Заметок пока нет. Сохрани первую идею.</p>}
           <button className="secondary-button book-add-button" onClick={onNewNote}><Plus size={15}/> Добавить заметку</button>
         </section>
