@@ -39,6 +39,8 @@ export type Character = {
   baseCharacterId?: string;
   /** UI-only source record pointer used to edit an override while preserving its canonical identity. */
   sourceRecordId?: string;
+  /** Per-character presentation layout; independent from profile data. */
+  cardLayout?: { order: string[]; hidden: string[] };
   /** Stable origin ID carried across newly merged canon generations. */
   originRecordId?: string;
 };
