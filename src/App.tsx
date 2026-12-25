@@ -664,10 +664,10 @@ function Stories({ stories, onNew, onEdit }: { stories: Story[]; onNew: () => vo
   </>;
 }
 
-function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStats, universeDiffs, onSyncUniverseFields, characters, notes, timelineEvents, calendars, onNewCalendar, onEditCalendar, onNewTimelineEvent, onEditTimelineEvent, scenes, onNewScene, onEditScene, entities, entityTypes, onCreateEntityType, relations, mapLayout, onSaveMapLayout, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant, universes, onCreateUniverse }: {
+function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStats, universeDiffs, onSyncUniverseFields, onPromoteUniverseFields, onCreateMergedCanon, characters, notes, timelineEvents, calendars, onNewCalendar, onEditCalendar, onNewTimelineEvent, onEditTimelineEvent, scenes, onNewScene, onEditScene, entities, entityTypes, onCreateEntityType, relations, mapLayout, onSaveMapLayout, onNewRelation, onEditRelation, onBack, onEditStory, onNewCharacter, onEditCharacter, onNewNote, onEditNote, onNewEntity, onEditEntity, onOpenAssistant, universes, onCreateUniverse, revisions, onRestoreRevision, onUpdateScene, comments, onAddComment, onSetCommentStatus }: {
   story: Story; activeUniverseId: string; onSelectUniverse: (universeId: string) => void; universeStats: Array<{ universeId: string; total: number; broken: number; characters: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; entities: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; relations: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; scenes: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; events: { total: number; inherited: number; overrides: number; localOnly: number; broken: number } }>;
   universeDiffs: Array<{ universeId: string; overrideId: string; baseRecordId: string; category: string; title: string; fields: Array<{ name: string; before: string; after: string }> }>;
-  onSyncUniverseFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void;
+  onSyncUniverseFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void; onPromoteUniverseFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void; onCreateMergedCanon: (name: string, description: string, sourceUniverseIds: string[]) => void;
   characters: Character[]; notes: Note[]; timelineEvents: TimelineEvent[]; calendars: CalendarDefinition[]; universes: Universe[]; onCreateUniverse: (kind: Universe["kind"], name: string, description: string) => void; onNewCalendar: () => void; onEditCalendar: (calendar: CalendarDefinition) => void; onNewTimelineEvent: () => void; onEditTimelineEvent: (event: TimelineEvent) => void; scenes: PlotScene[]; onNewScene: () => void; onEditScene: (scene: PlotScene) => void; entities: KnowledgeEntity[]; relations: Relation[];
   entityTypes: EntityTypeDefinition[]; onCreateEntityType: (name: string) => void;
   mapLayout?: RelationshipMapLayout; onSaveMapLayout: (layout: RelationshipMapLayout) => void;
@@ -675,8 +675,9 @@ function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStat
   onBack: () => void; onEditStory: () => void;
   onNewCharacter: () => void; onEditCharacter: (character: Character) => void;
   onNewNote: () => void; onEditNote: (note: Note) => void; onNewEntity: () => void; onEditEntity: (entity: KnowledgeEntity) => void; onOpenAssistant: () => void;
+  revisions: MaterialRevision[]; onRestoreRevision: (revision: MaterialRevision) => void; onUpdateScene: (scene: PlotScene) => void; comments: TextComment[]; onAddComment: (comment: Omit<TextComment, "id" | "createdAt">) => void; onSetCommentStatus: (id: string, status: TextComment["status"]) => void;
 }) {
-  const [tab, setTab] = useState<"overview" | "characters" | "notes" | "plot" | "world" | "relations" | "map" | "timeline" | "universes">("overview");
+  const [tab, setTab] = useState<"overview" | "characters" | "notes" | "plot" | "world" | "relations" | "map" | "timeline" | "universes" | "editor" | "history">("overview");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const visibleEntities = typeFilter === "all" ? entities : entities.filter(entity => entity.typeId === typeFilter);
   return <section className="book-workspace">
@@ -698,6 +699,8 @@ function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStat
       <button className={tab === "characters" ? "active" : ""} onClick={() => setTab("characters")}>Персонажи <span>{characters.length}</span></button>
       <button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}>Заметки и идеи <span>{notes.length}</span></button>
       <button className={tab === "plot" ? "active" : ""} onClick={() => setTab("plot")}>Сюжет <span>{scenes.length}</span></button>
+      <button className={tab === "editor" ? "active" : ""} onClick={() => setTab("editor")}>Редактор</button>
+      <button className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>История <span>{revisions.length}</span></button>
       <button className={tab === "world" ? "active" : ""} onClick={() => setTab("world")}>Энциклопедия <span>{entities.length}</span></button>
       <button className={tab === "relations" ? "active" : ""} onClick={() => setTab("relations")}>Связи <span>{relations.length}</span></button>
       <button className={tab === "map" ? "active" : ""} onClick={() => setTab("map")}>Карта</button>
@@ -739,8 +742,10 @@ function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStat
       {scenes.length ? <div className="notes-grid">{[...scenes].sort((a,b) => a.order - b.order).map((scene,index) => <button className={`note-card note-${index%3}`} key={scene.id} onClick={() => onEditScene(scene)}><div className="note-meta"><span>{scene.format === "prose" ? "Проза" : scene.format === "script" ? "Сценарий" : "Интерактивная сцена"}</span><span>{scene.status === "ready" ? "Готово" : "Черновик"}</span></div><h3>{scene.title}</h3><p>{scene.body || "Текст сцены пока не добавлен."}</p></button>)}</div> : <EmptyState title="Сюжет пока пуст" text="Создай первую сцену или главу — она появится в мастерской этой книги."/>}
     </section>}
 
+    {tab === "editor" && <TextEditor scenes={scenes} comments={comments} onSave={onUpdateScene} onAddComment={onAddComment} onSetCommentStatus={onSetCommentStatus}/>}
+    {tab === "history" && <RevisionHistory revisions={revisions} onRestore={onRestoreRevision}/>}
     {tab === "timeline" && <TimelinePanel events={timelineEvents} characters={characters} entities={entities} calendars={calendars} onNew={onNewTimelineEvent} onEdit={onEditTimelineEvent} onNewCalendar={onNewCalendar} onEditCalendar={onEditCalendar}/>}
-    {tab === "universes" && <UniversePanel universes={universes} activeUniverseId={activeUniverseId} stats={universeStats} differences={universeDiffs} onSyncFields={onSyncUniverseFields} onSelect={onSelectUniverse} onCreate={onCreateUniverse}/>}
+    {tab === "universes" && <UniversePanel universes={universes} activeUniverseId={activeUniverseId} stats={universeStats} differences={universeDiffs} onSyncFields={onSyncUniverseFields} onPromoteFields={onPromoteUniverseFields} onSelect={onSelectUniverse} onCreate={onCreateUniverse} onCreateMergedCanon={onCreateMergedCanon}/>}
     {tab === "relations" && <RelationsPanel relations={relations} characters={characters} entities={entities} onNewRelation={onNewRelation} onEditRelation={onEditRelation}/>}
     {tab === "map" && <RelationshipMap storyId={story.id} characters={characters} entities={entities} relations={relations.filter(item => !item.hidden)} layout={mapLayout} onSaveLayout={onSaveMapLayout}/>}
     {tab === "world" && <section className="book-tab-content">
@@ -868,10 +873,13 @@ function TimelinePanel({ events, characters, entities, calendars, onNew, onEdit,
   </section>;
 }
 
-function UniversePanel({ universes, activeUniverseId, stats, differences, onSyncFields, onSelect, onCreate }: { universes: Universe[]; activeUniverseId: string; differences: Array<{ universeId: string; overrideId: string; baseRecordId: string; category: string; title: string; fields: Array<{ name: string; before: string; after: string }> }>; onSyncFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void; stats: Array<{ universeId: string; total: number; broken: number; characters: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; entities: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; relations: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; scenes: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; events: { total: number; inherited: number; overrides: number; localOnly: number; broken: number } }>; onSelect: (universeId: string) => void; onCreate: (kind: Universe["kind"], name: string, description: string) => void }) {
+function UniversePanel({ universes, activeUniverseId, stats, differences, onSyncFields, onPromoteFields, onSelect, onCreate, onCreateMergedCanon }: { universes: Universe[]; activeUniverseId: string; differences: Array<{ universeId: string; overrideId: string; baseRecordId: string; category: string; title: string; fields: Array<{ name: string; before: string; after: string }> }>; onSyncFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void; onPromoteFields: (universeId: string, category: string, overrideId: string, fieldNames: string[]) => void; onCreateMergedCanon: (name: string, description: string, sourceUniverseIds: string[]) => void; stats: Array<{ universeId: string; total: number; broken: number; characters: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; entities: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; relations: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; scenes: { total: number; inherited: number; overrides: number; localOnly: number; broken: number }; events: { total: number; inherited: number; overrides: number; localOnly: number; broken: number } }>; onSelect: (universeId: string) => void; onCreate: (kind: Universe["kind"], name: string, description: string) => void }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [selectedFields, setSelectedFields] = useState<Record<string, string[]>>({});
+  const [selectedSources, setSelectedSources] = useState<string[]>([]);
+  const [mergedName, setMergedName] = useState("");
+  const [mergedDescription, setMergedDescription] = useState("");
   const canon = universes.find(item => item.kind === "canon");
   const alternates = universes.filter(item => item.kind === "alternate");
   const submit = (kind: Universe["kind"]) => {
@@ -916,7 +924,7 @@ function UniversePanel({ universes, activeUniverseId, stats, differences, onSync
           <div className="universe-diff-fields">{difference.fields.map(field => <div className="universe-diff-field" key={field.name}>
             <label className="universe-diff-select"><input type="checkbox" checked={selected.includes(field.name)} onChange={event => setSelectedFields(previous => ({ ...previous, [selectionKey]: event.target.checked ? [...(previous[selectionKey] ?? []), field.name] : (previous[selectionKey] ?? []).filter(item => item !== field.name) }))}/><b>{field.name}</b></label><div><small>Канон</small><p>{field.before}</p></div><div><small>Альтернатива</small><p>{field.after}</p></div>
           </div>)}</div>
-          <div className="section-actions"><button className="secondary-button" disabled={!selected.length} onClick={() => { if (window.confirm("Заменить выбранные поля альтернативы значениями из канона? Текущие значения этих полей будут перезаписаны.")) { onSyncFields(difference.universeId, difference.category, difference.overrideId, selected); setSelectedFields(previous => ({ ...previous, [selectionKey]: [] })); } }}>Синхронизировать выбранные поля ({selected.length})</button></div>
+          <div className="section-actions"><button className="secondary-button" disabled={!selected.length} onClick={() => { if (window.confirm("Заменить выбранные поля альтернативы значениями из канона? Текущие значения этих полей будут перезаписаны.")) { onSyncFields(difference.universeId, difference.category, difference.overrideId, selected); setSelectedFields(previous => ({ ...previous, [selectionKey]: [] })); } }}>Синхронизировать из канона ({selected.length})</button><button className="secondary-button" disabled={!selected.length} onClick={() => { if (window.confirm("Перенести выбранные поля из альтернативы в канон? Текущие значения канона будут заменены. Перед переносом сохранится контрольная точка.")) { onPromoteFields(difference.universeId, difference.category, difference.overrideId, selected); setSelectedFields(previous => ({ ...previous, [selectionKey]: [] })); } }}>Перенести в канон ({selected.length})</button></div>
         </details>;
       }) : <p className="book-empty">Пока нет локальных переопределений с отличиями от канона.</p>}
     </div>
@@ -929,6 +937,14 @@ function UniversePanel({ universes, activeUniverseId, stats, differences, onSync
         {canon && <button className="primary-button" type="button" disabled={!name.trim()} onClick={() => submit("alternate")}>Создать альтернативу</button>}
       </div>
     </div>
+    {canon && <div className="panel book-panel">
+      <div className="panel-heading"><div><h3>Создать новый канон из альтернатив</h3><p>Старый канон сохранится как отдельная версия. Источники применяются в порядке выбора; последняя выбранная альтернатива имеет приоритет при конфликте.</p></div></div>
+      {alternates.map(item => <label className="universe-source-option" key={item.id}><input type="checkbox" checked={selectedSources.includes(item.id)} onChange={event => setSelectedSources(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))}/><span><b>{item.name}</b><small>{item.description || "Без описания"}</small></span>{selectedSources.includes(item.id) && <em>Приоритет {selectedSources.indexOf(item.id)+1}</em>}</label>)}
+      <Field label="Название нового канона"><input value={mergedName} onChange={event => setMergedName(event.target.value)} placeholder="Например, Канон после объединения"/></Field>
+      <Field label="Описание"><textarea rows={2} value={mergedDescription} onChange={event => setMergedDescription(event.target.value)} placeholder="Что вошло в новую версию?"/></Field>
+      <p className="form-hint">Копируются персонажи, материалы мира, связи, сцены и события. Идентификаторы ссылок переназначаются, исходные вселенные остаются сохранены.</p>
+      <div className="form-actions"><button className="primary-button" disabled={!mergedName.trim() || !selectedSources.length} onClick={() => { onCreateMergedCanon(mergedName, mergedDescription, selectedSources); setMergedName(""); setMergedDescription(""); setSelectedSources([]); }}>Создать новый канон из {selectedSources.length} альтернатив</button></div>
+    </div>}
   </section>;
 }
 
