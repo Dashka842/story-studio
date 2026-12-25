@@ -26,6 +26,10 @@ export type Character = {
   secrets?: string;
   /** Author-defined character attributes; values are stored with the character. */
   customFields?: CustomEntityField[];
+  /** Per-character labels and visibility for built-in profile fields. */
+  fieldLabels?: Record<string, string>;
+  hiddenStandardFields?: string[];
+  fieldOrder?: string[];
   avatarImage?: string;
   /** Universe where this character version belongs; missing means legacy canon. */
   universeId?: string;
@@ -68,6 +72,7 @@ export type CustomEntityField = {
   id: string; name: string; type: "text" | "longText" | "number" | "date" | "boolean" | "select";
   value: string | number | boolean; options?: string[];
 };
+export type CharacterTemplate = { id: string; storyId: string; name: string; description?: string; fields: Array<Pick<CustomEntityField, "id" | "name" | "type" | "options">>; standardFieldLabels?: Record<string, string>; hiddenStandardFields?: string[]; fieldOrder?: string[]; };
 export type EntityFieldTemplate = {
   id: string; storyId: string; typeId: string; name: string;
   fields: Array<Pick<CustomEntityField, "id" | "name" | "type" | "options">>;
@@ -223,6 +228,7 @@ export type StudioData = {
   entityTypes?: EntityTypeDefinition[];
   entities?: KnowledgeEntity[];
   entityFieldTemplates?: EntityFieldTemplate[];
+  characterTemplates?: CharacterTemplate[];
   relations?: Relation[];
   universes?: Universe[];
   universeOverrides?: UniverseOverride[];

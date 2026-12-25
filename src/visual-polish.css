@@ -342,3 +342,54 @@
 
 .character-custom-preview{display:block;max-width:100%;margin-top:5px;color:var(--ss-muted);font-size:10px;line-height:1.45;overflow-wrap:anywhere}
 .character-custom-preview b{color:var(--ss-text);font-weight:650}
+
+
+/* Character editor v2: the dialog owns the scroll, fields never overlap or escape the viewport. */
+.modal-character{
+  display:flex;flex-direction:column;width:min(1080px,calc(100vw - 40px));
+  max-width:1080px;max-height:calc(100dvh - 40px);overflow:hidden;min-height:0;
+}
+.modal-character>.modal-header{flex:0 0 58px;position:relative;z-index:3}
+.modal-character>.character-form{min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:20px 24px 24px}
+.character-form-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,.8fr);align-items:end;gap:14px;padding:14px;border:1px solid var(--ss-border);border-radius:12px;background:var(--ss-surface-raised)}
+.character-template-picker{display:grid;gap:7px;min-width:0}
+.character-template-picker>label{font-size:11px;font-weight:700;color:var(--ss-muted)}
+.character-template-picker>div{display:flex;gap:8px;min-width:0}
+.character-template-picker select{flex:1;min-width:0}
+.character-form-hint{font-size:11px;line-height:1.55;color:var(--ss-muted)}
+.character-form-section{min-width:0;overflow:hidden}
+.character-form-identity-grid{grid-template-columns:minmax(120px,170px) minmax(0,1fr)}
+.character-form-identity-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.character-unified-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.character-unified-field{min-width:0;max-width:100%;padding:13px;border:1px solid var(--ss-border);border-radius:12px;background:var(--ss-surface-raised);overflow:hidden}
+.character-unified-field .form-field{min-width:0}
+.character-unified-field input,.character-unified-field textarea,.character-unified-field select{box-sizing:border-box;max-width:100%;min-width:0;width:100%}
+.character-unified-field-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.character-unified-field-head>span{font-size:9px;letter-spacing:.08em;font-weight:750;color:var(--ss-subtle)}
+.character-unified-field-head>div{display:flex;gap:4px;flex:0 0 auto}
+.character-unified-field-head button{width:27px;height:27px;border:1px solid var(--ss-border);border-radius:7px;background:var(--ss-surface);color:var(--ss-muted);cursor:pointer}
+.character-unified-field-head button:hover{border-color:var(--ui-accent,#9274e8);color:var(--ss-text)}
+.character-field-settings{margin:0 0 14px;padding:11px 13px;border:1px solid var(--ss-border);border-radius:10px;background:var(--ss-surface-raised)}
+.character-field-settings summary{font-size:11px;font-weight:650;cursor:pointer;color:var(--ss-text)}
+.character-field-settings-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.character-field-settings-list>div,.character-field-settings-list label{min-width:0}
+.character-field-settings-list label{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:8px}
+.character-field-settings-list input[type=checkbox]{width:15px;height:15px;accent-color:var(--ui-accent,#9274e8)}
+.character-field-settings-list input:not([type=checkbox]){min-width:0;width:100%;box-sizing:border-box}
+.character-template-save{display:grid;gap:12px}
+.character-template-save-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.character-form .form-actions{position:sticky;bottom:-24px;z-index:2;margin:0 -24px -24px;padding:14px 24px calc(14px + env(safe-area-inset-bottom));background:var(--ss-surface);border-top:1px solid var(--ss-border);box-shadow:0 -8px 20px rgba(0,0,0,.12)}
+@media(max-width:760px){
+ .modal-character{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);border-radius:15px}
+ .modal-character>.character-form{padding:13px 13px 18px;gap:12px}
+ .character-form-toolbar{grid-template-columns:1fr}
+ .character-form-identity-grid{grid-template-columns:1fr}
+ .character-form-identity-fields,.character-unified-fields,.character-template-save-grid,.character-field-settings-list{grid-template-columns:1fr}
+ .character-form .form-actions{bottom:-18px;margin:0 -13px -18px;padding:12px 13px calc(12px + env(safe-area-inset-bottom));flex-wrap:wrap}
+ .character-form .form-actions button{flex:1}
+}
+@media(max-width:420px){
+ .character-template-picker>div{flex-direction:column}
+ .character-template-picker>div button{width:100%}
+ .modal-character>.modal-header{padding-inline:14px}
+}
