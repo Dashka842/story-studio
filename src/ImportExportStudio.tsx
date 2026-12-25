@@ -86,7 +86,7 @@ function normalizeLookalikeLetters(value: string) {
     A:"А", B:"В", C:"С", E:"Е", H:"Н", K:"К", M:"М", O:"О", P:"Р", T:"Т", X:"Х", Y:"У",
     a:"а", c:"с", e:"е", k:"к", m:"м", o:"о", p:"р", t:"т", x:"х", y:"у"
   };
-  return value.replace(/[ABCEHKMOPTX Yabcekmoptxy]/g, character => map[character] ?? character).replace(/ /g, " ");
+  return value.replace(/[ABCEHKMOPTX Yabcekmoptxy]/g, character => map[character] ?? character);
 }
 function classifyHeading(raw: string): LocalSection["kind"] | null {
   const h=normalizeLookalikeLetters(cleanHeading(raw)).toLocaleLowerCase("ru-RU").replace(/[.!?]+$/,"").replace(/\s+/g," ");
