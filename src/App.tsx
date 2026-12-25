@@ -12,7 +12,7 @@ import StudioWorkspace from "./StudioWorkspace";
 import ImportExportStudio from "./ImportExportStudio";
 import PreviewTestingStudio from "./PreviewTestingStudio";
 import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
-import { exportBackup, exportRecoveryCopy, hasRecoveryCopy, loadData, saveData } from "./storage";
+import { exportBackup, exportRecoveryCopy, hasRecoveryCopy, loadData, loadDataAsync, saveDataAsync } from "./storage";
 
 type Section = "overview" | "stories" | "book" | "characters" | "ideas" | "commonNotes" | "commonIdeas" | "trash" | "world" | "plot" | "studio" | "assets" | "publishing" | "previewTesting" | "assistant" | "aiWorkbench" | "settings";
 
@@ -73,6 +73,7 @@ function uid() {
 
 export default function App() {
   const [data, setData] = useState(loadData);
+  const [storageReady, setStorageReady] = useState(false);
   const [saveStatus, setSaveStatus] = useState<{ ok: boolean; bytes: number; savedAt?: string; error?: string }>({ ok: true, bytes: 0 });
   const [recoveryAvailable] = useState(hasRecoveryCopy);
   const makeRevision = (record: Record<string, unknown>, collection: MaterialRevision["collection"], storyId: string, title: string, reason = "Перед изменением"): MaterialRevision => ({ id: uid(), storyId, universeId: typeof record.universeId === "string" ? record.universeId : undefined, collection, recordId: String(record.id ?? ""), title, snapshot: JSON.parse(JSON.stringify(record)) as Record<string, unknown>, createdAt: new Date().toISOString(), reason });
@@ -91,7 +92,25 @@ export default function App() {
   const [editingTimelineEvent, setEditingTimelineEvent] = useState<TimelineEvent | null>(null);
   const [editingCalendar, setEditingCalendar] = useState<CalendarDefinition | null>(null);
 
-  useEffect(() => { setSaveStatus(saveData(data)); }, [data]);
+  useEffect(() => {
+    let active = true;
+    loadDataAsync().then(loaded => {
+      if (!active) return;
+      setData(loaded);
+      setStorageReady(true);
+    }).catch(error => {
+      console.error("Story Studio: не удалось загрузить локальную базу.", error);
+      if (active) setStorageReady(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    let active = true;
+    saveDataAsync(data).then(result => { if (active) setSaveStatus(result); });
+    return () => { active = false; };
+  }, [data, storageReady]);
 
   const activeStory = data.stories[0];
   const selectedStory = data.stories.find(story => story.id === selectedStoryId) ?? null;
