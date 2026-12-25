@@ -205,7 +205,7 @@ export default function App() {
       const now = new Date().toISOString();
       const canonId = (prev.universes ?? []).find(item => item.storyId === selectedStory.id && item.kind === "canon")?.id;
       const audit = { id: uid(), storyId: selectedStory.id, actor: "author" as const, action: "universe.promote-fields", targetType: category, targetId: String(base.id), summary: `В канон перенесены поля из альтернативы: ${fields.join(", ")}`, createdAt: now };
-      return { ...prev, [collection]: updated, universes: (prev.universes ?? []).map(item => item.id === canonId ? { ...item, version: item.version + 1, updatedAt: now } : item), revisions: [...(prev.revisions ?? []), revision], auditLog: [...(prev.auditLog ?? []), audit] };
+      return { ...prev, [collection]: updated as never, universes: (prev.universes ?? []).map(item => item.id === canonId ? { ...item, version: item.version + 1, updatedAt: now } : item), revisions: [...(prev.revisions ?? []), revision], auditLog: [...(prev.auditLog ?? []), audit] };
     });
   }
 
@@ -276,7 +276,7 @@ export default function App() {
       const restoredRecord = { ...revision.snapshot, id: revision.recordId, storyId: revision.storyId };
       const restored = current ? records.map(record => record.id === revision.recordId ? restoredRecord : record) : [restoredRecord, ...records];
       const audit = { id: uid(), storyId: revision.storyId, actor: "author" as const, action: "history.restore", targetType: revision.collection, targetId: revision.recordId, summary: `Восстановлена версия материала «${revision.title}»`, createdAt: new Date().toISOString() };
-      return { ...prev, [revision.collection]: restored, revisions: [...(prev.revisions ?? []), ...(backup ? [backup] : [])], auditLog: [...(prev.auditLog ?? []), audit] };
+      return { ...prev, [revision.collection]: restored as never, revisions: [...(prev.revisions ?? []), ...(backup ? [backup] : [])], auditLog: [...(prev.auditLog ?? []), audit] };
     });
   }
   function updateSceneDraft(scene: PlotScene) {
