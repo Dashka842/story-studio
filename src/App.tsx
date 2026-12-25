@@ -264,7 +264,8 @@ export default function App() {
       const records = (prev[revision.collection] ?? []) as unknown as Array<Record<string, unknown>>;
       const current = records.find(record => record.id === revision.recordId);
       const backup = current ? makeRevision(current, revision.collection, revision.storyId, revision.title, "Перед восстановлением версии") : undefined;
-      const restored = records.map(record => record.id === revision.recordId ? { ...revision.snapshot, id: revision.recordId, storyId: revision.storyId } : record);
+      const restoredRecord = { ...revision.snapshot, id: revision.recordId, storyId: revision.storyId };
+      const restored = current ? records.map(record => record.id === revision.recordId ? restoredRecord : record) : [restoredRecord, ...records];
       const audit = { id: uid(), storyId: revision.storyId, actor: "author" as const, action: "history.restore", targetType: revision.collection, targetId: revision.recordId, summary: `Восстановлена версия материала «${revision.title}»`, createdAt: new Date().toISOString() };
       return { ...prev, [revision.collection]: restored, revisions: [...(prev.revisions ?? []), ...(backup ? [backup] : [])], auditLog: [...(prev.auditLog ?? []), audit] };
     });
@@ -897,6 +898,12 @@ function UniversePanel({ universes, activeUniverseId, stats, differences, onSync
   const [mergedDescription, setMergedDescription] = useState("");
   const canon = universes.find(item => item.kind === "canon");
   const alternates = universes.filter(item => item.kind === "alternate");
+  const conflictGroups = new Map<string, Set<string>>();
+  differences.filter(item => selectedSources.includes(item.universeId)).forEach(item => item.fields.forEach(field => {
+    const key = item.category + ":" + item.baseRecordId + ":" + field.name;
+    const values = conflictGroups.get(key) ?? new Set<string>(); values.add(field.after); conflictGroups.set(key, values);
+  }));
+  const mergeConflictCount = Array.from(conflictGroups.values()).filter(values => values.size > 1).length;
   const submit = (kind: Universe["kind"]) => {
     if (!name.trim()) return;
     onCreate(kind, name.trim(), description.trim());
@@ -957,6 +964,7 @@ function UniversePanel({ universes, activeUniverseId, stats, differences, onSync
       {alternates.map(item => <label className="universe-source-option" key={item.id}><input type="checkbox" checked={selectedSources.includes(item.id)} onChange={event => setSelectedSources(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))}/><span><b>{item.name}</b><small>{item.description || "Без описания"}</small></span>{selectedSources.includes(item.id) && <em>Приоритет {selectedSources.indexOf(item.id)+1}</em>}</label>)}
       <Field label="Название нового канона"><input value={mergedName} onChange={event => setMergedName(event.target.value)} placeholder="Например, Канон после объединения"/></Field>
       <Field label="Описание"><textarea rows={2} value={mergedDescription} onChange={event => setMergedDescription(event.target.value)} placeholder="Что вошло в новую версию?"/></Field>
+      <p className={mergeConflictCount ? "form-error" : "form-hint"}>{mergeConflictCount ? `Предпросмотр: найдено ${mergeConflictCount} конфликтующих полей. Для них применится приоритет источников в указанном порядке.` : "Предпросмотр: конфликтующих значений среди выбранных источников не обнаружено."}</p>
       <p className="form-hint">Копируются персонажи, материалы мира, связи, сцены и события. Идентификаторы ссылок переназначаются, исходные вселенные остаются сохранены.</p>
       <div className="form-actions"><button className="primary-button" disabled={!mergedName.trim() || !selectedSources.length} onClick={() => { onCreateMergedCanon(mergedName, mergedDescription, selectedSources); setMergedName(""); setMergedDescription(""); setSelectedSources([]); }}>Создать новый канон из {selectedSources.length} альтернатив</button></div>
     </div>}
