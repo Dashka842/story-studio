@@ -82,6 +82,11 @@ begin
     insert into public.workspace_revisions(user_id, workspace, revision_kind, size_bytes)
     values (new.user_id, new.workspace, 'change', octet_length(new.workspace::text));
   end if;
+  delete from public.workspace_revisions
+    where user_id = new.user_id and revision_kind = 'change'
+      and id not in (select id from public.workspace_revisions
+        where user_id = new.user_id and revision_kind = 'change'
+        order by created_at desc limit 100);
   return new;
 end;
 $$;
