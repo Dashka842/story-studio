@@ -123,7 +123,7 @@ export default function App() {
       records.filter(record => record.storyId === selectedStory?.id && record.universeId === universe.id && typeof record[baseKey] === "string").forEach(override => {
         const base = records.find(record => record.id === override[baseKey]);
         if (!base) return;
-        const ignored = new Set(["id", "storyId", "universeId", "sourceRecordId", "createdAt", "updatedAt", "baseCharacterId", "baseEntityId", "baseRelationId", "baseSceneId", "baseEventId"]);
+        const ignored = new Set(["id", "storyId", "universeId", "sourceRecordId", "createdAt", "updatedAt", "baseCharacterId", "baseEntityId", "baseRelationId", "baseSceneId", "baseEventId", "originRecordId"]);
         const keys = Array.from(new Set([...Object.keys(base), ...Object.keys(override)])).filter(key => !ignored.has(key));
         const fields = keys.flatMap(name => {
           const beforeValue = JSON.stringify(base[name]);
@@ -192,7 +192,7 @@ export default function App() {
       if (!override) return prev;
       const base = records.find(record => record.id === override[baseKey]);
       if (!base) return prev;
-      const protectedKeys = new Set(["id","storyId","universeId","sourceRecordId","baseCharacterId","baseEntityId","baseRelationId","baseSceneId","baseEventId","createdAt"]);
+      const protectedKeys = new Set(["id","storyId","universeId","sourceRecordId","baseCharacterId","baseEntityId","baseRelationId","baseSceneId","baseEventId","originRecordId","createdAt"]);
       const fields = fieldNames.filter(field => !protectedKeys.has(field) && Object.prototype.hasOwnProperty.call(override, field));
       if (!fields.length) return prev;
       const revision = makeRevision(base, collection, selectedStory.id, String(base.name ?? base.title ?? base.type ?? "Материал"), "Контрольная точка перед переносом из альтернативы");
@@ -222,7 +222,8 @@ export default function App() {
         const idMap: Record<string, string> = {};
         const output: Array<Record<string, any>> = baseRecords.map(record => {
           const id = uid(); idMap[String(record.id)] = id;
-          const clone = { ...record, id, universeId: newId, updatedAt: now }; delete clone[baseKey]; delete clone.sourceRecordId; return clone;
+          if (typeof record.originRecordId === "string") idMap[record.originRecordId] = id;
+          const clone = { ...record, id, universeId: newId, originRecordId: record.originRecordId ?? String(record.id), updatedAt: now }; delete clone[baseKey]; delete clone.sourceRecordId; return clone;
         });
         sourceUniverseIds.forEach(sourceId => input.filter(record => record.storyId === selectedStory.id && record.universeId === sourceId).forEach(source => {
           const baseId = source[baseKey] as string | undefined;
@@ -230,12 +231,13 @@ export default function App() {
             const target = output.find(record => record.id === idMap[baseId]);
             if (target) {
               const fixed = { id: target.id, storyId: target.storyId, universeId: newId, createdAt: target.createdAt };
-              Object.keys(source).forEach(key => { if (!["id","storyId","universeId","sourceRecordId","createdAt",baseKey].includes(key)) target[key] = source[key]; });
+              Object.keys(source).forEach(key => { if (!["id","storyId","universeId","sourceRecordId","originRecordId","createdAt",baseKey].includes(key)) target[key] = source[key]; });
               Object.assign(target, fixed, { updatedAt: now }); idMap[String(source.id)] = target.id;
             }
           } else if (!baseId) {
             const id = uid(); idMap[String(source.id)] = id;
-            const clone = { ...source, id, universeId: newId, updatedAt: now }; delete clone[baseKey]; delete clone.sourceRecordId; output.push(clone);
+            if (typeof source.originRecordId === "string") idMap[source.originRecordId] = id;
+            const clone = { ...source, id, universeId: newId, originRecordId: source.originRecordId ?? String(source.id), updatedAt: now }; delete clone[baseKey]; delete clone.sourceRecordId; output.push(clone);
           }
         }));
         return { records: output, idMap };
@@ -253,7 +255,7 @@ export default function App() {
       const universe: Universe = { id: newId, storyId: selectedStory.id, name: name.trim(), kind: "canon", description: description.trim(), createdAt: now, updatedAt: now, version: 1 };
       const audit = { id: uid(), storyId: selectedStory.id, actor: "author" as const, action: "universe.create-merged-canon", targetType: "universe", targetId: newId, summary: `Создан новый канон из источников: ${sourceNames.join(", ")}. Старый канон сохранён как отдельная версия.`, createdAt: now };
       const checkpoint: MaterialRevision = { id: uid(), storyId: selectedStory.id, universeId: oldCanon.id, collection: "scenes", recordId: oldCanon.id, title: oldCanon.name, snapshot: { universe: oldCanon, sourceUniverseIds, createdAt: now }, createdAt: now, reason: "Контрольная точка перед созданием нового канона", checkpoint: true };
-      return { ...prev, universes: [...(prev.universes ?? []).map(item => item.id === oldCanon.id ? { ...item, kind: "alternate" as const, version: item.version + 1, updatedAt: now } : item), universe], stories: prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: newId, updatedAt: "Только что" } : item), characters: chars.records as unknown as typeof prev.characters, entities: entities.records as unknown as NonNullable<typeof prev.entities>, relations: nextRelations as unknown as NonNullable<typeof prev.relations>, scenes: scenes.records as unknown as NonNullable<typeof prev.scenes>, timelineEvents: nextEvents as unknown as NonNullable<typeof prev.timelineEvents>, choices: [...(prev.choices ?? []), ...choices], revisions: [...(prev.revisions ?? []), checkpoint], auditLog: [...(prev.auditLog ?? []), audit] };
+      return { ...prev, universes: [...(prev.universes ?? []).map(item => item.id === oldCanon.id ? { ...item, kind: "alternate" as const, name: item.name + " · прежний канон", version: item.version + 1, updatedAt: now } : item), universe], stories: prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: newId, updatedAt: "Только что" } : item), characters: chars.records as unknown as typeof prev.characters, entities: entities.records as unknown as NonNullable<typeof prev.entities>, relations: nextRelations as unknown as NonNullable<typeof prev.relations>, scenes: scenes.records as unknown as NonNullable<typeof prev.scenes>, timelineEvents: nextEvents as unknown as NonNullable<typeof prev.timelineEvents>, choices: [...(prev.choices ?? []), ...choices], revisions: [...(prev.revisions ?? []), checkpoint], auditLog: [...(prev.auditLog ?? []), audit] };
     });
   }
 
