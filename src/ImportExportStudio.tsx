@@ -71,8 +71,13 @@ function splitChapters(text: string) {
   return sections.length ? sections : [{ title: "Импортированный текст", body: text.trim() }];
 }
 type LocalSection = { title: string; body: string; kind: "characters" | "locations" | "entities" | "scenes" | "original" | "notes" | "metadata" };
+function stripInvisibleFormatting(value: string) {
+  // Remove zero-width, bidi, soft-hyphen, variation-selector and other formatting
+  // code points that can split otherwise ordinary Russian headings and names.
+  return value.replace(/[\u00AD\u034F\u061C\u115F-\u1160\u17B4-\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/gu, "");
+}
 function cleanHeading(line: string) {
-  return line.normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/g, "").trim()
+  return stripInvisibleFormatting(line.normalize("NFKC")).trim()
     .replace(/^\s*(?:#{1,6}\s*)?/, "")
     .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s📌🎬👤🌍🗺️📝📖📚✨🔹🔸▪️•*-]+/u, "")
     .replace(/^\s*\d+(?:\.\d+)*(?:[.)])?\s*(?:[—–:.)-]\s*)?/, "")
@@ -86,7 +91,7 @@ function normalizeLookalikeLetters(value: string) {
     A:"А", B:"В", C:"С", E:"Е", H:"Н", K:"К", M:"М", O:"О", P:"Р", T:"Т", X:"Х", Y:"У",
     a:"а", c:"с", e:"е", k:"к", m:"м", o:"о", p:"р", t:"т", x:"х", y:"у"
   };
-  return value.replace(/[ABCEHKMOPTXabcekmoptxy]/g, character => map[character] ?? character);
+  return stripInvisibleFormatting(value.normalize("NFKC")).replace(/[ABCEHKMOPTXabcekmoptxy]/g, character => map[character] ?? character);
 }
 function classifyHeading(raw: string): LocalSection["kind"] | null {
   const h=normalizeLookalikeLetters(cleanHeading(raw)).toLocaleLowerCase("ru-RU").replace(/[.!?]+$/,"").replace(/\s+/g," ");
