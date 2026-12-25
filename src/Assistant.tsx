@@ -136,9 +136,12 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     const story = data.stories.find(item => item.id === activeChat.storyId);
     const selectedIds = aiSettings.contextMaterialIds ?? [];
     const storyUniverseId = story?.activeUniverseId ?? (data.universes ?? []).find(item => item.storyId === story?.id && item.kind === "canon")?.id;
+    const activeUniverseRecord = (data.universes ?? []).find(item => item.id === storyUniverseId && item.storyId === activeChat.storyId);
+    const contextUniverseIds = new Set([storyUniverseId, activeUniverseRecord?.parentUniverseId].filter((id): id is string => Boolean(id)));
+    const inContextUniverse = (item: { universeId?: string }) => !storyUniverseId || !item.universeId || contextUniverseIds.has(item.universeId);
     const bookMaterials = story ? collectContextMaterials(data, story.id, storyUniverseId) : [];
     const rankedContext = story ? selectContextMaterials(bookMaterials, effectivePrompt, selectedIds, 24) : [];
-    const activeScene = (data.scenes ?? []).find(item => item.id === activeChat.activeSceneId && item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId));
+    const activeScene = (data.scenes ?? []).find(item => item.id === activeChat.activeSceneId && item.storyId === activeChat.storyId && inContextUniverse(item));
     const activeSceneMaterial = activeScene ? bookMaterials.find(item => item.id === activeScene.id) : undefined;
     const selectedContext = activeSceneMaterial && !rankedContext.some(item => item.id === activeSceneMaterial.id) ? [activeSceneMaterial, ...rankedContext].slice(0, 24) : rankedContext;
     const contextIds = new Set(selectedContext.map(item => item.id));
@@ -159,7 +162,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       plotVariables: (data.plotVariables ?? []).filter(item => item.storyId === activeChat.storyId),
       choices: (data.choices ?? []).filter(choice => includedSceneIds.has(choice.sceneId)),
       memories: (data.memories ?? []).filter(item => item.storyId === activeChat.storyId && item.status === "confirmed" && !item.excludedFromContext && !item.archivedAt && (includeMaterial(item.id) || item.kind === "chatMemory") && (item.kind !== "chatMemory" || (aiSettings.includeChatMemory && (!item.chatId || item.chatId === activeChat.id)))),
-      knowledgeClaims: (data.knowledgeClaims ?? []).filter(item => item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)).map(item => ({ ...item, spoilerProtected: Boolean(aiSettings.protectSpoilers && item.readerDisclosure === "hidden") })),
+      knowledgeClaims: (data.knowledgeClaims ?? []).filter(item => item.storyId === activeChat.storyId && inContextUniverse(item)).map(item => ({ ...item, spoilerProtected: Boolean(aiSettings.protectSpoilers && item.readerDisclosure === "hidden") })),
       contextSearch: { query: effectivePrompt, strategy: selectedIds.length ? "manual-selection" : "hybrid-ranked", includedMaterialIds: selectedContext.map(item => item.id), includedMaterialCount: selectedContext.length },
       relevantMaterials: selectedContext.map(item => ({ id: item.id, type: item.type, title: item.title, excerpt: item.text.slice(0, 1200) })),
       protectSpoilers: aiSettings.protectSpoilers,
