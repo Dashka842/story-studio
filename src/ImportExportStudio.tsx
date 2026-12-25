@@ -72,7 +72,11 @@ function splitChapters(text: string) {
 }
 type LocalSection = { title: string; body: string; kind: "characters" | "locations" | "entities" | "scenes" | "original" | "notes" | "metadata" };
 function cleanHeading(line: string) {
-  return line.trim().replace(/^\s*(?:#{1,6}\s*)?/, "").replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s📌🎬👤🌍🗺️📝📖📚✨🔹🔸▪️•*-]+/u, "").replace(/[：:]\s*$/, "").trim();
+  return line.normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/g, "").trim()
+    .replace(/^\s*(?:#{1,6}\s*)?/, "")
+    .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s📌🎬👤🌍🗺️📝📖📚✨🔹🔸▪️•*-]+/u, "")
+    .replace(/^\s*\d+(?:\.\d+)*(?:[.)])?\s*(?:[—–:.)-]\s*)?/, "")
+    .replace(/[：:]\s*$/, "").trim();
 }
 function classifyHeading(raw: string): LocalSection["kind"] | null {
   const h=cleanHeading(raw).toLocaleLowerCase("ru-RU").replace(/[.!?]+$/,"");
@@ -86,11 +90,12 @@ function classifyHeading(raw: string): LocalSection["kind"] | null {
 }
 function isLikelyHeading(line: string) {
   const raw=line.trim();
-  if(!raw || raw.length>90) return false;
+  if(!raw || raw.length>120) return false;
   if(/^#{1,6}\s+/.test(raw)) return true;
-  if(/^[\p{Extended_Pictographic}\uFE0F].{1,88}$/u.test(raw) && !/[.!?]$/.test(raw)) return true;
+  if(/^[\p{Extended_Pictographic}\uFE0F].{1,118}$/u.test(raw) && !/[.!?]$/.test(raw)) return true;
   const cleaned=cleanHeading(raw);
-  return Boolean(classifyHeading(cleaned)) || (/^[А-ЯЁ0-9][А-ЯЁ0-9\s—–:,.()«»"№#/-]{2,}$/.test(cleaned) && cleaned.length<70);
+  if(classifyHeading(cleaned)) return true;
+  return (/^[А-ЯЁ0-9][А-ЯЁ0-9\s—–:,.()«»"№#/-]{2,}$/.test(cleaned) && cleaned.length<90);
 }
 function parseLocalStructure(text: string): { sections: LocalSection[]; plan: ImportPlan; title?: string } {
   const lines=text.replace(/\r/g,"").split("\n");
