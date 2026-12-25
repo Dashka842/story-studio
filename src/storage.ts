@@ -1,7 +1,7 @@
 import type { StudioData } from "./types";
 
 const KEY = "story-studio-data-v1";
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 export const initialData: StudioData = {
   schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -41,6 +41,8 @@ export const initialData: StudioData = {
   layouts: [],
   mapLayouts: [],
   automationRules: [],
+  aiWorkflows: [],
+  aiWorkflowRuns: [],
   auditLog: [],
   revisions: []
 };
@@ -87,6 +89,8 @@ function normalize(value: unknown): StudioData | null {
     layouts: asArray(v.layouts),
     mapLayouts: asArray(v.mapLayouts),
     automationRules: asArray(v.automationRules),
+    aiWorkflows: asArray(v.aiWorkflows),
+    aiWorkflowRuns: asArray(v.aiWorkflowRuns).map((run: any) => run.status === "running" || run.status === "queued" ? { ...run, status: "failed", error: "Задача прервалась при закрытии или перезагрузке вкладки.", finishedAt: new Date().toISOString(), steps: (run.steps ?? []).map((step: any) => step.status === "running" ? { ...step, status: "failed", error: "Вкладка была закрыта до завершения шага." } : step) } : run),
     auditLog: asArray(v.auditLog),
     revisions: asArray(v.revisions)
   } as StudioData;

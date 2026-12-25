@@ -167,9 +167,14 @@ export type LayoutPreset = {
   id: string; storyId?: string; name: string;
   panels: Record<string, { visible: boolean; width?: number; position?: string }>;
 };
+export type AIWorkflowStep = { id: string; title: string; profileId: string; instruction: string };
+export type AIWorkflowDefinition = { id: string; name: string; description: string; steps: AIWorkflowStep[]; createdAt: string; updatedAt: string };
+export type AIWorkflowRunStep = { id: string; title: string; profileId: string; status: "pending" | "running" | "completed" | "failed" | "cancelled"; output?: string; error?: string; startedAt?: string; finishedAt?: string };
+export type AIWorkflowRun = { id: string; workflowId: string; workflowName: string; goal?: string; storyId?: string; universeId?: string; status: "queued" | "running" | "completed" | "failed" | "cancelled"; steps: AIWorkflowRunStep[]; startedAt: string; finishedAt?: string; error?: string };
 export type AutomationRule = {
-  id: string; storyId: string; name: string; enabled: boolean; trigger: RuleExpression;
+  id: string; storyId?: string; name: string; enabled: boolean; trigger: RuleExpression;
   actions: Array<{ type: string; targetId?: string; values: Record<string, unknown> }>;
+  workflowId?: string; triggerLabel?: string; lastRunAt?: string;
 };
 export type AuditEntry = {
   id: string; storyId?: string; actor: "author" | "assistant" | "system";
@@ -196,6 +201,9 @@ export type AISettings = {
   includeChatMemory: boolean; protectSpoilers: boolean; profileInstructions?: string; apiEndpoint?: string;
   temperature?: number; maxOutputTokens?: number; requestTimeoutMs?: number;
   customProfiles?: AIProfile[]; storyOverrides?: Record<string, Partial<AISettings>>;
+  favoriteProfiles?: string[]; preferredAgents?: string[];
+  quickCommands?: Array<{ id: string; label: string; prompt: string }>;
+  compactWorkspace?: boolean;
 };
 
 export type StudioData = {
@@ -229,6 +237,8 @@ export type StudioData = {
   layouts?: LayoutPreset[];
   mapLayouts?: RelationshipMapLayout[];
   automationRules?: AutomationRule[];
+  aiWorkflows?: AIWorkflowDefinition[];
+  aiWorkflowRuns?: AIWorkflowRun[];
   auditLog?: AuditEntry[];
   revisions?: MaterialRevision[];
 };

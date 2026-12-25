@@ -3,6 +3,7 @@ import { BookOpen, Brain, ShieldCheck, Sparkles, Plus, Trash2, Archive, Merge, E
 import type { AIActionProposal, AIProfile, AISettings, KnowledgeClaim, MemoryEntry, StudioData } from "./types";
 import AIContextPanel from "./AIContextPanel";
 import ContinuityDesk from "./ContinuityDesk";
+import AIOrchestration from "./AIOrchestration";
 
 type Props = {
   data: StudioData;
@@ -33,7 +34,7 @@ const claimStatuses: Array<[KnowledgeClaim["truthStatus"], string]> = [
 function uid() { return `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; }
 
 export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange, universeId }: Props) {
-  const [tab, setTab] = useState<"memory" | "behavior" | "knowledge" | "safety" | "context" | "continuity" | "actions">("memory");
+  const [tab, setTab] = useState<"memory" | "behavior" | "knowledge" | "safety" | "context" | "continuity" | "actions" | "orchestration">("memory");
   const [memoryText, setMemoryText] = useState("");
   const [memoryKind, setMemoryKind] = useState<MemoryEntry["kind"]>("canonFact");
   const [memorySource, setMemorySource] = useState("");
@@ -195,10 +196,12 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
       <button className={tab === "context" ? "active" : ""} onClick={() => setTab("context")}><Search size={15}/> Контекст и поиск</button>
       <button className={tab === "continuity" ? "active" : ""} onClick={() => setTab("continuity")}><GitBranch size={15}/> Канон и хронология</button>
       <button className={tab === "actions" ? "active" : ""} onClick={() => setTab("actions")}><Clock3 size={15}/> Действия ИИ</button>
+      <button className={tab === "orchestration" ? "active" : ""} onClick={() => setTab("orchestration")}><Sparkles size={15}/> Автоматизации и команда</button>
     </div>
 
     {tab === "actions" && <div className="panel book-panel ai-action-history"><div className="panel-heading"><div><h3>Журнал предложений ИИ</h3><p>Предложения сохраняются отдельно от фактических изменений книги.</p></div></div>{(data.aiActionHistory ?? []).filter(item => !storyId || item.storyId === storyId).slice().reverse().map(item => <article key={item.id} className="ai-action-history-item"><div><b>{item.summary}</b><small>{new Date(item.createdAt).toLocaleString("ru-RU")} · {item.status === "proposed" ? "Ожидает решения" : item.status === "approved" ? "Подтверждено" : item.status === "undone" ? "Отменено" : "Отклонено"}</small><pre>{JSON.stringify(item.args,null,2)}</pre>{item.status === "approved" && item.targetCollection && <button className="text-button" onClick={() => undoAIAction(item)}><RotateCcw size={13}/> Отменить действие</button>}</div></article>)}{!(data.aiActionHistory ?? []).some(item => !storyId || item.storyId === storyId) && <p className="form-hint">Пока ИИ не предлагал изменений.</p>}</div>}
     {tab === "continuity" && <ContinuityDesk data={data} storyId={storyId} universeId={universeId} onDataChange={onDataChange}/>}
+    {tab === "orchestration" && <AIOrchestration data={data} storyId={storyId} universeId={universeId} onDataChange={onDataChange}/>}
 
     {tab === "context" && <AIContextPanel data={data} storyId={storyId} universeId={universeId} selectedIds={settings.contextMaterialIds ?? []} onChange={ids => updateSettings({ contextMaterialIds: ids })}/>}
 

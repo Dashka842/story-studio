@@ -5,7 +5,7 @@ const MAX_BODY_BYTES = 2_500_000;
 function corsHeaders(origin) {
   return {
     "Access-Control-Allow-Origin": origin === ALLOWED_ORIGIN ? ALLOWED_ORIGIN : "null",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Vary": "Origin",
   };
@@ -21,6 +21,7 @@ export default {
     const origin = request.headers.get("Origin") || "";
     if (origin !== ALLOWED_ORIGIN) return json({ error: "Origin is not allowed." }, 403, origin);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    if (new URL(request.url).pathname === "/api/health" && request.method === "GET") return json({ ok: true, provider: "Gemini", model: GEMINI_MODEL, keyConfigured: Boolean(env.GEMINI_API_KEY) }, 200, origin);
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405, origin);
     if (new URL(request.url).pathname !== "/api/chat") return json({ error: "Not found." }, 404, origin);
     if (!env.GEMINI_API_KEY) return json({ error: "Gemini server key is not configured yet." }, 503, origin);
