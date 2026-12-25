@@ -265,7 +265,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
     if (!pendingAction) return;
     if ((data.aiSettings?.mode ?? "coauthor") === "advisor") { setError("В режиме «Советник» изменения запрещены. Переключи режим, если хочешь применить предложение."); setPendingAction(null); return; }
     const { name, args } = pendingAction;
-    if (!["propose_memory", "create_character", "update_character", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"].includes(name)) { setError("Это действие не входит в разрешённый список. Ничего не изменено."); setPendingAction(null); return; }
+    if (!["propose_memory", "create_character", "update_character", "create_character_template", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"].includes(name)) { setError("Это действие не входит в разрешённый список. Ничего не изменено."); setPendingAction(null); return; }
     if ((data.aiSettings?.confirmationLevel ?? "important") === "all" || name.startsWith("update_")) { if (!confirm("Подтвердить изменение материалов Story Studio?")) return; }
     const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
     if ((name === "create_character" || name === "update_character") && typeof args.customFields === "string") {
