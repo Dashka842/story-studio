@@ -61,12 +61,14 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
         { role: "system", content: systemPrompt.slice(0, 1400) },
         ...messages.slice(-1).map(message => {
           const instruction = message.content.slice(0, 1800);
-          const attachment = message.attachmentText.slice(0, 900);
+          // The previous 900-character cap made structured imports impractical.
+          const attachment = message.attachmentText.slice(0, 5000);
           return { role: message.role, content: instruction + attachment };
         }),
       ],
       temperature,
-      max_completion_tokens: Math.min(256, maxOutputTokens),
+      // Leave enough room for a compact, complete JSON import plan.
+      max_completion_tokens: Math.min(1200, maxOutputTokens),
       response_format: { type: "json_object" },
     };
   }
