@@ -453,9 +453,10 @@ export default function App() {
 
   function openGlobalSearchResult(result: { storyId: string | null; section: Section }) {
     if (result.storyId) {
+      const targetSection = normalizeSavedBookSection(result.section);
       setSelectedStoryId(result.storyId);
-      setSection(result.section);
-      setBookSections(previous => ({ ...previous, [result.storyId!]: result.section }));
+      setSection(targetSection);
+      setBookSections(previous => ({ ...previous, [result.storyId!]: targetSection }));
       setLayoutConfig(loadLayoutPreferences(result.storyId));
     } else {
       setSelectedStoryId(null);
