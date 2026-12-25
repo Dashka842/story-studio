@@ -138,7 +138,7 @@ export default function App() {
           };
           return [{ name, before: format(base[name]), after: format(override[name]) }];
         });
-        if (fields.length) selectedStoryUniverseDiffs.push({ universeId: universe.id, overrideId: String(override.id), baseRecordId: String(base.id), category, title: String(override[titleKey] ?? base[titleKey] ?? "Без названия"), fields });
+        if (fields.length) selectedStoryUniverseDiffs.push({ universeId: universe.id, overrideId: String(override.id), baseRecordId: String(base.originRecordId ?? base.id), category, title: String(override[titleKey] ?? base[titleKey] ?? "Без названия"), fields });
       });
     });
   };
