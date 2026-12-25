@@ -473,7 +473,22 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       const batchId=uid();
       const universeId=story?.activeUniverseId??(data.universes??[]).find(item=>item.storyId===targetStory&&item.kind==="canon")?.id;
       const seenCharacterNames=new Set<string>();
-      const newCharacters=plan.characters.filter(item=>{const key=item.name.trim().toLocaleLowerCase();if(!key||seenCharacterNames.has(key)||data.characters.some(existing=>existing.storyId===targetStory&&existing.name.trim().toLocaleLowerCase()===key))return false;seenCharacterNames.add(key);return true;}).map(item=>({id:uid(),storyId:targetStory,name:item.name.trim(),role:item.role??"Не указана",appearance:item.appearance??"",traits:item.traits??"",biography:item.biography??"",goals:item.goals??"",fears:item.fears??"",secrets:item.secrets??"",notes:"Импортировано из «"+preview.name+"». Сверено с исходным материалом."}));
+      const cleanValue=(value:unknown)=>typeof value==="string"?value.trim():"";
+      const nonEmptyMerge=<T extends Record<string,any>>(current:T,incoming:Record<string,unknown>)=>{
+        const merged={...current};
+        for(const [key,value] of Object.entries(incoming))if(typeof value==="string"&&value.trim())merged[key]=value.trim();
+        return merged;
+      };
+      const existingCharacters=new Map(data.characters.filter(item=>item.storyId===targetStory).map(item=>[item.name.trim().toLocaleLowerCase(),item]));
+      const characterUpdates=plan.characters.flatMap(item=>{
+        const key=item.name.trim().toLocaleLowerCase();const existing=existingCharacters.get(key);
+        if(!key||!existing||seenCharacterNames.has(key))return [];
+        seenCharacterNames.add(key);
+        const merged=nonEmptyMerge(existing,{role:item.role,appearance:item.appearance,traits:item.traits,biography:item.biography,goals:item.goals,fears:item.fears,secrets:item.secrets});
+        return JSON.stringify(merged)===JSON.stringify(existing)?[]:[{...merged,id:existing.id,storyId:existing.storyId,notes:existing.notes,avatarImage:existing.avatarImage,universeId:existing.universeId,baseCharacterId:existing.baseCharacterId,sourceRecordId:existing.sourceRecordId,originRecordId:existing.originRecordId}];
+      });
+      const updatedCharacterIds=new Set(characterUpdates.map(item=>item.id));
+      const newCharacters=plan.characters.filter(item=>{const key=item.name.trim().toLocaleLowerCase();if(!key||seenCharacterNames.has(key)||existingCharacters.has(key))return false;seenCharacterNames.add(key);return true;}).map(item=>({id:uid(),storyId:targetStory,name:item.name.trim(),role:item.role??"Не указана",appearance:item.appearance??"",traits:item.traits??"",biography:item.biography??"",goals:item.goals??"",fears:item.fears??"",secrets:item.secrets??"",notes:"Импортировано из «"+preview.name+"». Сверено с исходным материалом."}));
       const characterSeeds = plan.characters.map(item => ({
         type: "Персонаж",
         title: item.name,
@@ -496,9 +511,27 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       const newTypes=typeNames.filter(name=>!(data.entityTypes??[]).some(item=>item.storyId===targetStory&&item.name.toLocaleLowerCase()===name.toLocaleLowerCase())).map(name=>{const id=uid();typeIds.set(name,id);return{id,name,storyId:targetStory,description:"Тип создан при структурированном импорте.",schemaVersion:1,fields:[],createdAt:now,updatedAt:now};});
       for(const name of typeNames){const found=(data.entityTypes??[]).find(item=>item.storyId===targetStory&&item.name.toLocaleLowerCase()===name.toLocaleLowerCase());if(found)typeIds.set(name,found.id);}
       const entityIds=new Map<string,string>();
-      const newEntities=allEntitySeeds.filter(item=>!((data.entities??[]).some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase()&&(data.entityTypes??[]).find(t=>t.id===existing.typeId)?.name.toLocaleLowerCase()===(item.type||"Другое").toLocaleLowerCase()))).map(item=>{const id=uid();entityIds.set(item.title.trim().toLocaleLowerCase(),id);return{id,storyId:targetStory,universeId,typeId:typeIds.get(item.type||"Другое")!,title:item.title.trim(),fields:{...(item.fields??{}),description:item.description??""},tags:[...new Set([...(item.tags??[]),"import"])],createdAt:now,updatedAt:now};});
+      const existingEntities=(data.entities??[]).filter(existing=>existing.storyId===targetStory);
+      const entityUpdates=allEntitySeeds.flatMap(item=>{
+        const typeName=(item.type||"Другое").toLocaleLowerCase();
+        const existing=existingEntities.find(candidate=>candidate.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase()&&(data.entityTypes??[]).find(t=>t.id===candidate.typeId)?.name.toLocaleLowerCase()===typeName);
+        if(!existing)return [];
+        entityIds.set(item.title.trim().toLocaleLowerCase(),existing.id);
+        const incomingFields={...(item.fields??{}),description:item.description??""};
+        const fields={...existing.fields,...Object.fromEntries(Object.entries(incomingFields).filter(([,value])=>value!==undefined&&value!==null&&value!==""))};
+        const tags=[...new Set([...(existing.tags??[]),...(item.tags??[]),"import"])];
+        const updated={...existing,fields,tags,updatedAt:now};
+        return JSON.stringify({...existing,updatedAt:now})===JSON.stringify(updated)?[]:[updated];
+      });
+      const newEntities=allEntitySeeds.filter(item=>!existingEntities.some(existing=>existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase()&&(data.entityTypes??[]).find(t=>t.id===existing.typeId)?.name.toLocaleLowerCase()===(item.type||"Другое").toLocaleLowerCase())).map(item=>{const id=uid();entityIds.set(item.title.trim().toLocaleLowerCase(),id);return{id,storyId:targetStory,universeId,typeId:typeIds.get(item.type||"Другое")!,title:item.title.trim(),fields:{...(item.fields??{}),description:item.description??""},tags:[...new Set([...(item.tags??[]),"import"])],createdAt:now,updatedAt:now};});
       for(const item of allEntitySeeds){const found=(data.entities??[]).find(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase());if(found)entityIds.set(item.title.trim().toLocaleLowerCase(),found.id);}
-      const newScenes=plan.scenes.filter(item=>!((data.scenes??[]).some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase()&&existing.body.trim()===item.body.trim()))).map((item,index)=>({id:uid(),storyId:targetStory,universeId,title:item.title,body:item.body,format:item.format??"prose",order:(data.scenes??[]).filter(scene=>scene.storyId===targetStory).length+index+1,chapter:item.chapter,status:"draft" as const,tags:["import"],createdAt:now,updatedAt:now}));
+      const existingScenes=(data.scenes??[]).filter(scene=>scene.storyId===targetStory);
+      const sceneUpdates=plan.scenes.flatMap(item=>{
+        const existing=existingScenes.find(scene=>scene.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase());
+        if(!existing||existing.body.trim()===item.body.trim())return [];
+        return [{...existing,body:item.body,chapter:item.chapter??existing.chapter,format:item.format??existing.format,updatedAt:now}];
+      });
+      const newScenes=plan.scenes.filter(item=>!existingScenes.some(existing=>existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase())).map((item,index)=>({id:uid(),storyId:targetStory,universeId,title:item.title,body:item.body,format:item.format??"prose",order:existingScenes.length+index+1,chapter:item.chapter,status:"draft" as const,tags:["import"],createdAt:now,updatedAt:now}));
       const newEvents=plan.timelineEvents.filter(item=>!(data.timelineEvents??[]).some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,universeId,title:item.title,description:item.description,dateValue:item.dateValue,datePrecision:item.datePrecision??"unknown",participantEntityIds:(item.participants??[]).map(name=>entityIds.get(name.trim().toLocaleLowerCase())).filter((id):id is string=>Boolean(id)),locationEntityId:item.location?entityIds.get(item.location.trim().toLocaleLowerCase()):undefined}));
       const newRelations=plan.relations.map(item=>({fromEntityId:entityIds.get(item.from.trim().toLocaleLowerCase()),toEntityId:entityIds.get(item.to.trim().toLocaleLowerCase()),type:item.type,description:item.description,direction:item.direction??"directed"})).filter((item):item is {fromEntityId:string;toEntityId:string;type:string;description:string|undefined;direction:"directed"|"undirected"}=>Boolean(item.fromEntityId&&item.toEntityId)).filter(item=>!(data.relations??[]).some(existing=>existing.storyId===targetStory&&existing.fromEntityId===item.fromEntityId&&existing.toEntityId===item.toEntityId&&existing.type===item.type)).map(item=>({id:uid(),storyId:targetStory,universeId,...item,visibility:"author" as const,status:"active" as const}));
       const newClaims=plan.knowledgeClaims.filter(item=>!(data.knowledgeClaims??[]).some(existing=>existing.storyId===targetStory&&existing.claim.trim().toLocaleLowerCase()===item.claim.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,universeId,subjectEntityId:item.subject?entityIds.get(item.subject.trim().toLocaleLowerCase()):undefined,claim:item.claim,truthStatus:item.truthStatus??"unknown",readerDisclosure:item.readerDisclosure??"hidden",sourceDescription:item.sourceDescription??("Импортировано из "+preview.name),updatedAt:now}));
@@ -506,8 +539,14 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       const originalNote=plan.originalWork?{id:uid(),storyId:targetStory,title:"Оригинальное произведение: "+plan.originalWork.title,text:[plan.originalWork.summary,plan.originalWork.plot,plan.originalWork.characters?.length?"Персонажи: "+plan.originalWork.characters.join(", "):"",plan.originalWork.ending?"Концовка: "+plan.originalWork.ending:""].filter(Boolean).join("\n\n"),category:"Оригинал внутри мира",kind:"note" as const,tags:["import","original",batchId]}:null;
       const newNotes=[...plan.notes.filter(item=>!data.notes.some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,title:item.title,text:item.text,category:item.category??"Импорт",kind:"note" as const,tags:["import",batchId]})),sourceNote,...(originalNote?[originalNote]:[])];
       const updatedStories=data.stories.map(item=>item.id===targetStory?{...item,title:plan.storyTitle?.trim()||item.title,description:plan.storyDescription?.trim()||item.description,genre:plan.storyGenre?.trim()||item.genre,updatedAt:now}:item);
+      const revisionEntries=[
+        ...data.characters.filter(item=>updatedCharacterIds.has(item.id)).map(item=>({id:uid(),storyId:targetStory,collection:"characters" as const,recordId:item.id,title:item.name,snapshot:{...item} as Record<string,unknown>,createdAt:now,reason:"Перед обновлением при импорте «"+preview.name+"»"})),
+        ...existingEntities.filter(item=>entityUpdates.some(updated=>updated.id===item.id)).map(item=>({id:uid(),storyId:targetStory,universeId:item.universeId,collection:"entities" as const,recordId:item.id,title:item.title,snapshot:{...item,fields:{...item.fields},tags:[...(item.tags??[])]} as Record<string,unknown>,createdAt:now,reason:"Перед обновлением при импорте «"+preview.name+"»"})),
+        ...existingScenes.filter(item=>sceneUpdates.some(updated=>updated.id===item.id)).map(item=>({id:uid(),storyId:targetStory,universeId:item.universeId,collection:"scenes" as const,recordId:item.id,title:item.title,snapshot:{...item,tags:[...item.tags]} as Record<string,unknown>,createdAt:now,reason:"Перед обновлением при импорте «"+preview.name+"»"}))
+      ];
+      const metadataChanged=Boolean(story&&((plan.storyTitle?.trim()&&plan.storyTitle.trim()!==story.title)||(plan.storyDescription?.trim()&&plan.storyDescription.trim()!==story.description)||(plan.storyGenre?.trim()&&plan.storyGenre.trim()!==story.genre)));
       setLastImportUndo({storyId:targetStory,label:preview.name,before});
-      onDataChange(prev=>({...prev,stories:updatedStories,characters:[...prev.characters,...newCharacters],entityTypes:[...(prev.entityTypes??[]),...newTypes],entities:[...(prev.entities??[]),...newEntities],scenes:[...(prev.scenes??[]),...newScenes],timelineEvents:[...(prev.timelineEvents??[]),...newEvents],relations:[...(prev.relations??[]),...newRelations],knowledgeClaims:[...(prev.knowledgeClaims??[]),...newClaims],notes:[...prev.notes,...newNotes]}));
+      onDataChange(prev=>({...prev,stories:updatedStories,characters:[...prev.characters.filter(item=>!updatedCharacterIds.has(item.id)),...characterUpdates,...newCharacters],entityTypes:[...(prev.entityTypes??[]),...newTypes],entities:[...(prev.entities??[]).filter(item=>!entityUpdates.some(updated=>updated.id===item.id)),...entityUpdates,...newEntities],scenes:[...(prev.scenes??[]).filter(item=>!sceneUpdates.some(updated=>updated.id===item.id)),...sceneUpdates,...newScenes],timelineEvents:[...(prev.timelineEvents??[]),...newEvents],relations:[...(prev.relations??[]),...newRelations],knowledgeClaims:[...(prev.knowledgeClaims??[]),...newClaims],notes:[...prev.notes,...newNotes],revisions:[...(prev.revisions??[]),...revisionEntries],auditLog:metadataChanged?[...(prev.auditLog??[]),{id:uid(),storyId:targetStory,actor:"author" as const,action:"import.metadata.updated",targetType:"story",targetId:targetStory,summary:"Метаданные книги обновлены импортом «"+preview.name+"»",createdAt:now}]:prev.auditLog}));
       setError("");
       setPreview(null);
       return;
@@ -601,7 +640,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
                       <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:420,overflow:"auto"}}>{JSON.stringify(preview.importPlan, null, 2)}</pre>
                     </details>
                     <details><summary>Список персонажей, которые попадут в книгу ({preview.importPlan.characters.length})</summary><ol>{preview.importPlan.characters.map((character,index)=><li key={character.name+index}>{character.name}{character.biography?.trim()?" — биография заполнена":""}</li>)}</ol></details>
-                    <p className="publishing-warning">Ничего не сохранено. При подтверждении будут добавлены только записи из этого плана ИИ; локальный разбор повторно не запускается. Совпадающие материалы пропускаются. Существующий канон не перезаписывается.</p>
+                    <p className="publishing-warning">Ничего не сохранено. При подтверждении новые записи будут добавлены, а совпадающие персонажи, сущности и сцены — обновлены только непустыми полями. Перед изменением карточек и сцен сохраняются предыдущие версии. Авторские заметки, изображения и секреты, отсутствующие в новом разборе, не стираются.</p>
                   </>
                 ) : null}
               </div>
@@ -617,7 +656,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
           {preview.importPlan.storyDescription && <p><b>Описание:</b> {selectedStory.description || "не заполнено"} → <strong>{preview.importPlan.storyDescription}</strong></p>}
           {preview.importPlan.storyGenre && <p><b>Жанр:</b> {selectedStory.genre || "не указан"} → <strong>{preview.importPlan.storyGenre}</strong></p>}
         </div>}
-        {preview.importPlan && <button className="primary-button" onClick={() => void confirmImport()}><Check size={15}/> Подтвердить распределение и добавить в книгу</button>}
+        {preview.importPlan && <button className="primary-button" onClick={() => void confirmImport()}><Check size={15}/> Подтвердить добавление и обновление</button>}
       </div>}
     </div>}
     {lastImportUndo && <div className="publishing-panel"><div className="publishing-panel-title"><div><b>Последний импорт: {lastImportUndo.label}</b><p>Можно вернуть книгу к состоянию до этого импорта.</p></div><button className="secondary-button" onClick={()=>{onDataChange(prev=>({...prev,...lastImportUndo.before}));setLastImportUndo(null);setError("");}}>Отменить последний импорт</button></div></div>}
