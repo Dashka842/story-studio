@@ -200,12 +200,15 @@ revoke all on function public.create_workspace_checkpoint(text) from public, ano
 revoke all on function public.restore_workspace_checkpoint(uuid) from public, anon;
 revoke all on function public.get_workspace_storage_usage() from public, anon;
 revoke all on function public.get_workspace_health() from public, anon;
+revoke all on function public.run_scheduled_workspace_backups() from public, anon, authenticated;
+revoke all on function public.capture_workspace_revision() from public, anon, authenticated;
+revoke all on function public.ensure_workspace_backup_preferences() from public, anon, authenticated;
 grant execute on function public.create_workspace_checkpoint(text) to authenticated;
 grant execute on function public.restore_workspace_checkpoint(uuid) to authenticated;
 grant execute on function public.get_workspace_storage_usage() to authenticated;
 grant execute on function public.get_workspace_health() to authenticated;
 
--- Supabase projects provide pg_cron; the daily job checks each account's own interval.
+-- Supabase projects provide pg_cron; the hourly job checks each account's own interval.
 create extension if not exists pg_cron with schema pg_catalog;
 select cron.schedule(
   'story-studio-scheduled-backups',
