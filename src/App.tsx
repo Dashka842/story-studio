@@ -227,7 +227,7 @@ export default function App() {
         const output: Array<Record<string, any>> = baseRecords.map(record => {
           const id = uid(); idMap[String(record.id)] = id;
           if (typeof record.originRecordId === "string") idMap[record.originRecordId] = id;
-          const clone = { ...record, id, universeId: newId, originRecordId: record.originRecordId ?? String(record.id), updatedAt: now }; delete clone[baseKey]; delete clone.sourceRecordId; return clone;
+          const clone: Record<string, any> = { ...record, id, universeId: newId, originRecordId: record.originRecordId ?? String(record.id), updatedAt: now }; delete clone[baseKey]; delete clone.sourceRecordId; return clone;
         });
         sourceUniverseIds.forEach(sourceId => input.filter(record => record.storyId === selectedStory.id && record.universeId === sourceId).forEach(source => {
           const baseId = source[baseKey] as string | undefined;
@@ -241,7 +241,7 @@ export default function App() {
           } else if (!baseId) {
             const id = uid(); idMap[String(source.id)] = id;
             if (typeof source.originRecordId === "string") idMap[source.originRecordId] = id;
-            const clone = { ...source, id, universeId: newId, originRecordId: source.originRecordId ?? String(source.id), updatedAt: now }; delete clone[baseKey]; delete clone.sourceRecordId; output.push(clone);
+            const clone: Record<string, any> = { ...source, id, universeId: newId, originRecordId: source.originRecordId ?? String(source.id), updatedAt: now }; delete clone[baseKey]; delete clone.sourceRecordId; output.push(clone);
           }
         }));
         return { records: output, idMap };
