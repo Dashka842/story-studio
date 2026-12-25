@@ -792,3 +792,32 @@ body { font-size: 16px; line-height: 1.55; }
   .book-settings-panel{padding:12px}
   .book-settings-page .section-title-row{flex-direction:column;align-items:stretch}
 }
+
+
+/* Image uploads and visual identity for books, characters and world entries */
+.image-field{display:grid;gap:9px;margin:5px 0 15px}
+.image-field-label{font-size:12px;font-weight:650;color:var(--text,#eee)}
+.image-field-content{display:flex;align-items:center;gap:14px;min-width:0}
+.image-field-preview{flex:0 0 auto;width:116px;height:116px;border:1px dashed var(--border,#41414d);border-radius:12px;background-color:rgba(255,255,255,.025);background-size:cover;background-position:center;display:grid;place-items:center;color:var(--muted,#888)}
+.image-field-cover .image-field-preview{width:104px;height:146px;border-radius:9px}
+.image-field-wide .image-field-preview{width:180px;height:104px}
+.image-field-actions{display:grid;justify-items:start;gap:8px;min-width:0}
+.image-field-actions small{max-width:380px;color:var(--muted,#999);font-size:11px;line-height:1.45}
+.image-field-actions .image-field-error{color:#ff9292}
+.image-upload-button{position:relative;overflow:hidden;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.image-upload-button input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.story-card-art{background-position:center;background-repeat:no-repeat}
+.book-cover{background-position:center;background-repeat:no-repeat;background-size:cover;overflow:hidden}
+.character-monogram{background-size:cover;background-position:center}
+.world-entity-image{width:100%;aspect-ratio:16/9;border-radius:9px;margin-bottom:12px;background-size:cover;background-position:center;background-color:rgba(255,255,255,.04)}
+.world-entity-card{overflow:hidden}
+@media(max-width:600px){
+  .image-field-content{align-items:flex-start}
+  .image-field-cover .image-field-preview{width:84px;height:118px}
+  .image-field-wide .image-field-preview{width:124px;height:90px}
+  .image-field-preview{width:92px;height:92px}
+}
+/* Keep scrolling available while removing visually distracting scrollbar tracks. */
+*{scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
+html{scroll-behavior:smooth}
