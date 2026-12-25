@@ -79,8 +79,17 @@ function cleanHeading(line: string) {
     .replace(/^\s*(?:\*\*|__|~~)(.*?)(?:\*\*|__|~~)\s*$/, "$1")
     .replace(/[：:]\s*$/, "").trim();
 }
+function normalizeLookalikeLetters(value: string) {
+  // Many editors/OCR tools mix Latin and Cyrillic glyphs that look identical.
+  // Normalize only the small set of common visual confusables used in headings/names.
+  const map: Record<string,string> = {
+    A:"А", B:"В", C:"С", E:"Е", H:"Н", K:"К", M:"М", O:"О", P:"Р", T:"Т", X:"Х", Y:"У",
+    a:"а", c:"с", e:"е", k:"к", m:"м", o:"о", p:"р", t:"т", x:"х", y:"у"
+  };
+  return value.replace(/[ABCEHKMOPTX Yabcekmoptxy]/g, character => map[character] ?? character);
+}
 function classifyHeading(raw: string): LocalSection["kind"] | null {
-  const h=cleanHeading(raw).toLocaleLowerCase("ru-RU").replace(/[.!?]+$/,"").replace(/\s+/g," ");
+  const h=normalizeLookalikeLetters(cleanHeading(raw)).toLocaleLowerCase("ru-RU").replace(/[.!?]+$/,"").replace(/\s+/g," ");
   if(!h || h.length>120) return null;
   if(/^(персонажи|герои|действующие лица|главные герои|character(?:s)?)\b/.test(h)) return "characters";
   if(/^(локации|места|география|место действия|locations?|places?)\b/.test(h)) return "locations";
@@ -136,7 +145,7 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
       for(const row of body.split("\n")){
         const raw=row.trim();
         if(!raw){if(active)active.description.push("");continue;}
-        const value=raw.replace(/^(?:[-*•▪️]\s+|\d+[.)]\s+)/,"");
+        const value=normalizeLookalikeLetters(raw.replace(/^(?:[-*•▪️]\s+|\d+[.)]\s+)/,""));
         const roleLabel=value.match(/^(?:злодейка|героиня|герой|главная героиня|главный герой|роль\s+гг)\s*\([^)]*\)\s*[:—-]\s*(.+)$/i);
         const labelledName=value.match(/^(?:персонаж|имя)\s*[:—-]\s*(.+)$/i);
         const candidate=roleLabel?.[1]??labelledName?.[1]??value;
@@ -157,7 +166,7 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
     }else if(section.kind==="locations"||section.kind==="entities"){
       const type=section.kind==="locations"?"Локация":/^(организации|organizations?)/i.test(section.title)?"Организация":/^(предметы|артефакты|объекты|items?|artifacts?)/i.test(section.title)?"Предмет":"Правило мира";
       for(const row of body.split("\n")){
-        const value=row.trim().replace(/^(?:[-*•▪️]\s+|\d+[.)]\s+)/,"");
+        const value=normalizeLookalikeLetters(row.trim().replace(/^(?:[-*•▪️]\s+|\d+[.)]\s+)/,""));
         if(!value)continue;
         const match=value.match(/^([^—–:|]{2,100})\s*(?:[—–:|]\s*)(.+)$/);
         if(type==="Локация"||section.kind==="entities")entities.push({type,title:(match?.[1]??value).trim(),description:match?.[2]?.trim()??""});
