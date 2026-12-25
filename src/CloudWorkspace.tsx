@@ -6,7 +6,7 @@ import { loadDataAsync, saveDataAsync } from "./storage";
 import CloudManagementPanel from "./CloudManagementPanel";
 import {
   fetchCloudWorkspaceSnapshot, getCloudRevision, isCloudConfigured, readCloudWorkspace,
-  setCloudRevision, setCloudUser, supabase, registerCloudDevice, heartbeatCloudDevice, fetchCloudWorkspaceSnapshot, writeCloudWorkspace
+  setCloudRevision, setCloudUser, supabase, registerCloudDevice, heartbeatCloudDevice, writeCloudWorkspace
 } from "./cloud";
 import type { StudioData } from "./types";
 
