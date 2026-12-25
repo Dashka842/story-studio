@@ -34,7 +34,7 @@ export type Character = {
 };
 export type Note = { id: string; title: string; text: string; category: string; storyId: string; kind?: "idea" | "note" };
 export type ChatMessage = { role: "user" | "assistant"; content: string };
-export type AssistantChat = { id: string; title: string; storyId: string; messages: ChatMessage[]; updatedAt: string };
+export type AssistantChat = { id: string; title: string; storyId: string; activeSceneId?: string; messages: ChatMessage[]; updatedAt: string };
 export type TrashEntry = {
   id: string;
   type: "story" | "character" | "note";
