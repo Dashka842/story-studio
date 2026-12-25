@@ -309,7 +309,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
     }
     onDataChange(prev => ({ ...prev, auditLog: [...(prev.auditLog ?? []), { id: `audit-${Date.now()}`, storyId: activeChat?.storyId || undefined, actor: "assistant", action: `ai.${name}`, targetType: "assistant-action", summary: `Автор подтвердил действие ИИ: ${name}`, createdAt: new Date().toISOString() }] }));
     if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, args: pendingAction.args, ...undoMeta, status: "approved", reviewedAt: new Date().toISOString() } : item) }));
-    if (activeChat) updateMessages(activeChat.id, [...messages, { role: "assistant", content: "Изменения применены: " + name + ". Проверь обновлённую запись в соответствующем разделе книги." }]);
+    if (activeChat) updateMessages(activeChat.id, [...messages, { role: "assistant", content: name === "propose_memory" ? "Предложение памяти добавлено в раздел памяти и ожидает отдельного подтверждения. Остальные материалы не менялись." : "Изменения применены: " + name + ". Проверь обновлённую запись в соответствующем разделе книги." }]);
     setPendingAction(null);
 
   }
@@ -405,7 +405,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
                     <h3>{labels[key] ?? key}</h3>
                     <div className="assistant-action-change-columns">
                       <div><span>СЕЙЧАС</span><pre>{oldValue === undefined || oldValue === null || oldValue === "" ? (target ? "—" : "Новая запись") : typeof oldValue === "string" ? oldValue : JSON.stringify(oldValue, null, 2)}</pre></div>
-                      <label><span>ПРЕДЛАГАЕТ ИИ</span>{typeof value === "string" ? <textarea rows={Math.min(10,Math.max(3,value.split("\n").length))} value={value} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : <pre>{JSON.stringify(value, null, 2)}</pre>}</label>
+                      <label><span>ПРЕДЛАГАЕТ ИИ</span>{typeof value === "string" && key !== "id" ? <textarea rows={Math.min(10,Math.max(3,value.split("\n").length))} value={value} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : <pre>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>}</label>
                     </div>
                   </div>;
                 })}
