@@ -117,6 +117,35 @@ function isLikelyHeading(line: string, previous = "", next = "") {
   // character names and short biography lines must never become accidental headings.
   return false;
 }
+function cleanImportedDescription(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const seen = new Set<string>();
+  const lines = value.replace(/\r/g, "").split("\n").map(line => line.trimEnd()).filter(line => {
+    const normalized = normalizeLookalikeLetters(line).trim().toLocaleLowerCase("ru-RU");
+    if (!normalized) return true;
+    // Section labels are not character biography content.
+    if (/^(?:мужские лиды|женские лиды|главные герои|второстепенные персонажи|персонажи оригинала|персонажи новой истории)(?:\s*\([^)]*\))?\s*$/i.test(normalized)) return false;
+    if (seen.has(normalized)) return false;
+    seen.add(normalized);
+    return true;
+  });
+  const result = lines.join("\n").trim();
+  return result || undefined;
+}
+function mergeImportedRecords<T extends { name?: string; title?: string }>(preferred: T[], fallback: T[], keyName: "name" | "title"): T[] {
+  const result = new Map<string, T>();
+  for (const item of fallback) {
+    const key = String(item[keyName] ?? "").trim().toLocaleLowerCase("ru-RU");
+    if (key) result.set(key, item);
+  }
+  for (const item of preferred) {
+    const key = String(item[keyName] ?? "").trim().toLocaleLowerCase("ru-RU");
+    if (!key) continue;
+    const previous = result.get(key);
+    result.set(key, previous ? { ...previous, ...Object.fromEntries(Object.entries(item).filter(([, value]) => value !== undefined && value !== null && value !== "")) } as T : item);
+  }
+  return [...result.values()];
+}
 function parseLocalStructure(text: string): { sections: LocalSection[]; plan: ImportPlan; title?: string } {
   const lines=stripInvisibleFormatting(text).replace(/\r/g,"").replace(/^\uFEFF/,"").split("\n");
   const rawSections:Array<{title:string;body:string[];kind:LocalSection["kind"]}>=[];
@@ -462,11 +491,27 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       };
       const localFallback=parseLocalStructure(sourceText).plan;
       const usedLocalFallback:string[]=[];
-      if(!plan.characters.length&&localFallback.characters.length){plan.characters=localFallback.characters;usedLocalFallback.push("персонажи");}
-      if(!plan.scenes.length&&localFallback.scenes.length){plan.scenes=localFallback.scenes;usedLocalFallback.push("сцены");}
-      if(!plan.entities.length&&localFallback.entities.length){plan.entities=localFallback.entities;usedLocalFallback.push("сущности");}
-      if(!plan.notes.length&&localFallback.notes.length){plan.notes=localFallback.notes;usedLocalFallback.push("заметки");}
+      const mergeCount=(before:number, after:number, label:string)=>{if(after>before)usedLocalFallback.push("дополнены локально: "+label);};
+      const oldCharacters=plan.characters.length, oldScenes=plan.scenes.length, oldEntities=plan.entities.length, oldNotes=plan.notes.length;
+      plan.characters=mergeImportedRecords(plan.characters,localFallback.characters,"name") as ImportCharacter[];
+      plan.scenes=mergeImportedRecords(plan.scenes,localFallback.scenes,"title") as ImportPlan["scenes"];
+      plan.entities=mergeImportedRecords(plan.entities,localFallback.entities,"title") as ImportEntity[];
+      plan.notes=mergeImportedRecords(plan.notes,localFallback.notes,"title") as ImportPlan["notes"];
+      mergeCount(oldCharacters,plan.characters.length,"персонажи");
+      mergeCount(oldScenes,plan.scenes.length,"сцены");
+      mergeCount(oldEntities,plan.entities.length,"сущности");
+      mergeCount(oldNotes,plan.notes.length,"заметки");
       if(!plan.originalWork&&localFallback.originalWork)plan.originalWork=localFallback.originalWork;
+      plan.characters=plan.characters.map(character=>({
+        ...character,
+        role: cleanImportedDescription(character.role),
+        appearance: cleanImportedDescription(character.appearance),
+        traits: cleanImportedDescription(character.traits),
+        biography: cleanImportedDescription(character.biography),
+        goals: cleanImportedDescription(character.goals),
+        fears: cleanImportedDescription(character.fears),
+        secrets: cleanImportedDescription(character.secrets)
+      })).filter(character=>Boolean(character.name?.trim()));
       if(!plan.storyTitle)plan.storyTitle=localFallback.storyTitle;
       if(!plan.storyGenre)plan.storyGenre=localFallback.storyGenre;
       if(usedLocalFallback.length)plan.warnings.push("ИИ не извлёк часть разделов; сохранены локально распознанные материалы: "+usedLocalFallback.join(", ")+".");
