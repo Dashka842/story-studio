@@ -339,3 +339,6 @@
  .character-form-section-heading>.secondary-button{width:100%}
  .character-custom-field-grid{grid-template-columns:1fr}
 }
+
+.character-custom-preview{display:block;max-width:100%;margin-top:5px;color:var(--ss-muted);font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.character-custom-preview b{color:var(--ss-text);font-weight:650}
