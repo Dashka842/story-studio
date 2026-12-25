@@ -125,6 +125,15 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
         entities.push({type:"Локация",title:(match?.[1]??value).trim(),description:match?.[2]?.trim()??""});
       }
       notes.push({title:section.title,text:body,category:"Локации — исходное описание"});
+    } else if(section.kind==="entities"){
+      const entityType=/^(организации|organizations?)/i.test(section.title)?"Организация":/^(предметы|артефакты|объекты|items?|artifacts?)/i.test(section.title)?"Предмет":"Правило мира";
+      for(const row of body.split("\\n")){
+        const value=row.trim().replace(/^[-*•▪️\\d.)\\s]+/,"");
+        if(!value)continue;
+        const match=value.match(/^([^—–:|]{2,100})\\s*(?:[—–:|]\\s*)(.+)$/);
+        entities.push({type:entityType,title:(match?.[1]??value).trim(),description:match?.[2]?.trim()??""});
+      }
+      notes.push({title:section.title,text:body,category:"Сущности — исходное описание"});
     } else if(section.kind==="original"){
       const first=body.split("\n").map(x=>x.trim()).find(Boolean);
       originalWork={title:first?.replace(/^(?:название\s*[:—-]\s*)/i,"")||section.title,summary:body};
@@ -455,7 +464,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       <input ref={inputRef} type="file" accept=".docx,.txt,.md,.markdown,.html,.htm,.epub,.json,.zip,.csv,.xlsx,.png,.jpg,.jpeg,.webp,.gif,.svg" hidden onChange={e=>{const f=e.target.files?.[0];if(f)void inspectFile(f);e.currentTarget.value="";}}/>
       <button className="publishing-drop" onClick={()=>inputRef.current?.click()}><FileArchive size={28}/><b>{busy?"Читаю файл…":"Выбрать файл или архив"}</b><span>Рукописи, таблицы, изображения или JSON-резервная копия</span><em><Upload size={14}/> Обзор файлов</em></button>
       {preview&&<div className="import-preview"><div className="publishing-panel-title"><div><span className="eyebrow">ПРЕДПРОСМОТР</span><h3>{preview.name}</h3><p>{preview.kind} · {preview.text.length.toLocaleString("ru-RU")} символов</p></div><button className="icon-button" onClick={()=>setPreview(null)}><Trash2 size={15}/></button></div>
-        {preview.backup?<><p className="publishing-warning">Это резервная копия: {preview.backup.stories.length} книг, {preview.backup.characters.length} персонажей.</p><label className="publishing-check"><input type="checkbox" checked={replaceBackup} onChange={e=>setReplaceBackup(e.target.checked)}/> Полностью заменить текущие данные (иначе объединить без дубликатов ID)</label></>:preview.kind==="IMAGE"?<p>Изображение будет сохранено в библиотеку текущей книги.</p>:<><div className="import-preview-text">{preview.text.slice(0,1600)}{preview.text.length>1600?"…":""}</div>{preview.importPlan && <div className="import-proposals"><b>{preview.importSource==="local"?"Результат локального разбора":"Предложенная структура"}</b><span>{preview.importPlan.characters.length} персонажей</span><span>{preview.importPlan.entities.length} сущностей / локаций</span><span>{preview.importPlan.scenes.length} сцен</span><span>{preview.importPlan.notes.length} заметок-разделов</span></div>}{preview.importPlan?.warnings.map((w,i)=><p className="publishing-warning" key={i}>{w}</p>)}</>}
+        {preview.backup?<><p className="publishing-warning">Это резервная копия: {preview.backup.stories.length} книг, {preview.backup.characters.length} персонажей.</p><label className="publishing-check"><input type="checkbox" checked={replaceBackup} onChange={e=>setReplaceBackup(e.target.checked)}/> Полностью заменить текущие данные (иначе объединить без дубликатов ID)</label></>:preview.kind==="IMAGE"?<p>Изображение будет сохранено в библиотеку текущей книги.</p>:<><div className="import-preview-text">{preview.text.slice(0,1600)}{preview.text.length>1600?"…":""}</div>{preview.importPlan && <div className="import-proposals"><b>{preview.importSource==="local"?"Результат локального разбора":"Предложенная структура"}</b>{preview.importPlan.storyTitle && <span>Книга: {preview.importPlan.storyTitle}</span>}{preview.importPlan.originalWork && <span>Оригинал: {preview.importPlan.originalWork.title}</span>}<span>{preview.importPlan.characters.length} персонажей</span><span>{preview.importPlan.entities.length} сущностей / локаций</span><span>{preview.importPlan.scenes.length} сцен</span><span>{preview.importPlan.notes.length} заметок-разделов</span></div>}{preview.importPlan?.warnings.map((w,i)=><p className="publishing-warning" key={i}>{w}</p>)}{preview.importSource==="local" && <details><summary>Посмотреть, как распределён исходный текст</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:420,overflow:"auto"}}>{JSON.stringify(preview.importPlan,null,2)}</pre></details>}</>}
         {preview.warnings.map(w => <p className="publishing-warning" key={w}>{w}</p>)}
         {preview.text.trim() ? (
           <div className="import-ai-box">
