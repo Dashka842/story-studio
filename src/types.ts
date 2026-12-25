@@ -124,6 +124,8 @@ export type KnowledgeClaim = {
   truthStatus: "authorTruth" | "belief" | "false" | "suspected" | "unknown";
   confidence?: number; sourceDescription?: string; validFromEventId?: string;
   validUntilEventId?: string; readerDisclosure?: "hidden" | "hinted" | "revealed";
+  universeId?: string; sourceMaterialId?: string; sourceMaterialType?: string;
+  acquiredAt?: string; readerDisclosureAt?: string; deceptionByEntityId?: string; notes?: string; updatedAt?: string;
 };
 export type MemoryEntry = {
   id: string; storyId?: string; chatId?: string; content: string;
@@ -131,6 +133,8 @@ export type MemoryEntry = {
   status: "proposed" | "confirmed" | "rejected" | "superseded";
   sourceDescription?: string; entityIds: string[]; universeId?: string;
   createdAt: string; updatedAt: string;
+  sourceMaterialId?: string; sourceMaterialType?: string; excludedFromContext?: boolean;
+  archivedAt?: string; conflictGroupId?: string; supersedesId?: string; confidence?: number;
 };
 export type TextComment = {
   id: string; storyId: string; sceneId?: string; anchorText?: string;
@@ -182,6 +186,12 @@ export type RelationshipMapLayout = {
   updatedAt: string;
 };
 
+export type AISettings = {
+  mode: "advisor" | "coauthor" | "executor"; profile: string; autoMode: boolean;
+  confirmationLevel: "all" | "important" | "critical"; contextMaterialIds: string[];
+  includeChatMemory: boolean; protectSpoilers: boolean; profileInstructions?: string;
+};
+
 export type StudioData = {
   schemaVersion?: number;
   stories: Story[];
@@ -202,6 +212,7 @@ export type StudioData = {
   timelineEvents?: TimelineEvent[];
   knowledgeClaims?: KnowledgeClaim[];
   memories?: MemoryEntry[];
+  aiSettings?: AISettings;
   comments?: TextComment[];
   publications?: PublicationSnapshot[];
   betaTests?: BetaTest[];
