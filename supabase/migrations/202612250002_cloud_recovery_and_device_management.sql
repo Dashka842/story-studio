@@ -57,13 +57,13 @@ grant select, insert, update, delete on public.workspace_devices to authenticate
 
 create or replace function public.ensure_workspace_backup_preferences()
 returns trigger language plpgsql security definer set search_path = public
-as $
+as $function$
 begin
   insert into public.workspace_backup_preferences(user_id) values (new.user_id)
   on conflict (user_id) do nothing;
   return new;
 end;
-$;
+$function$;
 drop trigger if exists user_workspaces_default_backup_preferences on public.user_workspaces;
 create trigger user_workspaces_default_backup_preferences
   after insert on public.user_workspaces
