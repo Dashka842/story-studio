@@ -32,7 +32,8 @@ export type Character = {
   /** Stable origin ID carried across newly merged canon generations. */
   originRecordId?: string;
 };
-export type Note = { id: string; title: string; text: string; category: string; storyId: string; kind?: "idea" | "note"; tags?: string[]; linkedEntityIds?: string[]; linkedSceneId?: string; dueAt?: string; status?: "open" | "inProgress" | "done"; pinned?: boolean; archivedAt?: string };\nexport type StudioTask = { id: string; storyId?: string; title: string; description?: string; dueAt?: string; completed: boolean; linkedEntityIds?: string[]; linkedSceneId?: string; createdAt: string; updatedAt: string };
+export type Note = { id: string; title: string; text: string; category: string; storyId: string; kind?: "idea" | "note"; tags?: string[]; linkedEntityIds?: string[]; linkedSceneId?: string; dueAt?: string; status?: "open" | "inProgress" | "done"; pinned?: boolean; archivedAt?: string };
+export type StudioTask = { id: string; storyId?: string; title: string; description?: string; dueAt?: string; completed: boolean; linkedEntityIds?: string[]; linkedSceneId?: string; createdAt: string; updatedAt: string };
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type AssistantChat = { id: string; title: string; storyId: string; activeSceneId?: string; messages: ChatMessage[]; updatedAt: string };
 export type TrashEntry = {
