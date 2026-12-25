@@ -575,7 +575,7 @@ export default function App() {
         <div className="content">
           {section === "overview" && <Overview data={data} onNavigate={setSection} onNewStory={() => openStory()} onNewCharacter={() => openCharacter()} onNewNote={() => openNote()} onOpenStory={openBook}/>}
           {section === "stories" && <Stories stories={filteredStories} onNew={() => openStory()} onEdit={openBook}/>}
-          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} activeUniverseId={activeUniverseId} universeStats={selectedStoryUniverseStats} universeDiffs={selectedStoryUniverseDiffs} onSyncUniverseFields={syncUniverseFields} onSelectUniverse={universeId => setData(prev => ({ ...prev, stories: prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: universeId } : item) }))} universes={selectedStoryUniverses} onCreateUniverse={(kind, name, description) => setData(prev => { const existing = (prev.universes ?? []).filter(item => item.storyId === selectedStory.id); if (kind === "canon" && existing.some(item => item.kind === "canon")) return prev; const now = new Date().toISOString(); const canon = existing.find(item => item.kind === "canon"); const universe: Universe = { id: uid(), storyId: selectedStory.id, name, kind, parentUniverseId: kind === "alternate" ? canon?.id : undefined, description, createdAt: now, updatedAt: now, version: 1 }; return { ...prev, universes: [...(prev.universes ?? []), universe], stories: kind === "canon" && !selectedStoryUniverses.some(item => item.id === selectedStory.activeUniverseId) ? prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: universe.id } : item) : prev.stories }; })} characters={selectedStoryCharacters} notes={data.notes.filter(item => item.storyId === selectedStory.id)} timelineEvents={(data.timelineEvents ?? []).filter(item => item.storyId === selectedStory.id && (item.universeId === activeUniverseId || (!item.universeId && activeUniverseId === canonUniverseId) || (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) && !(data.timelineEvents ?? []).some(override => override.universeId === activeUniverseId && override.baseEventId === item.id))))} calendars={(data.calendars ?? []).filter(item => item.storyId === selectedStory.id)} onNewCalendar={() => openCalendar()} onEditCalendar={openCalendar} onNewTimelineEvent={() => openTimelineEvent()} onEditTimelineEvent={openTimelineEvent} scenes={(data.scenes ?? []).filter(item => item.storyId === selectedStory.id && item.status !== "archived" && (item.universeId === activeUniverseId || (!item.universeId && activeUniverseId === canonUniverseId) || (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) && !(data.scenes ?? []).some(override => override.universeId === activeUniverseId && override.baseSceneId === item.id))))} onNewScene={() => openScene()} onEditScene={openScene} entities={selectedStoryEntities} relations={selectedStoryRelations} mapLayout={(data.mapLayouts ?? []).find(item => item.storyId === selectedStory.id)} onSaveMapLayout={layout => setData(prev => ({ ...prev, mapLayouts: [...(prev.mapLayouts ?? []).filter(item => item.storyId !== selectedStory.id), layout] }))} onNewRelation={() => openRelation()} onEditRelation={openRelation} onBack={() => setSection("stories")} entityTypes={(data.entityTypes ?? []).filter(item => !item.archived && (!item.storyId || item.storyId === selectedStory.id))} onCreateEntityType={name => setData(prev => ({ ...prev, entityTypes: [...(prev.entityTypes ?? []), { id: uid(), name, storyId: selectedStory.id, description: "", schemaVersion: 1, fields: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] }))} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
+          {section === "book" && selectedStory && <BookWorkspace story={selectedStory} activeUniverseId={activeUniverseId} universeStats={selectedStoryUniverseStats} universeDiffs={selectedStoryUniverseDiffs} onSyncUniverseFields={syncUniverseFields} onPromoteUniverseFields={promoteUniverseFields} onCreateMergedCanon={createMergedCanon} revisions={(data.revisions ?? []).filter(item => item.storyId === selectedStory.id)} onRestoreRevision={restoreRevision} onUpdateScene={updateSceneDraft} comments={(data.comments ?? []).filter(item => item.storyId === selectedStory.id)} onAddComment={addTextComment} onSetCommentStatus={setTextCommentStatus} onSelectUniverse={universeId => setData(prev => ({ ...prev, stories: prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: universeId } : item) }))} universes={selectedStoryUniverses} onCreateUniverse={(kind, name, description) => setData(prev => { const existing = (prev.universes ?? []).filter(item => item.storyId === selectedStory.id); if (kind === "canon" && existing.some(item => item.kind === "canon")) return prev; const now = new Date().toISOString(); const canon = existing.find(item => item.kind === "canon"); const universe: Universe = { id: uid(), storyId: selectedStory.id, name, kind, parentUniverseId: kind === "alternate" ? canon?.id : undefined, description, createdAt: now, updatedAt: now, version: 1 }; return { ...prev, universes: [...(prev.universes ?? []), universe], stories: kind === "canon" && !selectedStoryUniverses.some(item => item.id === selectedStory.activeUniverseId) ? prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: universe.id } : item) : prev.stories }; })} characters={selectedStoryCharacters} notes={data.notes.filter(item => item.storyId === selectedStory.id)} timelineEvents={(data.timelineEvents ?? []).filter(item => item.storyId === selectedStory.id && (item.universeId === activeUniverseId || (!item.universeId && activeUniverseId === canonUniverseId) || (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) && !(data.timelineEvents ?? []).some(override => override.universeId === activeUniverseId && override.baseEventId === item.id))))} calendars={(data.calendars ?? []).filter(item => item.storyId === selectedStory.id)} onNewCalendar={() => openCalendar()} onEditCalendar={openCalendar} onNewTimelineEvent={() => openTimelineEvent()} onEditTimelineEvent={openTimelineEvent} scenes={(data.scenes ?? []).filter(item => item.storyId === selectedStory.id && item.status !== "archived" && (item.universeId === activeUniverseId || (!item.universeId && activeUniverseId === canonUniverseId) || (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) && !(data.scenes ?? []).some(override => override.universeId === activeUniverseId && override.baseSceneId === item.id))))} onNewScene={() => openScene()} onEditScene={openScene} entities={selectedStoryEntities} relations={selectedStoryRelations} mapLayout={(data.mapLayouts ?? []).find(item => item.storyId === selectedStory.id)} onSaveMapLayout={layout => setData(prev => ({ ...prev, mapLayouts: [...(prev.mapLayouts ?? []).filter(item => item.storyId !== selectedStory.id), layout] }))} onNewRelation={() => openRelation()} onEditRelation={openRelation} onBack={() => setSection("stories")} entityTypes={(data.entityTypes ?? []).filter(item => !item.archived && (!item.storyId || item.storyId === selectedStory.id))} onCreateEntityType={name => setData(prev => ({ ...prev, entityTypes: [...(prev.entityTypes ?? []), { id: uid(), name, storyId: selectedStory.id, description: "", schemaVersion: 1, fields: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] }))} onEditStory={() => openStory(selectedStory)} onNewCharacter={() => openCharacter()} onEditCharacter={openCharacter} onNewNote={() => openNote()} onEditNote={openNote} onNewEntity={() => openEntity()} onEditEntity={openEntity} onOpenAssistant={openBookAssistant}/>}
           {section === "book" && !selectedStory && <EmptyState title="Книга не найдена" text="Вернись в библиотеку и выбери другую историю."/>}
           {section === "characters" && <Characters characters={data.characters.filter(item => !item.baseCharacterId)} stories={data.stories} onNew={() => openCharacter()} onEdit={openCharacter}/>}
           {section === "ideas" && <Ideas notes={data.notes} stories={data.stories} onNew={() => openNote()} onEdit={openNote}/>}
@@ -1290,6 +1290,90 @@ function RelationForm({ initial, storyId, activeUniverseId, canonUniverseId, act
     <Field label="Кто может видеть"><select value={visibility} onChange={event => setVisibility(event.target.value as Relation["visibility"])}><option value="author">Только автор</option><option value="reader">Можно показывать читателю</option></select></Field>
     <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить связь</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
+}
+
+
+function TextEditor({ scenes, comments, onSave, onAddComment, onSetCommentStatus }: {
+  scenes: PlotScene[]; comments: TextComment[];
+  onSave: (scene: PlotScene) => void;
+  onAddComment: (comment: Omit<TextComment, "id" | "createdAt">) => void;
+  onSetCommentStatus: (id: string, status: TextComment["status"]) => void;
+}) {
+  const [sceneId, setSceneId] = useState("");
+  const selected = scenes.find(item => item.id === sceneId) ?? scenes[0] ?? null;
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [format, setFormat] = useState<PlotScene["format"]>("prose");
+  const [dirty, setDirty] = useState(false);
+  const [findText, setFindText] = useState("");
+  const [replaceText, setReplaceText] = useState("");
+  const [selection, setSelection] = useState({ start: 0, end: 0, text: "" });
+  const [commentText, setCommentText] = useState("");
+  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+  useEffect(() => { if (!sceneId && scenes[0]) setSceneId(scenes[0].id); }, [sceneId, scenes]);
+  useEffect(() => {
+    if (!selected) return;
+    setTitle(selected.title); setBody(selected.body); setFormat(selected.format); setDirty(false);
+  }, [selected?.id, selected?.updatedAt]);
+  useEffect(() => {
+    if (!dirty || !selected) return;
+    const timer = window.setTimeout(() => {
+      onSave({ ...selected, title: title.trim() || selected.title, body, format });
+      setDirty(false);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [dirty, title, body, format, selected?.id]);
+  const wordCount = body.trim() ? body.trim().split(/\s+/).length : 0;
+  const sceneComments = selected ? comments.filter(item => item.sceneId === selected.id) : [];
+  const roots = sceneComments.filter(item => !item.parentId);
+  const insertText = (before: string, after = "") => {
+    const start = selection.start, end = selection.end, chosen = body.slice(start, end);
+    setBody(body.slice(0, start) + before + chosen + after + body.slice(end)); setDirty(true);
+  };
+  const replaceAll = () => { if (findText) { setBody(current => current.split(findText).join(replaceText)); setDirty(true); } };
+  return <section className="book-tab-content text-editor">
+    <div className="section-title-row"><div><h2>Текстовый редактор</h2><p>Работа со сценами книги. Изменения автоматически сохраняются после короткой паузы.</p></div><span className={dirty ? "editor-save-state pending" : "editor-save-state"}>{dirty ? "Сохранение…" : "Все изменения сохранены"}</span></div>
+    {!scenes.length ? <EmptyState title="Пока нечего редактировать" text="Создай первую сцену в разделе «Сюжет», и она появится здесь."/> : <>
+      <div className="editor-toolbar">
+        <Field label="Сцена"><select value={selected?.id ?? ""} onChange={event => { setSceneId(event.target.value); setDirty(false); }}>{scenes.slice().sort((a,b) => a.order-b.order).map(item => <option key={item.id} value={item.id}>{item.chapter ? item.chapter + " · " : ""}{item.title}</option>)}</select></Field>
+        <Field label="Формат"><select value={format} onChange={event => { setFormat(event.target.value as PlotScene["format"]); setDirty(true); }}><option value="prose">Проза</option><option value="script">Сценарий</option><option value="interactive">Интерактивный текст</option></select></Field>
+        <Field label="Название сцены"><input value={title} onChange={event => { setTitle(event.target.value); setDirty(true); }}/></Field>
+      </div>
+      <div className="editor-toolbar editor-tools">
+        <button type="button" onClick={() => insertText("**","**")}>Жирный</button><button type="button" onClick={() => insertText("*","*")}>Курсив</button><button type="button" onClick={() => insertText("\n— ","")}>Реплика</button>
+        <Field label="Найти"><input value={findText} onChange={event => setFindText(event.target.value)} placeholder="Фрагмент текста"/></Field>
+        <Field label="Заменить на"><input value={replaceText} onChange={event => setReplaceText(event.target.value)} placeholder="Новый текст"/></Field>
+        <button type="button" className="secondary-button" disabled={!findText} onClick={replaceAll}>Заменить всё</button>
+      </div>
+      <textarea className="story-textarea" value={body} onChange={event => { setBody(event.target.value); setDirty(true); }} onSelect={event => { const target = event.currentTarget; setSelection({ start: target.selectionStart, end: target.selectionEnd, text: body.slice(target.selectionStart, target.selectionEnd) }); }} placeholder="Начни писать сцену…"/>
+      <div className="editor-metrics"><span>{wordCount.toLocaleString("ru-RU")} слов</span><span>{body.length.toLocaleString("ru-RU")} символов</span><span>{selected?.chapter || "Глава не указана"}</span></div>
+      <div className="editor-comments panel book-panel">
+        <div className="panel-heading"><div><h3>Комментарии к сцене</h3><p>{sceneComments.length} комментариев. Можно привязать замечание к выделенному фрагменту.</p></div></div>
+        {selection.text.trim() && <p className="editor-selection">Выделено: «{selection.text.slice(0,140)}»</p>}
+        <Field label="Новый комментарий"><textarea rows={2} value={commentText} onChange={event => setCommentText(event.target.value)} placeholder="Замечание, вопрос или предложение правки…"/></Field>
+        <button className="secondary-button" disabled={!commentText.trim() || !selected} onClick={() => { onAddComment({ storyId: selected!.storyId, sceneId: selected!.id, anchorText: selection.text || undefined, startOffset: selection.start, endOffset: selection.end, body: commentText.trim(), status: "open", visibility: "private" }); setCommentText(""); }}>Добавить комментарий</button>
+        {roots.map(comment => <div className="editor-comment" key={comment.id}>
+          <div><b>{comment.body}</b><small>{comment.anchorText ? "Фрагмент: " + comment.anchorText : "К сцене целиком"} · {new Date(comment.createdAt).toLocaleString("ru-RU")}</small></div>
+          <span className={"comment-status " + comment.status}>{comment.status === "open" ? "Открыт" : comment.status === "resolved" ? "Решён" : "Отклонён"}</span>
+          <div className="section-actions"><button className="text-button" onClick={() => setReplyTo(replyTo === comment.id ? null : comment.id)}>Ответить</button>{comment.status === "open" && <button className="text-button" onClick={() => onSetCommentStatus(comment.id, "resolved")}>Решить</button>}{comment.status !== "rejected" && <button className="text-button" onClick={() => onSetCommentStatus(comment.id, "rejected")}>Отклонить</button>}</div>
+          {sceneComments.filter(reply => reply.parentId === comment.id).map(reply => <div className="editor-comment-reply" key={reply.id}>{reply.body}</div>)}
+          {replyTo === comment.id && <div className="editor-reply-form"><textarea rows={2} value={replyText} onChange={event => setReplyText(event.target.value)} placeholder="Ответить в цепочке…"/><button className="secondary-button" disabled={!replyText.trim()} onClick={() => { onAddComment({ storyId: selected!.storyId, sceneId: selected!.id, parentId: comment.id, body: replyText.trim(), status: "open", visibility: "private" }); setReplyText(""); setReplyTo(null); }}>Отправить ответ</button></div>}
+        </div>)}
+      </div>
+    </>}
+  </section>;
+}
+
+function RevisionHistory({ revisions, onRestore }: { revisions: MaterialRevision[]; onRestore: (revision: MaterialRevision) => void }) {
+  const [filter, setFilter] = useState("all");
+  const visible = revisions.slice().sort((a,b) => b.createdAt.localeCompare(a.createdAt)).filter(item => filter === "all" || item.collection === filter || (filter === "checkpoints" && item.checkpoint));
+  const labels: Record<string,string> = { characters: "Персонаж", entities: "Энциклопедия", relations: "Связь", scenes: "Сцена", timelineEvents: "Хронология" };
+  return <section className="book-tab-content">
+    <div className="section-title-row"><div><h2>История изменений</h2><p>Снимки предыдущих версий материалов и контрольные точки важных операций.</p></div><span className="status-pill">{revisions.length} записей</span></div>
+    <Field label="Фильтр"><select value={filter} onChange={event => setFilter(event.target.value)}><option value="all">Все материалы</option><option value="scenes">Сцены</option><option value="characters">Персонажи</option><option value="entities">Энциклопедия</option><option value="relations">Связи</option><option value="timelineEvents">Хронология</option><option value="checkpoints">Контрольные точки</option></select></Field>
+    {visible.length ? <div className="revision-list">{visible.map(item => <article className="revision-card" key={item.id}><div><small>{item.checkpoint ? "КОНТРОЛЬНАЯ ТОЧКА" : labels[item.collection] || item.collection} · {new Date(item.createdAt).toLocaleString("ru-RU")}</small><h3>{item.title}</h3><p>{item.reason || "Сохранённая версия материала"}</p></div>{!item.checkpoint && <button className="secondary-button" onClick={() => onRestore(item)}>Восстановить</button>}</article>)}</div> : <EmptyState title="История пока пуста" text="Предыдущие версии появятся после первых изменений материалов."/>}
+  </section>;
 }
 
 function PlotEditor({ stories, scenes, choices, selectedStoryId, onStoryChange, onNewScene, onEditScene, onDeleteScene, onNewChoice, onEditChoice, variables, onSaveVariables }: {
