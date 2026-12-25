@@ -617,7 +617,7 @@ export default function App() {
           </nav>
           <div className="sidebar-book-switcher">
             <div className="nav-caption">ДРУГИЕ КНИГИ</div>
-            {data.stories.filter(story => story.id !== selectedStory.id).slice(0, 5).map(story => <button key={story.id} className="book-switch-item" onClick={() => openBook(story)}><BookOpen size={14}/><span>{story.title}</span></button>)}
+            {data.stories.filter(story => story.id !== selectedStory.id).map(story => <button key={story.id} className="book-switch-item" onClick={() => openBook(story)}><BookOpen size={14}/><span>{story.title}</span></button>)}
             {data.stories.length <= 1 && <small className="sidebar-empty-hint">Другие книги появятся здесь.</small>}
           </div>
         </> : <>
