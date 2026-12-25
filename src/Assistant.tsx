@@ -91,7 +91,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
   const [attachedAssetIds, setAttachedAssetIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [pendingAction, setPendingAction] = useState<{ name: string; args: Record<string, unknown> } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ name: string; args: Record<string, unknown>; proposalId?: string } | null>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editingText, setEditingText] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -189,7 +189,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       proposedAction = payload.action ?? null;
       if (!reply.trim()) throw new Error("Помощник вернул пустой ответ.");
       updateMessages(activeChat.id, [...next, { role: "assistant", content: reply }], activeChat.title === "Новый диалог" ? effectivePrompt.slice(0, 42) : undefined);
-      if (proposedAction && typeof proposedAction.name === "string" && proposedAction.args && typeof proposedAction.args === "object") setPendingAction(proposedAction);
+      if (proposedAction && typeof proposedAction.name === "string" && proposedAction.args && typeof proposedAction.args === "object") { const proposalId = "proposal-" + Date.now(); const labels: Record<string,string> = { propose_memory: "Предложить запись памяти", create_character: "Создать персонажа", update_character: "Изменить персонажа", create_note: "Создать заметку", update_note: "Изменить заметку" }; onDataChange(prev => ({ ...prev, aiActionHistory: [{ id: proposalId, storyId: activeChat.storyId || undefined, chatId: activeChat.id, name: proposedAction!.name, args: proposedAction!.args, status: "proposed", createdAt: new Date().toISOString(), summary: labels[proposedAction!.name] ?? proposedAction!.name }, ...(prev.aiActionHistory ?? [])] })); setPendingAction({ ...proposedAction, proposalId }); }
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) setError(err instanceof Error ? err.message : "Неизвестная ошибка соединения.");
     } finally { if (abortRef.current === controller) abortRef.current = null; setBusy(false); }
@@ -226,6 +226,8 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     catch { setError("Не удалось скопировать сообщение. Проверь разрешение браузера."); }
   }
 
+  function rejectPendingAction() { if (!pendingAction) return; if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, status: "rejected", reviewedAt: new Date().toISOString() } : item) })); setPendingAction(null); }
+
   function applyPendingAction() {
     if (!pendingAction) return;
     if ((data.aiSettings?.mode ?? "coauthor") === "advisor") { setError("В режиме «Советник» изменения запрещены. Переключи режим, если хочешь применить предложение."); setPendingAction(null); return; }
@@ -255,6 +257,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       onDataChange(prev => ({ ...prev, notes: prev.notes.map(item => item.id === id ? { ...item, title: stringValue("title") || item.title, text: stringValue("text") || item.text, category: stringValue("category") || item.category, storyId: args.storyId === undefined ? item.storyId : (prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : ""), kind: stringValue("kind") === "note" ? "note" : stringValue("kind") === "idea" ? "idea" : item.kind } : item) }));
     }
     onDataChange(prev => ({ ...prev, auditLog: [...(prev.auditLog ?? []), { id: `audit-${Date.now()}`, storyId: activeChat?.storyId || undefined, actor: "assistant", action: `ai.${name}`, targetType: "assistant-action", summary: `Автор подтвердил действие ИИ: ${name}`, createdAt: new Date().toISOString() }] }));
+    if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, status: "approved", reviewedAt: new Date().toISOString() } : item) }));
     setPendingAction(null);
 
   }
@@ -327,7 +330,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
             {busy && <div className="assistant-message from-ai"><div className="message-avatar"><Bot size={16}/></div><div className="message-bubble"><span>Помощник</span><p className="typing-dots">Готовит ответ…</p></div></div>}
             <div ref={messagesEndRef}/>
           </div>
-          {pendingAction && <div className="assistant-action-proposal"><div><b>Gemini предлагает изменить материалы</b><p>Ничего не будет сохранено, пока ты не подтвердишь действие.</p><pre>{JSON.stringify(pendingAction, null, 2)}</pre></div><div className="assistant-action-buttons"><button className="secondary-button" onClick={() => setPendingAction(null)}>Отклонить</button><button className="primary-button" onClick={applyPendingAction}>Применить изменение</button></div></div>}
+          {pendingAction && <div className="assistant-action-proposal"><div><b>Предложение ИИ: {pendingAction.name}</b><p>Проверь поля ниже. Ничего не будет сохранено до подтверждения.</p><dl className="ai-action-preview">{Object.entries(pendingAction.args).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{typeof value === "string" ? value : JSON.stringify(value)}</dd></div>)}</dl></div><div className="assistant-action-buttons"><button className="secondary-button" onClick={rejectPendingAction}>Отклонить</button><button className="primary-button" onClick={applyPendingAction}>Подтвердить и применить</button></div></div>}
           {error && <div className="assistant-error"><AlertCircle size={16}/><span>{error}</span><button onClick={retryLastRequest} disabled={busy || !messages.some(item => item.role === "user")}>Повторить запрос</button></div>}
           <form className="assistant-composer" onSubmit={e => { e.preventDefault(); void sendMessage(); }}>
           <details className="assistant-attachment-picker">
