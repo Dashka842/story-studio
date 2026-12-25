@@ -46,6 +46,9 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
   const [claimType, setClaimType] = useState<KnowledgeClaim["truthStatus"]>("authorTruth");
   const [claimSource, setClaimSource] = useState("");
   const [claimDisclosure, setClaimDisclosure] = useState<NonNullable<KnowledgeClaim["readerDisclosure"]>>("hidden");
+  const [claimDeceiver, setClaimDeceiver] = useState("");
+  const [claimAcquiredAt, setClaimAcquiredAt] = useState("");
+  const [claimNotes, setClaimNotes] = useState("");
   const [showArchived, setShowArchived] = useState(false);
 
   const settings: AISettings = data.aiSettings ?? {
@@ -122,6 +125,18 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
       { ...first, id: uid(), content: `${first.content}\n${second.content}`, sourceDescription: [first.sourceDescription, second.sourceDescription].filter(Boolean).join(" · "), createdAt: now, updatedAt: now }],
       auditLog: [...(prev.auditLog ?? []), audit("ai.memory.merge", "Объединены две записи памяти; оригиналы сохранены в архиве")] }));
   }
+  function flagConflict() {
+    const pair = memories.filter(item => item.status === "confirmed" && !item.excludedFromContext).slice(0, 2);
+    if (pair.length < 2) { alert("Для фиксации противоречия нужны две подтверждённые записи."); return; }
+    const group = uid();
+    onDataChange(prev => ({ ...prev, memories: (prev.memories ?? []).map(item => pair.some(entry => entry.id === item.id) ? { ...item, conflictGroupId: group, updatedAt: new Date().toISOString() } : item),
+      auditLog: [...(prev.auditLog ?? []), audit("ai.memory.conflict", "Зафиксировано противоречие между двумя записями памяти")] }));
+  }
+  function resolveConflict(entry: MemoryEntry) {
+    if (!entry.conflictGroupId || !confirm("Оставить эту запись актуальной, а остальные записи конфликта отметить устаревшими?")) return;
+    onDataChange(prev => ({ ...prev, memories: (prev.memories ?? []).map(item => item.conflictGroupId === entry.conflictGroupId ? { ...item, status: item.id === entry.id ? "confirmed" : "superseded", conflictGroupId: undefined, updatedAt: new Date().toISOString() } : item),
+      auditLog: [...(prev.auditLog ?? []), audit("ai.memory.resolve-conflict", "Разрешено противоречие в памяти; выбран актуальный факт", entry.id)] }));
+  }
   function saveClaim() {
     if (!claimText.trim() || !storyId) return;
     const now = new Date().toISOString();
@@ -130,7 +145,7 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
       universeId: universeId || undefined };
     onDataChange(prev => ({ ...prev, knowledgeClaims: [...(prev.knowledgeClaims ?? []), claim],
       auditLog: [...(prev.auditLog ?? []), audit("ai.knowledge.create", "Добавлено утверждение о знании персонажа", claim.id)] }));
-    setClaimText(""); setClaimSource(""); setClaimSubject("");
+    setClaimText(""); setClaimSource(""); setClaimSubject(""); setClaimDeceiver(""); setClaimAcquiredAt(""); setClaimNotes("");
   }
   function deleteClaim(claim: KnowledgeClaim) {
     if (!confirm("Удалить это утверждение?")) return;
@@ -157,15 +172,15 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
         <div className="section-actions"><button className="primary-button" disabled={!memoryText.trim() || !story} onClick={saveMemory}><Check size={14}/> {editingMemory ? "Сохранить" : "Добавить в память"}</button>{editingMemory && <button className="secondary-button" onClick={() => { setEditingMemory(null); setMemoryText(""); setMemorySource(""); }}>Отмена</button>}</div>
       </div>
       <div className="panel book-panel">
-        <div className="panel-heading"><div><h3>Память книги</h3><p>{memories.length} записей · подтверждённые факты и рабочие гипотезы</p></div><div className="section-actions"><button className="text-button" onClick={() => setShowArchived(value => !value)}>{showArchived ? "Активная память" : "Архив"}</button><button className="text-button" onClick={mergeMemories}><Merge size={14}/> Объединить две</button></div></div>
+        <div className="panel-heading"><div><h3>Память книги</h3><p>{memories.length} записей · подтверждённые факты и рабочие гипотезы</p></div><div className="section-actions"><button className="text-button" onClick={() => setShowArchived(value => !value)}>{showArchived ? "Активная память" : "Архив"}</button><button className="text-button" onClick={mergeMemories}><Merge size={14}/> Объединить две</button><button className="text-button" onClick={flagConflict}>Зафиксировать противоречие</button></div></div>
         {memories.length ? memories.map(entry => <article className="ai-memory-card" key={entry.id}>
           <div className="ai-memory-card-head"><span className={`memory-kind-pill ${entry.kind}`}>{memoryKinds.find(([value]) => value === entry.kind)?.[1] ?? entry.kind}</span><span className="memory-status">{entry.status === "confirmed" ? "Подтверждено" : entry.status === "proposed" ? "Ожидает решения" : entry.status === "rejected" ? "Отклонено" : "Устарело"}</span></div>
           <p>{entry.content}</p>{entry.sourceDescription && <small>Источник: {entry.sourceDescription}</small>}
-          {entry.excludedFromContext && <small className="ai-excluded-note">Исключено из контекста ИИ</small>}
+          {entry.excludedFromContext && <small className="ai-excluded-note">Исключено из контекста ИИ</small>}{entry.conflictGroupId && <small className="ai-excluded-note">Есть противоречие с другой записью памяти</small>}
           <div className="section-actions">
             {entry.status === "proposed" && <><button className="text-button" onClick={() => setMemoryStatus(entry, "confirmed")}>Подтвердить</button><button className="text-button" onClick={() => setMemoryStatus(entry, "rejected")}>Отклонить</button></>}
             <button className="text-button" onClick={() => toggleExcluded(entry)}><EyeOff size={13}/> {entry.excludedFromContext ? "Разрешить ИИ" : "Запретить ИИ"}</button>
-            <button className="text-button" onClick={() => editMemory(entry)}>Изменить</button>
+            <button className="text-button" onClick={() => editMemory(entry)}>Изменить</button>{entry.conflictGroupId && <button className="text-button" onClick={() => resolveConflict(entry)}>Оставить актуальной</button>}{entry.status === "confirmed" && <button className="text-button" onClick={() => setMemoryStatus(entry, "superseded")}>Отметить устаревшей</button>}
             {!showArchived && <button className="text-button" onClick={() => archiveMemory(entry)}><Archive size={13}/> Архив</button>}
             <button className="text-button danger-text" onClick={() => deleteMemory(entry)}><Trash2 size={13}/></button>
           </div>
@@ -186,11 +201,11 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
         <Field label="Утверждение"><textarea rows={3} value={claimText} onChange={event => setClaimText(event.target.value)} placeholder="Например: король не является отцом наследника."/></Field>
         <Field label="Персонаж"><select value={claimSubject} onChange={event => setClaimSubject(event.target.value)}><option value="">Объективная правда / никто конкретный</option>{characters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
         <Field label="Статус утверждения"><select value={claimType} onChange={event => setClaimType(event.target.value as KnowledgeClaim["truthStatus"])}>{claimStatuses.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
-        <Field label="Откуда персонаж это знает / почему так считает"><input value={claimSource} onChange={event => setClaimSource(event.target.value)} placeholder="Источник, свидетель, обман, событие…"/></Field>
+        <Field label="Откуда персонаж это знает / почему так считает"><input value={claimSource} onChange={event => setClaimSource(event.target.value)} placeholder="Источник, свидетель, обман, событие…"/></Field>\n        <Field label="Кто дезинформирует (если применимо)"><select value={claimDeceiver} onChange={event => setClaimDeceiver(event.target.value)}><option value="">Не указано</option>{characters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>\n        <Field label="Когда персонаж узнал"><input type="text" value={claimAcquiredAt} onChange={event => setClaimAcquiredAt(event.target.value)} placeholder="Дата, событие или глава"/></Field>\n        <Field label="Дополнительные заметки"><textarea rows={2} value={claimNotes} onChange={event => setClaimNotes(event.target.value)} placeholder="Как персонаж получил сведения, что изменит его убеждения…"/></Field>
         <Field label="Что знает читатель"><select value={claimDisclosure} onChange={event => setClaimDisclosure(event.target.value as typeof claimDisclosure)}><option value="hidden">Скрыто</option><option value="hinted">Есть намёки</option><option value="revealed">Раскрыто</option></select></Field>
         <button className="primary-button" disabled={!claimText.trim() || !story} onClick={saveClaim}><Plus size={14}/> Сохранить утверждение</button>
       </div>
-      <div className="panel book-panel"><h3>Карта правды и убеждений</h3>{claims.length ? claims.map(claim => <article className="ai-memory-card" key={claim.id}><div className="ai-memory-card-head"><span className="memory-kind-pill">{claimStatuses.find(([value]) => value === claim.truthStatus)?.[1]}</span><span className="memory-status">{claim.readerDisclosure === "revealed" ? "Читателю раскрыто" : claim.readerDisclosure === "hinted" ? "Есть намёки" : "Спойлер скрыт"}</span></div><p>{claim.claim}</p><small>{characters.find(item => item.id === claim.subjectEntityId)?.name ?? "Объективный факт"}{claim.sourceDescription ? ` · ${claim.sourceDescription}` : ""}</small><div className="section-actions"><button className="text-button" onClick={() => onDataChange(prev => ({ ...prev, knowledgeClaims: (prev.knowledgeClaims ?? []).map(item => item.id === claim.id ? { ...item, readerDisclosure: item.readerDisclosure === "hidden" ? "hinted" : item.readerDisclosure === "hinted" ? "revealed" : "hidden", updatedAt: new Date().toISOString() } : item) }))}>Изменить раскрытие</button><button className="text-button danger-text" onClick={() => deleteClaim(claim)}><Trash2 size={13}/> Удалить</button></div></article>) : <p className="form-hint">Пока нет зафиксированных знаний. Добавь правду, ложное убеждение или подозрение.</p>}</div>
+      <div className="panel book-panel"><h3>Карта правды и убеждений</h3>{claims.length ? claims.map(claim => <article className="ai-memory-card" key={claim.id}><div className="ai-memory-card-head"><span className="memory-kind-pill">{claimStatuses.find(([value]) => value === claim.truthStatus)?.[1]}</span><span className="memory-status">{claim.readerDisclosure === "revealed" ? "Читателю раскрыто" : claim.readerDisclosure === "hinted" ? "Есть намёки" : "Спойлер скрыт"}</span></div><p>{claim.claim}</p><small>{characters.find(item => item.id === claim.subjectEntityId)?.name ?? "Объективный факт"}{claim.sourceDescription ? ` · ${claim.sourceDescription}` : ""}{claim.acquiredAt ? ` · узнал: ${claim.acquiredAt}` : ""}{claim.deceptionByEntityId ? ` · дезинформирует: ${characters.find(item => item.id === claim.deceptionByEntityId)?.name ?? "персонаж"}` : ""}</small>{claim.notes && <small>{claim.notes}</small>}<div className="section-actions"><button className="text-button" onClick={() => onDataChange(prev => ({ ...prev, knowledgeClaims: (prev.knowledgeClaims ?? []).map(item => item.id === claim.id ? { ...item, readerDisclosure: item.readerDisclosure === "hidden" ? "hinted" : item.readerDisclosure === "hinted" ? "revealed" : "hidden", updatedAt: new Date().toISOString() } : item) }))}>Изменить раскрытие</button><button className="text-button danger-text" onClick={() => deleteClaim(claim)}><Trash2 size={13}/> Удалить</button></div></article>) : <p className="form-hint">Пока нет зафиксированных знаний. Добавь правду, ложное убеждение или подозрение.</p>}</div>
     </div>}
 
     {tab === "safety" && <div className="ai-workbench-grid">
