@@ -52,30 +52,41 @@ export async function writeCloudWorkspace(data: StudioData): Promise<void> {
   if (!supabase || !activeUserId) return;
   const userId = activeUserId;
   const write = syncQueue.then(async () => {
-    const updatedAt = new Date().toISOString();
-    if (cloudRevision) {
-      const { data: saved, error } = await supabase!.from("user_workspaces")
-        .update({ workspace: data, updated_at: updatedAt })
-        .eq("user_id", userId).eq("updated_at", cloudRevision)
-        .select("updated_at").maybeSingle();
-      if (error) throw error;
-      if (!saved) {
-        window.dispatchEvent(new CustomEvent("story-studio-cloud-sync", {
-          detail: { status: "conflict", message: "В облаке появилась более новая версия. Выбери, какую версию оставить." }
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const updatedAt = new Date().toISOString();
+        if (cloudRevision) {
+          const { data: saved, error } = await supabase!.from("user_workspaces")
+            .update({ workspace: data, updated_at: updatedAt })
+            .eq("user_id", userId).eq("updated_at", cloudRevision)
+            .select("updated_at").maybeSingle();
+          if (error) throw error;
+          if (!saved) {
+            window.dispatchEvent(new CustomEvent("story-studio-cloud-sync", {
+              detail: { status: "conflict", message: "В облаке появилась более новая версия. Выбери, какую версию оставить." }
+            }));
+            throw new Error("Облачная версия изменилась на другом устройстве. Сначала разреши конфликт синхронизации.");
+          }
+          cloudRevision = saved.updated_at;
+        } else {
+          const { data: saved, error } = await supabase!.from("user_workspaces")
+            .upsert({ user_id: userId, workspace: data, updated_at: updatedAt }, { onConflict: "user_id" })
+            .select("updated_at").single();
+          if (error) throw error;
+          cloudRevision = saved.updated_at;
+        }
+        if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("story-studio-cloud-sync", {
+          detail: { status: "synced", data, updatedAt: cloudRevision }
         }));
-        throw new Error("Облачная версия изменилась на другом устройстве. Сначала разреши конфликт синхронизации.");
+        return;
+      } catch (error) {
+        lastError = error;
+        if (error instanceof Error && error.message.includes("Сначала разреши конфликт")) throw error;
+        if (attempt < 2) await new Promise(resolve => window.setTimeout(resolve, 700 * (attempt + 1)));
       }
-      cloudRevision = saved.updated_at;
-    } else {
-      const { data: saved, error } = await supabase!.from("user_workspaces")
-        .upsert({ user_id: userId, workspace: data, updated_at: updatedAt }, { onConflict: "user_id" })
-        .select("updated_at").single();
-      if (error) throw error;
-      cloudRevision = saved.updated_at;
     }
-    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("story-studio-cloud-sync", {
-      detail: { status: "synced", data, updatedAt: cloudRevision }
-    }));
+    throw lastError instanceof Error ? lastError : new Error("Облачная синхронизация не удалась после повторных попыток.");
   });
   syncQueue = write.catch(error => {
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("story-studio-cloud-sync", {
