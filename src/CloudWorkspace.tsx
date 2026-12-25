@@ -19,6 +19,7 @@ export default function CloudWorkspace({ children }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [recoveryMode, setRecoveryMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [localData, setLocalData] = useState<StudioData | null>(null);
@@ -38,8 +39,9 @@ export default function CloudWorkspace({ children }: Props) {
       setUser(data.session?.user ?? null);
       setChecking(false);
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
+      if (event === "PASSWORD_RECOVERY") { setRecoveryMode(true); setMessage("Задай новый пароль для своего аккаунта."); }
       setUser(session?.user ?? null);
       if (!session) {
         setCloudUser(null); setReady(false); setLocalData(null); setCloudData(null);
@@ -138,6 +140,29 @@ export default function CloudWorkspace({ children }: Props) {
     } finally { setBusy(false); }
   }
 
+  async function requestPasswordReset() {
+    if (!supabase || !email.trim()) { setMessage("Сначала введи адрес электронной почты."); return; }
+    setBusy(true); setMessage("");
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin + window.location.pathname });
+      if (error) throw error;
+      setMessage("Письмо для сброса пароля отправлено. Открой ссылку из письма на этом устройстве.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Не удалось отправить письмо."); }
+    finally { setBusy(false); }
+  }
+
+  async function updateRecoveredPassword(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    setBusy(true); setMessage("");
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      setRecoveryMode(false); setPassword(""); setMessage("Пароль обновлён. Продолжаем вход в мастерскую.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Не удалось обновить пароль."); }
+    finally { setBusy(false); }
+  }
+
   async function chooseSource(source: "local" | "cloud") {
     if (!user) return;
     setBusy(true); setMessage("");
@@ -194,7 +219,8 @@ export default function CloudWorkspace({ children }: Props) {
 
   if (!configured) return <main className="cloud-gate"><section className="cloud-card"><CloudOff size={30}/><h1>Облачное подключение не настроено</h1><p>Добавь в GitHub Actions Variables переменные VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY, затем запусти новую сборку сайта.</p></section></main>;
   if (checking) return <main className="cloud-gate"><section className="cloud-card"><LoaderCircle className="cloud-spin"/><p>Проверяем сессию…</p></section></main>;
-  if (!user) return <main className="cloud-gate"><section className="cloud-card"><div className="cloud-brand"><Cloud size={24}/><span>Story Studio</span></div><h1>{mode === "signin" ? "Вход в мастерскую" : "Создать аккаунт"}</h1><p>Войди, чтобы открывать свои книги на компьютере и телефоне.</p><form onSubmit={submit} className="cloud-form"><label>Электронная почта<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required/></label><label>Пароль<input type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} value={password} onChange={event => setPassword(event.target.value)} required/></label><button className="cloud-primary" disabled={busy}>{busy ? "Подождите…" : mode === "signin" ? "Войти" : "Зарегистрироваться"}</button></form><button className="cloud-link" onClick={() => {setMode(mode === "signin" ? "signup" : "signin");setMessage("");}}>{mode === "signin" ? "Нет аккаунта? Зарегистрироваться" : "Уже есть аккаунт? Войти"}</button>{message && <p className="cloud-message">{message}</p>}<small>Данные хранятся в личном пространстве Supabase и защищены политиками доступа.</small></section></main>;
+  if (recoveryMode) return <main className="cloud-gate"><section className="cloud-card"><div className="cloud-brand"><Cloud size={24}/><span>Story Studio</span></div><h1>Новый пароль</h1><p>Придумай новый пароль для доступа к мастерской.</p><form onSubmit={updateRecoveredPassword} className="cloud-form"><label>Новый пароль<input type="password" autoComplete="new-password" minLength={8} value={password} onChange={event => setPassword(event.target.value)} required/></label><button className="cloud-primary" disabled={busy}>{busy ? "Сохраняем…" : "Сохранить пароль"}</button></form>{message && <p className="cloud-message">{message}</p>}</section></main>;
+  if (!user) return <main className="cloud-gate"><section className="cloud-card"><div className="cloud-brand"><Cloud size={24}/><span>Story Studio</span></div><h1>{mode === "signin" ? "Вход в мастерскую" : "Создать аккаунт"}</h1><p>Войди, чтобы открывать свои книги на компьютере и телефоне.</p><form onSubmit={submit} className="cloud-form"><label>Электронная почта<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required/></label><label>Пароль<input type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} value={password} onChange={event => setPassword(event.target.value)} required/></label><button className="cloud-primary" disabled={busy}>{busy ? "Подождите…" : mode === "signin" ? "Войти" : "Зарегистрироваться"}</button></form>{mode === "signin" && <button className="cloud-link" disabled={busy} onClick={requestPasswordReset}>Забыли пароль?</button>}<button className="cloud-link" onClick={() => {setMode(mode === "signin" ? "signup" : "signin");setMessage("");}}>{mode === "signin" ? "Нет аккаунта? Зарегистрироваться" : "Уже есть аккаунт? Войти"}</button>{message && <p className="cloud-message">{message}</p>}<small>Данные хранятся в личном пространстве Supabase и защищены политиками доступа.</small></section></main>;
   if (!ready) return <main className="cloud-gate"><section className="cloud-card"><Cloud size={30}/><h1>Подключаем твою мастерскую</h1>{cloudData ? <><p>В облаке уже есть рабочее пространство. Локальные данные останутся в этом браузере, пока ты не выберешь источник.</p><div className="cloud-choice"><button className="cloud-primary" disabled={busy} onClick={() => chooseSource("cloud")}>Загрузить данные из облака</button><button className="cloud-secondary" disabled={busy} onClick={() => chooseSource("local")}>Заменить облако локальными данными</button></div></> : <p>{busy ? "Проверяем и переносим локальную мастерскую в облако…" : "Подготовка синхронизации…"}</p>}{message && <p className="cloud-message">{message}</p>}</section></main>;
 
   return <><div className="cloud-account-bar"><span><ShieldCheck size={15}/> {user.email}</span><span className={syncStatus === "error" ? "cloud-status error" : syncStatus === "conflict" ? "cloud-status conflict" : "cloud-status"}>{syncStatus === "error" ? "Облако: ошибка" : syncStatus === "conflict" ? "Нужно разрешить конфликт" : "Облако синхронизировано"}</span><button onClick={signOut} disabled={busy}><LogOut size={14}/> Выйти</button></div>
