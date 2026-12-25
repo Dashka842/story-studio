@@ -7,6 +7,7 @@ type Props = {
   data: StudioData;
   storyId: string | null;
   onDataChange: React.Dispatch<React.SetStateAction<StudioData>>;
+  onStoryChange: (storyId: string) => void;
   onNewNote: () => void;
   onEditNote: (note: Note) => void;
 };
@@ -81,7 +82,8 @@ export default function StudioWorkspace({ data, storyId, onDataChange, onStoryCh
     ...(data.timelineEvents ?? []).filter(item => (item.title + " " + (item.description ?? "")).toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, storyId: item.storyId, type: "event", label: item.title, detail: "Событие хронологии" })),
     ...(data.assets ?? []).filter(item => item.name.toLowerCase().includes(search.toLowerCase())).map(item => ({ id: item.id, storyId: item.storyId, type: "asset", label: item.name, detail: "Файл или изображение" }))
   ].slice(0, 10) : [];
-  function openSearchResult(result: { id: string; type: string }) {
+  function openSearchResult(result: { id: string; type: string; storyId?: string }) {
+    if (result.storyId) onStoryChange(result.storyId);
     if (result.type === "note") { const note = data.notes.find(item => item.id === result.id); if (note) { setView("ideas"); onEditNote(note); } }
     else if (result.type === "character") { setView("relations"); setSelectedNodeId(result.id); }
     else if (result.type === "entity") { setView("knowledge"); setSelectedNodeId(result.id); }
