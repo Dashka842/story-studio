@@ -1,0 +1,302 @@
+import { useMemo, useRef, useState } from "react";
+import { Archive, BookOpen, Check, Download, FileArchive, FileText, Globe, Import, LockKeyhole, Plus, Printer, ShieldCheck, Trash2, Upload } from "lucide-react";
+import type { PublicationSnapshot, StudioData } from "./types";
+
+type Props = { data: StudioData; onDataChange: React.Dispatch<React.SetStateAction<StudioData>>; storyId: string | null };
+type ImportPreview = { name: string; kind: string; text: string; chapters: Array<{ title: string; body: string }>; characters: string[]; backup?: StudioData; warnings: string[]; file?: File; aiAnalysis?: string };
+const uid = () => `ss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const esc = (value: unknown) => String(value ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+const xmlText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function bytesToText(bytes: Uint8Array) { return new TextDecoder().decode(bytes); }
+async function unzipEntries(file: File): Promise<Map<string, Uint8Array>> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("Не удалось прочитать ZIP-архив.");
+  const count = view.getUint16(eocd + 10, true), central = view.getUint32(eocd + 16, true);
+  const entries = new Map<string, Uint8Array>();
+  let offset = central;
+  for (let n = 0; n < count; n++) {
+    if (view.getUint32(offset, true) !== 0x02014b50) break;
+    const method = view.getUint16(offset + 10, true), compressedSize = view.getUint32(offset + 20, true);
+    const nameLength = view.getUint16(offset + 28, true), extraLength = view.getUint16(offset + 30, true), commentLength = view.getUint16(offset + 32, true);
+    const localOffset = view.getUint32(offset + 42, true);
+    const name = bytesToText(bytes.slice(offset + 46, offset + 46 + nameLength));
+    const localName = view.getUint16(localOffset + 26, true), localExtra = view.getUint16(localOffset + 28, true);
+    const start = localOffset + 30 + localName + localExtra;
+    const compressed = bytes.slice(start, start + compressedSize);
+    let content: Uint8Array;
+    if (method === 0) content = compressed;
+    else if (method === 8 && typeof DecompressionStream !== "undefined") {
+      const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      content = new Uint8Array(await new Response(stream).arrayBuffer());
+    } else { offset += 46 + nameLength + extraLength + commentLength; continue; }
+    entries.set(name, content);
+    offset += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+function htmlToText(source: string) {
+  const doc = new DOMParser().parseFromString(source, "text/html");
+  doc.querySelectorAll("script,style,nav,header,footer").forEach(node => node.remove());
+  return (doc.body.textContent ?? "").replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n/g, "\n\n").trim();
+}
+function splitChapters(text: string) {
+  const lines = text.split(/\r?\n/);
+  const heading = /^(?:глава|часть|пролог|эпилог|chapter|part|prologue|epilogue)\s*(?:№|#)?\s*[\dIVXLCDMА-ЯA-Z.-]*.*$/i;
+  const sections: Array<{ title: string; body: string }> = [];
+  let title = "Начало", body: string[] = [];
+  for (const line of lines) {
+    if (heading.test(line.trim()) && body.join("\n").trim()) { sections.push({ title, body: body.join("\n").trim() }); title = line.trim(); body = []; }
+    else if (heading.test(line.trim()) && !body.join("\n").trim()) title = line.trim();
+    else body.push(line);
+  }
+  if (body.join("\n").trim()) sections.push({ title, body: body.join("\n").trim() });
+  return sections.length ? sections : [{ title: "Импортированный текст", body: text.trim() }];
+}
+async function parseDocument(file: File): Promise<{ text: string; kind: string }> {
+  const ext = file.name.split(".").pop()?.toLowerCase();
+  if (ext === "txt" || ext === "md" || ext === "markdown") return { text: await file.text(), kind: ext.toUpperCase() };
+  if (ext === "html" || ext === "htm") return { text: htmlToText(await file.text()), kind: "HTML" };
+  if (ext === "csv") return { text: (await file.text()).split(/\r?\n/).map(line => line.split(",").map(cell => cell.trim()).join(" | ")).join("\n"), kind: "CSV" };
+  if (ext === "docx" || ext === "epub" || ext === "xlsx" || ext === "zip") {
+    const entries = await unzipEntries(file);
+    if (ext === "zip") {
+      const backup = [...entries.entries()].find(([name]) => name.toLowerCase().endsWith(".json"));
+      if (backup) return { text: bytesToText(backup[1]), kind: "JSON внутри ZIP" };
+      const doc = [...entries.entries()].find(([name]) => /\.(docx|epub|txt|md|html|csv)$/i.test(name));
+      if (!doc) throw new Error("В архиве не найден поддерживаемый документ или JSON-резервная копия.");
+      const nested = new File([doc[1]], doc[0].split("/").pop() ?? "import.txt");
+      return parseDocument(nested);
+    }
+    if (ext === "docx") {
+      const xml = entries.get("word/document.xml");
+      if (!xml) throw new Error("В DOCX не найден основной текст документа.");
+      const doc = new DOMParser().parseFromString(bytesToText(xml), "application/xml");
+      const paragraphs = [...doc.getElementsByTagName("w:p")].map(p => [...p.getElementsByTagName("w:t")].map(t => t.textContent ?? "").join(""));
+      return { text: paragraphs.join("\n"), kind: "DOCX" };
+    }
+    if (ext === "epub") {
+      const container = entries.get("META-INF/container.xml");
+      if (!container) throw new Error("В EPUB отсутствует container.xml.");
+      const root = new DOMParser().parseFromString(bytesToText(container), "application/xml");
+      const opfPath = root.getElementsByTagName("rootfile")[0]?.getAttribute("full-path");
+      if (!opfPath) throw new Error("Не найден OPF-файл EPUB.");
+      const opf = new DOMParser().parseFromString(bytesToText(entries.get(opfPath) ?? new Uint8Array()), "application/xml");
+      const base = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/") + 1) : "";
+      const manifest = new Map([...opf.getElementsByTagName("item")].map(item => [item.getAttribute("id") ?? "", item.getAttribute("href") ?? ""]));
+      const spine = [...opf.getElementsByTagName("itemref")].map(item => manifest.get(item.getAttribute("idref") ?? "")).filter(Boolean);
+      const parts = spine.map(path => { const normalized = (base + path!).replace(/\/\.\//g, "/"); const entry = entries.get(normalized) ?? entries.get(path!); return entry ? htmlToText(bytesToText(entry)) : ""; }).filter(Boolean);
+      return { text: parts.join("\n\n"), kind: "EPUB" };
+    }
+    const shared = entries.get("xl/sharedStrings.xml");
+    const sheet = entries.get("xl/worksheets/sheet1.xml");
+    if (!sheet) throw new Error("Не найден первый лист XLSX.");
+    const sharedDoc = shared ? new DOMParser().parseFromString(bytesToText(shared), "application/xml") : null;
+    const strings = sharedDoc ? [...sharedDoc.getElementsByTagName("si")].map(si => [...si.getElementsByTagName("t")].map(t => t.textContent ?? "").join("")) : [];
+    const doc = new DOMParser().parseFromString(bytesToText(sheet), "application/xml");
+    const rows = [...doc.getElementsByTagName("row")].map(row => [...row.getElementsByTagName("c")].map(cell => { const value = cell.getElementsByTagName("v")[0]?.textContent ?? ""; return cell.getAttribute("t") === "s" ? strings[Number(value)] ?? "" : value; }).join(" | "));
+    return { text: rows.join("\n"), kind: "XLSX" };
+  }
+  if (ext === "json") return { text: await file.text(), kind: "JSON" };
+  if (["png","jpg","jpeg","webp","gif","svg"].includes(ext ?? "")) return { text: "", kind: "IMAGE" };
+  throw new Error("Этот формат пока не поддерживается.");
+}
+function makeZip(files: Array<{ name: string; data: string | Uint8Array }>) {
+  const encoder = new TextEncoder(), chunks: Uint8Array[] = [], central: Uint8Array[] = [];
+  let offset = 0;
+  const crcTable = new Uint32Array(256);
+  for (let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;crcTable[n]=c>>>0;}
+  const crc=(data:Uint8Array)=>{let c=0xffffffff;for(const b of data)c=crcTable[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0;};
+  const u16=(v:number)=>new Uint8Array([v&255,(v>>>8)&255]);
+  const u32=(v:number)=>new Uint8Array([v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255]);
+  const join=(parts:Uint8Array[])=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const p of parts){out.set(p,at);at+=p.length;}return out;};
+  for(const file of files){const name=encoder.encode(file.name),data=typeof file.data==="string"?encoder.encode(file.data):file.data,check=crc(data);
+    const local=join([u32(0x04034b50),u16(20),u16(0x0800),u16(0),u16(0),u16(0),u32(check),u32(data.length),u32(data.length),u16(name.length),u16(0),name,data]);chunks.push(local);
+    central.push(join([u32(0x02014b50),u16(20),u16(20),u16(0x0800),u16(0),u16(0),u16(0),u32(check),u32(data.length),u32(data.length),u16(name.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(offset),name]));offset+=local.length;
+  }
+  const directory=join(central),end=join([u32(0x06054b50),u16(0),u16(0),u16(files.length),u16(files.length),u32(directory.length),u32(offset),u16(0)]);
+  return new Blob([...chunks,directory,end],{type:"application/zip"});
+}
+function download(blob: Blob, name: string) { const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500); }
+function docxBlob(title:string,body:string) {
+  const paragraphs=body.split(/\r?\n/).map(line=>`<w:p><w:r><w:t xml:space="preserve">${xmlText(line)}</w:t></w:r></w:p>`).join("");
+  const documentXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>${xmlText(title)}</w:t></w:r></w:p>${paragraphs}<w:sectPr/></w:body></w:document>`;
+  const types=`<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
+  const rels=`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
+  return makeZip([{name:"[Content_Types].xml",data:types},{name:"_rels/.rels",data:rels},{name:"word/document.xml",data:documentXml}]);
+}
+function epubBlob(title:string,body:string) {
+  const xhtml=`<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${xmlText(title)}</title></head><body><h1>${xmlText(title)}</h1>${body.split(/\r?\n\r?\n/).map(p=>`<p>${xmlText(p).replace(/\n/g,"<br/>")}</p>`).join("")}</body></html>`;
+  const opf=`<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">${uid()}</dc:identifier><dc:title>${xmlText(title)}</dc:title><dc:language>ru</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>`;
+  const nav=`<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="chapter.xhtml">${xmlText(title)}</a></li></ol></nav></body></html>`;
+  return makeZip([{name:"mimetype",data:"application/epub+zip"},{name:"META-INF/container.xml",data:'<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'},{name:"OEBPS/content.opf",data:opf},{name:"OEBPS/nav.xhtml",data:nav},{name:"OEBPS/chapter.xhtml",data:xhtml}]);
+}
+function publicFields(value:unknown):unknown { if(Array.isArray(value))return value.map(publicFields); if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value as Record<string,unknown>).filter(([key])=>!/(secret|private|author|note|hidden|spoiler|draft|internal)/i.test(key)).map(([key,item])=>[key,publicFields(item)])); return value; }
+function safeSnapshot(data:StudioData,storyId:string,universeId?:string,includeTimeline=true,includeImages=true) {
+  const story=data.stories.find(item=>item.id===storyId);
+  const chosenUniverse=universeId ?? story?.activeUniverseId ?? data.universes?.find(item=>item.storyId===storyId&&item.kind==="canon")?.id;
+  const inUniverse=(item:{universeId?:string})=>!item.universeId || !chosenUniverse || item.universeId===chosenUniverse;
+  const scenes=(data.scenes??[]).filter(item=>item.storyId===storyId && item.status==="ready" && inUniverse(item));
+  const sceneIds=new Set(scenes.map(item=>item.id));
+  return { format:"story-studio-publication",version:1,story,characters:data.characters.filter(item=>item.storyId===storyId && inUniverse(item)).map(({secrets,notes,fears,...item})=>({...item,secrets:undefined,notes:undefined,fears:undefined})),entities:(data.entities??[]).filter(item=>item.storyId===storyId && !item.archived && inUniverse(item)).map(item=>({...item,fields:publicFields(item.fields) as Record<string,unknown>,customFields:(item.customFields??[]).filter(field=>!/(secret|private|author|note|hidden|spoiler|draft|internal)/i.test(field.name))})),relations:(data.relations??[]).filter(item=>item.storyId===storyId && !item.hidden && item.visibility==="reader").map(({notes,metadata,...item})=>({...item,notes:undefined,metadata:undefined})),scenes,choices:(data.choices??[]).filter(item=>sceneIds.has(item.sceneId)),timelineEvents:includeTimeline?(data.timelineEvents??[]).filter(item=>item.storyId===storyId && inUniverse(item)):[],assets:includeImages?(data.assets??[]).filter(item=>item.storyId===storyId && item.mimeType.startsWith("image/")).map(({dataUrl,...item})=>({...item,dataUrl})):[] };
+}
+function interactiveHtml(title:string,scenes:Array<{id:string;title:string;body:string;isEnding?:boolean}>,choices:Array<{sceneId:string;label:string;targetSceneId?:string}>,assets:Array<{name:string;dataUrl?:string}> = []) {
+  const cards=scenes.map((scene,index)=>{
+    const options=choices.filter(choice=>choice.sceneId===scene.id);
+    const controls=options.map(choice=>choice.targetSceneId?'<button class="choice" data-target="'+esc(choice.targetSceneId)+'">'+esc(choice.label)+'</button>':'<p class="choice-note">'+esc(choice.label)+'</p>').join("");
+    return '<section class="scene" id="scene-'+esc(scene.id)+'" '+(index?"hidden":"")+'><h2>'+esc(scene.title)+'</h2><div class="body">'+esc(scene.body).replace(/\r?\n/g,"<br>")+'</div>'+(scene.isEnding?'<strong class="ending">Концовка</strong>':"")+'<div class="choices">'+controls+'</div></section>';
+  }).join("");
+  const gallery=assets.filter(item=>item.dataUrl).map(item=>'<figure><img src="'+item.dataUrl+'" alt="'+esc(item.name)+'"><figcaption>'+esc(item.name)+'</figcaption></figure>').join("");
+  const script="document.querySelectorAll('.choice[data-target]').forEach(button=>button.addEventListener('click',()=>{const target=button.dataset.target;const next=document.getElementById('scene-'+target);if(!next)return;document.querySelectorAll('.scene').forEach(scene=>scene.hidden=true);next.hidden=false;window.scrollTo({top:0,behavior:'smooth'});}));";
+  return '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>body{font:17px/1.7 Georgia,serif;max-width:780px;margin:0 auto;padding:28px 20px;background:#f7f4ee;color:#29251f}h1{font-size:30px}.scene{padding:22px 0}.scene h2{font-size:24px}.body{white-space:normal}.choices{display:grid;gap:10px;margin-top:24px}.choice{padding:13px 16px;border:1px solid #78664f;border-radius:8px;background:#fffaf0;color:#29251f;text-align:left;font:inherit;cursor:pointer}.choice:hover{background:#efe5d4}.choice-note{color:#665c4e}.ending{display:block;margin-top:20px;color:#77613d}.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.gallery img{width:100%;height:auto}.gallery figcaption{font-size:12px}</style><main><h1>'+esc(title)+'</h1>'+(scenes.length?'<p>Интерактивная версия · '+scenes.length+' сцен</p>':'')+cards+'</main>'+(gallery?'<aside class="gallery">'+gallery+'</aside>':"")+'<script>'+script+'</script></html>';
+}
+function snapshotText(snapshot:Record<string,unknown>) {
+  const story=snapshot.story as {title?:string;description?:string}|undefined;
+  const scenes=(snapshot.scenes as Array<{title:string;body:string;chapter?:string}>|undefined)??[];
+  return [story?.title??"История",story?.description??"",...scenes.map(scene=>`\n## ${scene.chapter ? scene.chapter+" — " : ""}${scene.title}\n\n${scene.body}`)].join("\n");
+}
+
+export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
+  const inputRef=useRef<HTMLInputElement>(null);
+  const [preview,setPreview]=useState<ImportPreview|null>(null);
+  const [targetStory,setTargetStory]=useState(storyId??data.stories[0]?.id??"");
+  const [importMode,setImportMode]=useState<"scenes"|"notes"|"backup">("scenes");
+  const [replaceBackup,setReplaceBackup]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [aiBusy,setAiBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [exportScope,setExportScope]=useState<"book"|"scenes"|"characters"|"knowledge"|"timeline">("book");
+  const [exportFormat,setExportFormat]=useState("docx");
+  const [publishName,setPublishName]=useState("");
+  const [publishUniverse,setPublishUniverse]=useState("");
+  const [includeTimeline,setIncludeTimeline]=useState(true);
+  const [includeImages,setIncludeImages]=useState(true);
+  const [rightsConfirmed,setRightsConfirmed]=useState(false);
+  const [activeTab,setActiveTab]=useState<"import"|"export"|"publish">("import");
+  const selectedStory=data.stories.find(item=>item.id===targetStory);
+  const publications=(data.publications??[]).filter(item=>item.storyId===targetStory).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  const stats=useMemo(()=>({scenes:(data.scenes??[]).filter(item=>item.storyId===targetStory).length,characters:data.characters.filter(item=>item.storyId===targetStory).length,entities:(data.entities??[]).filter(item=>item.storyId===targetStory).length,events:(data.timelineEvents??[]).filter(item=>item.storyId===targetStory).length}),[data,targetStory]);
+  async function inspectFile(file:File) {
+    setError("");setPreview(null);setBusy(true);
+    try {
+      const parsed=await parseDocument(file);
+      if(parsed.kind==="IMAGE"){setPreview({name:file.name,kind:parsed.kind,text:"",chapters:[],characters:[],file,warnings:["Изображение будет добавлено в библиотеку материалов."]});return;}
+      if(parsed.kind.startsWith("JSON")) {
+        const value=JSON.parse(parsed.text);
+        if(value && Array.isArray(value.stories) && Array.isArray(value.characters)) {
+          setPreview({name:file.name,kind:"Резервная копия Story Studio",text:"Распознана структура резервной копии. Можно восстановить её целиком или объединить с текущими данными.",chapters:[],characters:[],backup:value as StudioData,warnings:["Восстановление целиком заменит текущую библиотеку. Перед подтверждением скачай текущую резервную копию."]});return;
+        }
+        setPreview({name:file.name,kind:"JSON",text:parsed.text,chapters:splitChapters(parsed.text),characters:[],warnings:["JSON не похож на резервную копию Story Studio; будет импортирован как текстовая заметка."]});return;
+      }
+      const chapters=splitChapters(parsed.text);
+      const names=[...new Set((parsed.text.match(/\b[A-ZА-ЯЁ][a-zа-яё]{2,}(?:\s+[A-ZА-ЯЁ][a-zа-яё]{2,})?/g)??[]).filter(name=>name.split(" ").length<3))].slice(0,20);
+      setPreview({name:file.name,kind:parsed.kind,text:parsed.text,chapters,characters:names,warnings:[`Распознано частей: ${chapters.length}. Имена ниже — только гипотезы по заглавным буквам, их нужно проверить.`,"Импорт не изменит канон, пока ты не подтвердишь создание материалов."]});
+    } catch(e) { setError(e instanceof Error?e.message:"Не удалось прочитать файл."); }
+    finally {setBusy(false);}
+  }
+  async function analyzeImport() {
+    if(!preview || !preview.text.trim())return;
+    setAiBusy(true);setError("");
+    try {
+      const response=await fetch("https://story-studio-gemini.dashahromova842.workers.dev/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:[{role:"user",content:"Проанализируй импортированный текст как редактор художественной книги. Предложи вероятные главы и сцены, персонажей с краткими ролями, диалоги, локации и сомнительные места структуры. Ничего не считай подтверждённым фактом. Верни структурированный список предложений на русском, не создавай действия.\n\nФайл: "+preview.name+"\n\n"+preview.text.slice(0,42000)}],studioContext:{mode:"advisor",profile:"import-analyzer",profileInstructions:"Это предварительный разбор рукописи. Не выдумывай отсутствующие данные, отмечай неопределённость, отделяй цитаты от гипотез.",allowedActions:[],generation:{temperature:0.25,maxOutputTokens:4096},attachments:[]}})});
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(payload.error||"ИИ-сервис не ответил.");
+      setPreview(current=>current?{...current,aiAnalysis:typeof payload.reply==="string"?payload.reply:"ИИ не вернул текстовый анализ."}:current);
+    }catch(e){setError(e instanceof Error?e.message:"Не удалось выполнить анализ.");}
+    finally{setAiBusy(false);}
+  }
+  async function confirmImport() {
+    if(!preview)return;
+    if(preview.backup) {
+      if(replaceBackup) { if(!window.confirm("Точно заменить все текущие данные резервной копией? Сначала скачай текущую копию."))return; onDataChange({...preview.backup,schemaVersion:6}); }
+      else { const incoming=preview.backup; onDataChange(prev=>{ const merged={...prev} as StudioData; for(const key of Object.keys(incoming) as Array<keyof StudioData>){ const current=prev[key] as unknown, added=incoming[key] as unknown; if(Array.isArray(current)&&Array.isArray(added)){ (merged as unknown as Record<string,unknown>)[key as string]=[...current,...added.filter((item:any)=>!current.some((existing:any)=>item?.id && existing?.id===item.id))]; } else if(current===undefined && added!==undefined){ (merged as Record<string,unknown>)[key as string]=added; } } return merged; }); }
+      setPreview(null);return;
+    }
+    if(preview.kind==="IMAGE") {
+      const file=preview.file;if(!file)return;
+      if(file.size>650000){setError("Изображение больше 650 КБ. Уменьши его перед добавлением, чтобы не переполнить локальное хранилище.");return;}
+      const dataUrl=await new Promise<string>(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.readAsDataURL(file);});
+      onDataChange(prev=>({...prev,assets:[...(prev.assets??[]),{id:uid(),storyId:targetStory||undefined,name:file.name,mimeType:file.type||"image/*",size:file.size,dataUrl,tags:["import"],createdAt:new Date().toISOString()}]}));setPreview(null);return;
+    }
+    if(!targetStory){setError("Сначала создай или выбери книгу.");return;}
+    if(importMode==="notes") {
+      onDataChange(prev=>({...prev,notes:[...prev.notes,{id:uid(),title:preview.name,text:preview.text,category:"Импорт",storyId:targetStory,kind:"note",tags:["import"]}]}));
+    } else {
+      const newScenes=preview.chapters.map((chapter,index)=>({id:uid(),storyId:targetStory,title:chapter.title,body:chapter.body,format:"prose" as const,order:index+1,status:"draft" as const,tags:["import"],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}));
+      const selectedNames=preview.characters;
+      const newCharacters=selectedNames.map(name=>({id:uid(),name,role:"Не определена — проверить после импорта",storyId:targetStory,traits:"",notes:`Предложено при импорте файла «${preview.name}». Требует проверки автором.`}));
+      onDataChange(prev=>({...prev,scenes:[...(prev.scenes??[]),...newScenes],characters:[...prev.characters,...newCharacters]}));
+    }
+    setPreview(null);
+  }
+  function exportBook(format=exportFormat) {
+    if(!selectedStory)return;
+    const base={story:selectedStory,characters:data.characters.filter(x=>x.storyId===targetStory),notes:data.notes.filter(x=>x.storyId===targetStory),entities:(data.entities??[]).filter(x=>x.storyId===targetStory),relations:(data.relations??[]).filter(x=>x.storyId===targetStory),scenes:(data.scenes??[]).filter(x=>x.storyId===targetStory),choices:(data.choices??[]).filter(choice=>(data.scenes??[]).some(scene=>scene.id===choice.sceneId&&scene.storyId===targetStory)),timelineEvents:(data.timelineEvents??[]).filter(x=>x.storyId===targetStory)};
+    const title=selectedStory.title;
+    let body="";
+    if(exportScope==="book")body=snapshotText(base as unknown as Record<string,unknown>);
+    if(exportScope==="scenes")body=(base.scenes as Array<{title:string;body:string}>).map(x=>`## ${x.title}\n\n${x.body}`).join("\n\n");
+    if(exportScope==="characters")body=base.characters.map(x=>`## ${x.name}\n\nРоль: ${x.role}\n\n${x.traits}\n\n${x.notes}`).join("\n\n");
+    if(exportScope==="knowledge")body=base.entities.map(x=>`## ${x.title}\n\n${JSON.stringify(x.fields??{},null,2)}`).join("\n\n");
+    if(exportScope==="timeline")body=base.timelineEvents.map(x=>`## ${x.title}\n\n${x.description??""}`).join("\n\n");
+    if(format==="json"){download(new Blob([JSON.stringify(base,null,2)],{type:"application/json"}),`${title}-export.json`);return;}
+    if(format==="md"){download(new Blob([`# ${title}\n\n${body}`],{type:"text/markdown;charset=utf-8"}),`${title}.md`);return;}
+    if(format==="html"){
+      if(exportScope==="book"||exportScope==="scenes") download(new Blob([interactiveHtml(title,base.scenes,base.choices)],{type:"text/html;charset=utf-8"}),title+"-interactive.html");
+      else { const html="<!doctype html><html lang=\"ru\"><meta charset=\"utf-8\"><title>"+esc(title)+"</title><body><main><h1>"+esc(title)+"</h1>"+body.split("\n\n").map(p=>"<p>"+esc(p).replace(/\n/g,"<br>")+"</p>").join("")+"</main></body></html>"; download(new Blob([html],{type:"text/html;charset=utf-8"}),title+".html"); }
+      return;
+    }
+    if(format==="docx"){download(docxBlob(title,body),`${title}.docx`);return;}
+    if(format==="epub"){download(epubBlob(title,body),`${title}.epub`);return;}
+    if(format==="pdf"){const w=window.open("","_blank");if(!w){setError("Разреши всплывающие окна для печати в PDF.");return;}w.document.write(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:16px/1.65 Georgia,serif;max-width:760px;margin:60px auto;white-space:pre-wrap}h1{font-size:28px}</style><h1>${esc(title)}</h1><article>${esc(body)}</article><script>window.onload=()=>window.print()<\/script></html>`);w.document.close();return;}
+  }
+  function createPublication(status:"draft"|"published") {
+    if(!selectedStory)return;
+    if(status==="published"&&!rightsConfirmed){setError("Подтверди права на материалы и проверь состав публикации.");return;}
+    const snapshot=safeSnapshot(data,targetStory,publishUniverse||undefined,includeTimeline,includeImages);
+    const version=publications.reduce((max,p)=>Math.max(max,p.version),0)+1;
+    const item:PublicationSnapshot={id:uid(),storyId:targetStory,universeId:publishUniverse||undefined,name:publishName.trim()||`${selectedStory.title} — версия ${version}`,channel:"local",status,version,snapshot,createdAt:new Date().toISOString(),publishedAt:status==="published"?new Date().toISOString():undefined};
+    onDataChange(prev=>({...prev,publications:[...(prev.publications??[]),item]}));setError("");
+  }
+  function downloadPublication(item:PublicationSnapshot) {
+    const scenes=(item.snapshot.scenes as Array<{id:string;title:string;body:string;isEnding?:boolean}>|undefined)??[];
+    const choices=(item.snapshot.choices as Array<{sceneId:string;label:string;targetSceneId?:string}>|undefined)??[];
+    const assets=(item.snapshot.assets as Array<{name:string;dataUrl?:string}>|undefined)??[];
+    download(new Blob([interactiveHtml(item.name,scenes,choices,assets)],{type:"text/html;charset=utf-8"}),item.name+".html");
+  }
+  function unpublish(id:string) { onDataChange(prev=>({...prev,publications:(prev.publications??[]).map(item=>item.id===id?{...item,status:"unpublished" as const}:item)})); }
+  return <section className="publishing-studio">
+    <header className="publishing-header"><div><span className="eyebrow">АРХИВ · ИЗДАНИЕ · РЕЗЕРВНЫЕ КОПИИ</span><h2>Импорт и публикация</h2><p>Загружай рукописи, собирай версии книги и готовь файлы для читателей.</p></div><label className="publishing-book"><BookOpen size={15}/><select value={targetStory} onChange={e=>setTargetStory(e.target.value)}><option value="">Выбери книгу</option>{data.stories.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label></header>
+    <nav className="publishing-tabs">{([["import","Импорт",Upload],["export","Экспорт и backup",Download],["publish","Публикация",Globe]] as const).map(([id,label,Icon])=><button key={id} className={activeTab===id?"active":""} onClick={()=>setActiveTab(id)}><Icon size={15}/>{label}</button>)}</nav>
+    {error&&<div className="publishing-error">{error}</div>}
+    {activeTab==="import"&&<div className="publishing-panel">
+      <div className="publishing-panel-title"><div><h3>Импорт материалов</h3><p>Поддерживаются DOCX, TXT, Markdown, HTML, EPUB, CSV, XLSX, JSON, ZIP и изображения.</p></div></div>
+      <input ref={inputRef} type="file" accept=".docx,.txt,.md,.markdown,.html,.htm,.epub,.json,.zip,.csv,.xlsx,.png,.jpg,.jpeg,.webp,.gif,.svg" hidden onChange={e=>{const f=e.target.files?.[0];if(f)void inspectFile(f);e.currentTarget.value="";}}/>
+      <button className="publishing-drop" onClick={()=>inputRef.current?.click()}><FileArchive size={28}/><b>{busy?"Читаю файл…":"Выбрать файл или архив"}</b><span>Рукописи, таблицы, изображения или JSON-резервная копия</span><em><Upload size={14}/> Обзор файлов</em></button>
+      {preview&&<div className="import-preview"><div className="publishing-panel-title"><div><span className="eyebrow">ПРЕДПРОСМОТР</span><h3>{preview.name}</h3><p>{preview.kind} · {preview.text.length.toLocaleString("ru-RU")} символов</p></div><button className="icon-button" onClick={()=>setPreview(null)}><Trash2 size={15}/></button></div>
+        {preview.backup?<><p className="publishing-warning">Это резервная копия: {preview.backup.stories.length} книг, {preview.backup.characters.length} персонажей.</p><label className="publishing-check"><input type="checkbox" checked={replaceBackup} onChange={e=>setReplaceBackup(e.target.checked)}/> Полностью заменить текущие данные (иначе объединить без дубликатов ID)</label></>:preview.kind==="IMAGE"?<p>Изображение будет сохранено в библиотеку текущей книги.</p>:<><div className="import-preview-text">{preview.text.slice(0,1600)}{preview.text.length>1600?"…":""}</div><div className="import-proposals"><b>Предложенная структура</b><span>{preview.chapters.length} глав / частей</span><span>{preview.characters.length} возможных имён персонажей</span></div><label className="publishing-radio"><input type="radio" checked={importMode==="scenes"} onChange={()=>setImportMode("scenes")}/> Создать сцены из глав и персонажей из найденных имён</label><label className="publishing-radio"><input type="radio" checked={importMode==="notes"} onChange={()=>setImportMode("notes")}/> Сохранить весь текст одной заметкой</label></>}
+        {preview.warnings.map(w=><p className="publishing-warning" key={w}>{w}</p>)}{preview.text.trim()&&<div className="import-ai-box"><button className="secondary-button" disabled={aiBusy} onClick={()=>void analyzeImport()}><BookOpen size={14}/>{aiBusy?"ИИ анализирует…":"Предложить разбор с ИИ"}</button>{preview.aiAnalysis&&<div className="import-ai-analysis"><b>Предложения ИИ — проверь перед импортом</b><p>{preview.aiAnalysis}</p></div>}</div>}<button className="primary-button" onClick={()=>void confirmImport()}><Check size={15}/> Подтвердить импорт</button>
+      </div>}
+    </div>}
+    {activeTab==="export"&&<div className="publishing-panel">
+      <div className="publishing-panel-title"><div><h3>Экспорт и резервное копирование</h3><p>Экспортируй целую книгу, отдельные материалы или полный backup студии.</p></div></div>
+      <div className="publishing-form-grid"><label>Объём экспорта<select value={exportScope} onChange={e=>setExportScope(e.target.value as typeof exportScope)}><option value="book">Книга целиком (включая ветви и выборы)</option><option value="scenes">Главы и сцены</option><option value="characters">Карточки персонажей</option><option value="knowledge">Энциклопедия</option><option value="timeline">Хронология</option></select></label><label>Формат файла<select value={exportFormat} onChange={e=>setExportFormat(e.target.value)}><option value="docx">DOCX — Word</option><option value="pdf">PDF — через печать браузера</option><option value="epub">EPUB — электронная книга</option><option value="html">HTML — веб-страница</option><option value="md">Markdown</option><option value="json">JSON</option></select></label></div>
+      <div className="publishing-actions"><button className="primary-button" disabled={!selectedStory} onClick={()=>exportBook()}><Download size={15}/> Скачать экспорт</button><button className="secondary-button" onClick={()=>download(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),`story-studio-backup-${new Date().toISOString().slice(0,10)}.json`)}><Archive size={15}/> Полный backup студии</button></div>
+      <p className="publishing-hint">PDF формируется через системный диалог печати — выбери «Сохранить как PDF». Полный JSON-backup включает все книги, настройки, память, чаты, заметки, историю и публикации. Держи резервные копии отдельно от браузера.</p>
+    </div>}
+    {activeTab==="publish"&&<div className="publishing-panel">
+      <div className="publishing-panel-title"><div><h3>Конструктор публикации</h3><p>Каждая публикация — отдельный неизменяемый снимок выбранной версии книги.</p></div><span className="publishing-count">{publications.length} версий</span></div>
+      {!selectedStory?<p>Выбери книгу для подготовки публикации.</p>:<>
+        <div className="publishing-form-grid"><label>Название публикации<input value={publishName} onChange={e=>setPublishName(e.target.value)} placeholder={selectedStory.title}/></label><label>Канон или альтернатива<select value={publishUniverse} onChange={e=>setPublishUniverse(e.target.value)}><option value="">Текущие общие материалы</option>{(data.universes??[]).filter(u=>u.storyId===targetStory).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label></div>
+        <div className="publishing-checks"><label className="publishing-check"><input type="checkbox" checked={includeTimeline} onChange={e=>setIncludeTimeline(e.target.checked)}/> Включить хронологию</label><label className="publishing-check"><input type="checkbox" checked={includeImages} onChange={e=>setIncludeImages(e.target.checked)}/> Включить иллюстрации</label><label className="publishing-check"><input type="checkbox" checked={rightsConfirmed} onChange={e=>setRightsConfirmed(e.target.checked)}/> Я проверила права на текст и изображения и состав публикации</label></div>
+        <div className="publishing-safety"><ShieldCheck size={18}/><div><b>Приватные данные исключаются автоматически</b><p>В снимок входят только сцены со статусом «Готово», связи для читателя и общедоступные поля энциклопедии. Не входят авторские заметки, секреты персонажей, чаты ИИ, память, комментарии, корзина, рабочие гипотезы и черновики. Публикация создаётся как локальный HTML-файл; онлайн-хостинг, парольная защита и аналитика требуют отдельного серверного сервиса.</p></div></div>
+        <div className="publishing-stats"><span>{stats.scenes} сцен</span><span>{stats.characters} персонажей</span><span>{stats.entities} сущностей</span><span>{includeTimeline?stats.events:0} событий</span></div>
+        <div className="publishing-actions"><button className="secondary-button" onClick={()=>createPublication("draft")}><Plus size={15}/> Сохранить черновик</button><button className="primary-button" onClick={()=>createPublication("published")}><Globe size={15}/> Создать снимок публикации</button></div>
+      </>}
+      <div className="publication-list">{publications.map(item=><article key={item.id}><div><b>{item.name}</b><small>Версия {item.version} · {new Date(item.createdAt).toLocaleString("ru-RU")} · {item.status==="published"?"Опубликована-снимок":item.status==="draft"?"Черновик":"Снята с публикации"}</small></div><div className="publication-actions"><button onClick={()=>downloadPublication(item)}><Download size={14}/> HTML</button>{item.status==="published"&&<button onClick={()=>unpublish(item.id)}><LockKeyhole size={14}/> Снять</button>}</div></article>)}</div>
+    </div>}
+  </section>;
+}
