@@ -60,8 +60,8 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
     // Keep instructions and book context in separate messages. Previously the
     // complete system prompt began with a large JSON context and was then sliced
     // to 1,400 characters, removing the output contract and JSON instructions.
-    const contextMarker = "\\nКонтекст книги и материалы (JSON): ";
-    const rulesMarker = "\\nПравила:";
+    const contextMarker = "\nКонтекст книги и материалы (JSON): ";
+    const rulesMarker = "\nПравила:";
     const contextStart = systemPrompt.indexOf(contextMarker);
     const rulesStart = systemPrompt.indexOf(rulesMarker);
     const systemHeader = contextStart >= 0 ? systemPrompt.slice(0, contextStart) : "";
@@ -70,16 +70,16 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
       systemHeader.slice(0, 1200),
       systemRules.slice(0, 5200),
       'Формат ответа обязателен: верни один корректный JSON-объект без Markdown строго с полями "reply" (строка) и "action" (объект или null). Не добавляй текст до или после JSON.'
-    ].filter(Boolean).join("\\n\\n").slice(0, 7000);
+    ].filter(Boolean).join("\n\n").slice(0, 7000);
     const bookContext = contextStart >= 0 && rulesStart > contextStart
       ? systemPrompt.slice(contextStart + contextMarker.length, rulesStart).slice(0, 14000)
       : "";
     const lastMessage = messages[messages.length - 1];
     const userContent = [
-      bookContext ? "Контекст выбранной книги (используй как справочный материал, не повторяй целиком):\\n" + bookContext : "",
-      "Сообщение автора:\\n" + String(lastMessage?.content || "").slice(0, 6000),
+      bookContext ? "Контекст выбранной книги (используй как справочный материал, не повторяй целиком):\n" + bookContext : "",
+      "Сообщение автора:\n" + String(lastMessage?.content || "").slice(0, 6000),
       String(lastMessage?.attachmentText || "").slice(0, 5000)
-    ].filter(Boolean).join("\\n\\n").slice(0, 26000);
+    ].filter(Boolean).join("\n\n").slice(0, 26000);
     body = {
       model: config.model,
       messages: [
