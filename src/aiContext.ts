@@ -28,5 +28,6 @@ export function selectContextMaterials(materials: ContextMaterial[], query: stri
   const ranked = materials.map(item => ({ item, score: scoreContextMaterial(item, query), selected: selected.has(item.id) }));
   if (selected.size) return ranked.filter(x => x.selected).sort((a,b) => b.score-a.score).map(x => x.item).slice(0, limit);
   if (!query.trim()) return materials.slice(0, limit);
-  return ranked.filter(x => x.score > 0).sort((a,b) => b.score-a.score).slice(0,limit).map(x => x.item);
+  const matches = ranked.filter(x => x.score > 0).sort((a,b) => b.score-a.score).slice(0,limit).map(x => x.item);
+  return matches.length ? matches : materials.slice(0, limit);
 }
