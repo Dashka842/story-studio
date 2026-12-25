@@ -146,44 +146,14 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     try {
       let reply = "";
       let proposedAction: { name: string; args: Record<string, unknown> } | null = null;
-      if (aiSettings.apiEndpoint?.trim()) {
-        const response = await fetch(aiSettings.apiEndpoint.trim(), {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: next.slice(-16).map(({ role, content }) => ({ role, content })), studioContext }),
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.error || "ИИ-сервер не ответил. Проверь адрес прокси и его настройки.");
-        reply = typeof payload.reply === "string" ? payload.reply : "";
-        proposedAction = payload.action ?? null;
-      } else {
-        let apiKey = "";
-        try { apiKey = window.sessionStorage.getItem("story-studio-gemini-key") ?? ""; } catch { /* storage may be unavailable */ }
-        if (!apiKey) throw new Error("Gemini ещё не подключён. Открой «Память и правила ИИ» → «Контекст и безопасность», добавь ключ Google AI Studio и сохрани его для этой вкладки.");
-        const systemPrompt = `Ты — Story Studio, внимательный ИИ-соавтор художественных книг и интерактивных новелл.
-Режим работы: ${aiSettings.mode}. Профиль: ${aiSettings.profile}. Дополнительные инструкции: ${aiSettings.profileInstructions || "нет"}.
-Контекст книги и материалы (JSON): ${JSON.stringify(studioContext)}
-Правила: отвечай на языке автора; используй контекст книги и не выдумывай факты о её каноне; явно отделяй факты от гипотез и предложений; соблюдай знания персонажей; не раскрывай читателю факты с readerDisclosure="hidden"; не используй исключённую память.
-В режиме advisor только анализируй и рекомендуй, action всегда null. В режиме coauthor предлагай варианты и черновики, action обычно null. В режиме executor можешь предложить только безопасное действие из списка: propose_memory, create_character, update_character, create_note, update_note. Не удаляй данные, не меняй канон, не выполняй массовые действия.
-Верни строго один JSON-объект без Markdown: {"reply":"текст ответа","action":null}. Если нужно предложить безопасное действие, action должен иметь вид {"name":"propose_memory","args":{"content":"...","kind":"workingHypothesis","sourceDescription":"..."}}, или одно из разрешённых действий с корректными полями. Никогда не утверждай, что действие уже выполнено: оно лишь ожидает подтверждения автора.`;
-        const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: next.slice(-16).map(message => ({ role: message.role === "assistant" ? "model" : "user", parts: [{ text: message.content }] })),
-            generationConfig: { temperature: 0.75, maxOutputTokens: 4096, responseMimeType: "application/json" },
-          }),
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.error?.message || `Gemini API вернул ошибку ${response.status}. Проверь ключ, доступ к модели и квоту Google AI Studio.`);
-        const modelText = payload.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("") ?? "";
-        if (!modelText.trim()) throw new Error("Gemini вернул пустой ответ. Возможно, запрос остановлен фильтром безопасности.");
-        try {
-          const parsed = JSON.parse(modelText);
-          reply = typeof parsed.reply === "string" ? parsed.reply : modelText;
-          proposedAction = parsed.action && typeof parsed.action.name === "string" && parsed.action.args && typeof parsed.action.args === "object" ? parsed.action : null;
-        } catch { reply = modelText; }
-      }
+      const response = await fetch("https://story-studio-gemini.dashahromova842.workers.dev/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: next.slice(-16).map(({ role, content }) => ({ role, content })), studioContext }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "ИИ-сервер не ответил. Проверь подключение Cloudflare Worker.");
+      reply = typeof payload.reply === "string" ? payload.reply : "";
+      proposedAction = payload.action ?? null;
       if (!reply.trim()) throw new Error("Помощник вернул пустой ответ.");
       updateMessages(activeChat.id, [...next, { role: "assistant", content: reply }], activeChat.title === "Новый диалог" ? prompt.slice(0, 42) : undefined);
       if (proposedAction && typeof proposedAction.name === "string" && proposedAction.args && typeof proposedAction.args === "object") setPendingAction(proposedAction);

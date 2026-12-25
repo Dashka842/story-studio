@@ -51,13 +51,6 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
   const [claimDisclosureAt, setClaimDisclosureAt] = useState("");
   const [claimNotes, setClaimNotes] = useState("");
   const [showArchived, setShowArchived] = useState(false);
-  const [geminiKey, setGeminiKey] = useState(() => {
-    try { return window.sessionStorage.getItem("story-studio-gemini-key") ?? ""; } catch { return ""; }
-  });
-  const [keySaved, setKeySaved] = useState(() => {
-    try { return Boolean(window.sessionStorage.getItem("story-studio-gemini-key")); } catch { return false; }
-  });
-
   const settings: AISettings = data.aiSettings ?? {
     mode: "coauthor", profile: "literary-editor", autoMode: true,
     confirmationLevel: "important", contextMaterialIds: [], includeChatMemory: true,
@@ -224,10 +217,7 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
         <div className="ai-context-summary"><b>{story?.title ?? "Книга не выбрана"}</b><span>Активная вселенная: {data.universes?.find(item => item.id === universeId)?.name ?? "Канон"}</span></div>
         <label className="ai-toggle"><input type="checkbox" checked={settings.includeChatMemory} onChange={event => updateSettings({ includeChatMemory: event.target.checked })}/> Учитывать память текущего чата</label>
         <label className="ai-toggle"><input type="checkbox" checked={settings.protectSpoilers} onChange={event => updateSettings({ protectSpoilers: event.target.checked })}/> Защищать секреты и спойлеры</label>
-        <Field label="Ключ Google Gemini API"><input type="password" autoComplete="off" value={geminiKey} onChange={event => { setGeminiKey(event.target.value); setKeySaved(false); }} placeholder="Вставь ключ из Google AI Studio"/></Field>
-        <div className="button-row"><button className="primary-button" onClick={() => { try { if (geminiKey.trim()) window.sessionStorage.setItem("story-studio-gemini-key", geminiKey.trim()); else window.sessionStorage.removeItem("story-studio-gemini-key"); setKeySaved(Boolean(geminiKey.trim())); } catch { setKeySaved(false); alert("Браузер не разрешил сохранить ключ в этой вкладке."); } }}>{keySaved ? "Ключ сохранён в этой вкладке" : "Сохранить ключ для этой вкладки"}</button><button className="text-button" onClick={() => { window.sessionStorage.removeItem("story-studio-gemini-key"); setGeminiKey(""); setKeySaved(false); }}>Удалить ключ</button></div>
-        <p className="form-hint">Ключ хранится только в sessionStorage этой вкладки и не попадает в проект, GitHub или резервную копию. Важно: браузерный ключ всё равно доступен коду страницы; используй отдельный ключ с ограничениями и лимитами. Для максимальной защиты позже подключим серверный прокси.</p>
-        <Field label="Адрес защищённого ИИ-сервера (необязательно)"><input type="url" value={settings.apiEndpoint ?? ""} onChange={event => updateSettings({ apiEndpoint: event.target.value })} placeholder="https://your-domain.example/api/chat"/></Field>
+        <div className="ai-context-summary"><b>Gemini подключён через защищённый сервер</b><span>Ключ хранится в Cloudflare Worker и не передаётся браузеру.</span></div>
         <Field label="Уровень подтверждения действий"><select value={settings.confirmationLevel} onChange={event => updateSettings({ confirmationLevel: event.target.value as AISettings["confirmationLevel"] })}><option value="all">Подтверждать каждое изменение</option><option value="important">Подтверждать важные изменения</option><option value="critical">Подтверждать только критические действия</option></select></Field>
         <div className="ai-material-checklist">{materialOptions.map(item => <label key={item.id}><input type="checkbox" checked={settings.contextMaterialIds.includes(item.id)} onChange={event => updateSettings({ contextMaterialIds: event.target.checked ? [...settings.contextMaterialIds, item.id] : settings.contextMaterialIds.filter(id => id !== item.id) })}/>{item.label}</label>)}</div>
         <small>Пустой список материалов означает общий контекст книги. Выбор материалов здесь сохраняется в настройках ИИ.</small>

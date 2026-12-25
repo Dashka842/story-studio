@@ -1,0 +1,69 @@
+const ALLOWED_ORIGIN = "https://dashka842.github.io";
+const GEMINI_MODEL = "gemini-3.8-flash";
+const MAX_BODY_BYTES = 1_000_000;
+
+function corsHeaders(origin) {
+  return {
+    "Access-Control-Allow-Origin": origin === ALLOWED_ORIGIN ? ALLOWED_ORIGIN : "null",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Vary": "Origin",
+  };
+}
+function json(data, status, origin) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders(origin) },
+  });
+}
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get("Origin") || "";
+    if (origin !== ALLOWED_ORIGIN) return json({ error: "Origin is not allowed." }, 403, origin);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    if (request.method !== "POST") return json({ error: "Method not allowed." }, 405, origin);
+    if (new URL(request.url).pathname !== "/api/chat") return json({ error: "Not found." }, 404, origin);
+    if (!env.GEMINI_API_KEY) return json({ error: "Gemini server key is not configured yet." }, 503, origin);
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > MAX_BODY_BYTES) return json({ error: "Request is too large." }, 413, origin);
+    try {
+      const raw = await request.text();
+      if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return json({ error: "Request is too large." }, 413, origin);
+      const input = JSON.parse(raw);
+      if (!Array.isArray(input.messages) || !input.messages.length || !input.studioContext) return json({ error: "Invalid chat payload." }, 400, origin);
+      const messages = input.messages.slice(-16).map(message => ({
+        role: message?.role === "assistant" ? "model" : "user",
+        parts: [{ text: String(message?.content || "").slice(0, 20000) }],
+      }));
+      const context = JSON.stringify(input.studioContext).slice(0, 180000);
+      const systemPrompt = `Ты — Story Studio, внимательный ИИ-соавтор художественных книг и интерактивных новелл.
+Режим работы: ${String(input.studioContext.mode || "coauthor")}. Профиль: ${String(input.studioContext.profile || "literary-editor")}. Дополнительные инструкции: ${String(input.studioContext.profileInstructions || "нет")}.
+Контекст книги и материалы (JSON): ${context}
+Правила: отвечай на языке автора; используй контекст книги и не выдумывай факты о её каноне; явно отделяй факты от гипотез и предложений; соблюдай знания персонажей; не раскрывай читателю факты с readerDisclosure="hidden"; не используй исключённую память.
+В режиме advisor только анализируй и рекомендуй, action всегда null. В режиме coauthor предлагай варианты и черновики, action обычно null. В режиме executor можешь предложить только безопасное действие из списка: propose_memory, create_character, update_character, create_note, update_note. Не удаляй данные, не меняй канон, не выполняй массовые действия.
+Верни строго один JSON-объект без Markdown: {"reply":"текст ответа","action":null}. Если нужно предложить безопасное действие, action должен иметь вид {"name":"propose_memory","args":{"content":"...","kind":"workingHypothesis","sourceDescription":"..."}}, или одно из разрешённых действий с корректными полями. Никогда не утверждай, что действие уже выполнено: оно лишь ожидает подтверждения автора.`;
+      const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: messages,
+          generationConfig: { temperature: 0.75, maxOutputTokens: 4096, responseMimeType: "application/json" },
+        }),
+      });
+      const result = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) return json({ error: result.error?.message || `Gemini API error ${upstream.status}.` }, 502, origin);
+      const modelText = result.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("") || "";
+      if (!modelText.trim()) return json({ error: "Gemini returned an empty response." }, 502, origin);
+      try {
+        const parsed = JSON.parse(modelText);
+        const action = parsed.action && typeof parsed.action.name === "string" && parsed.action.args && typeof parsed.action.args === "object" ? parsed.action : null;
+        return json({ reply: typeof parsed.reply === "string" ? parsed.reply : modelText, action }, 200, origin);
+      } catch {
+        return json({ reply: modelText, action: null }, 200, origin);
+      }
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "Invalid request." }, 400, origin);
+    }
+  },
+};
