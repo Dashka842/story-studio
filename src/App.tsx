@@ -1371,7 +1371,7 @@ function TextEditor({ scenes, comments, onSave, onAddComment, onSetCommentStatus
       <div className="editor-toolbar">
         <Field label="Сцена"><select value={selected?.id ?? ""} onChange={event => { setSceneId(event.target.value); setDirty(false); }}>{scenes.slice().sort((a,b) => a.order-b.order).map(item => <option key={item.id} value={item.id}>{item.chapter ? item.chapter + " · " : ""}{item.title}</option>)}</select></Field>
         <Field label="Формат"><select value={format} onChange={event => { setFormat(event.target.value as PlotScene["format"]); setDirty(true); }}><option value="prose">Проза</option><option value="script">Сценарий</option><option value="interactive">Интерактивный текст</option></select></Field>
-        <Field label="Название сцены"><input value={title} onChange={event => { setTitle(event.target.value); setDirty(true); }}/></Field>
+        <Field label="Название сцены"><input value={title} onChange={event => { setTitle(event.target.value); setDirty(true); }} onBlur={() => { if (dirty && selected) { onSave({ ...selected, title: title.trim() || selected.title, body, format }); setDirty(false); } }}/></Field>
       </div>
       <div className="editor-toolbar editor-tools">
         <button type="button" onClick={() => insertText("**","**")}>Жирный</button><button type="button" onClick={() => insertText("*","*")}>Курсив</button><button type="button" onClick={() => insertText("\n— ","")}>Реплика</button><button type="button" onClick={() => insertText("# ","")}>Заголовок</button><button type="button" onClick={() => insertText("\n- ","")}>Список</button>
@@ -1379,7 +1379,7 @@ function TextEditor({ scenes, comments, onSave, onAddComment, onSetCommentStatus
         <Field label="Заменить на"><input value={replaceText} onChange={event => setReplaceText(event.target.value)} placeholder="Новый текст"/></Field>
         <button type="button" className="secondary-button" disabled={!findText} onClick={replaceAll}>Заменить всё</button>
       </div>
-      <textarea className="story-textarea" value={body} onChange={event => { setBody(event.target.value); setDirty(true); }} onSelect={event => { const target = event.currentTarget; setSelection({ start: target.selectionStart, end: target.selectionEnd, text: body.slice(target.selectionStart, target.selectionEnd) }); }} placeholder="Начни писать сцену…"/>
+      <textarea className="story-textarea" value={body} onChange={event => { setBody(event.target.value); setDirty(true); }} onBlur={() => { if (dirty && selected) { onSave({ ...selected, title: title.trim() || selected.title, body, format }); setDirty(false); } }} onSelect={event => { const target = event.currentTarget; setSelection({ start: target.selectionStart, end: target.selectionEnd, text: body.slice(target.selectionStart, target.selectionEnd) }); }} placeholder="Начни писать сцену…"/>
       <div className="editor-metrics"><span>{wordCount.toLocaleString("ru-RU")} слов</span><span>{body.length.toLocaleString("ru-RU")} символов</span><span>{selected?.chapter || "Глава не указана"}</span></div>
       <div className="editor-comments panel book-panel">
         <div className="panel-heading"><div><h3>Комментарии к сцене</h3><p>{sceneComments.length} комментариев. Можно привязать замечание к выделенному фрагменту.</p></div></div>
