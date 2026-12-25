@@ -142,6 +142,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     const activeSceneMaterial = activeScene ? bookMaterials.find(item => item.id === activeScene.id) : undefined;
     const selectedContext = activeSceneMaterial && !rankedContext.some(item => item.id === activeSceneMaterial.id) ? [activeSceneMaterial, ...rankedContext].slice(0, 24) : rankedContext;
     const contextIds = new Set(selectedContext.map(item => item.id));
+    const includedSceneIds = new Set(selectedContext.filter(item => item.type === "Сцена").map(item => item.id));
     const includeMaterial = (id: string) => !story || contextIds.has(id);
     const studioContext = {
       selectedStory: story ? { title: story.title, genre: story.genre, description: story.description } : null,
@@ -156,7 +157,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       relations: (data.relations ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
       timelineEvents: (data.timelineEvents ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
       plotVariables: (data.plotVariables ?? []).filter(item => item.storyId === activeChat.storyId),
-      choices: (data.choices ?? []).filter(choice => (data.scenes ?? []).some(scene => scene.id === choice.sceneId && scene.storyId === activeChat.storyId)),
+      choices: (data.choices ?? []).filter(choice => includedSceneIds.has(choice.sceneId)),
       memories: (data.memories ?? []).filter(item => item.storyId === activeChat.storyId && item.status === "confirmed" && !item.excludedFromContext && !item.archivedAt && (includeMaterial(item.id) || item.kind === "chatMemory") && (item.kind !== "chatMemory" || (aiSettings.includeChatMemory && (!item.chatId || item.chatId === activeChat.id)))),
       knowledgeClaims: (data.knowledgeClaims ?? []).filter(item => item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)).map(item => ({ ...item, spoilerProtected: Boolean(aiSettings.protectSpoilers && item.readerDisclosure === "hidden") })),
       contextSearch: { query: effectivePrompt, strategy: selectedIds.length ? "manual-selection" : "hybrid-ranked", includedMaterialIds: selectedContext.map(item => item.id), includedMaterialCount: selectedContext.length },
