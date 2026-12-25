@@ -98,7 +98,7 @@ export default {
       if (!Array.isArray(input.messages) || !input.messages.length || !input.studioContext) return json({ error: "Invalid chat payload." }, 400, origin);
       const attachments = Array.isArray(input.studioContext.attachments) ? input.studioContext.attachments.slice(0, 6) : [];
       const imageParts = attachments.filter(item => typeof item.dataUrl === "string").map(item => parseDataUrl(item.dataUrl)).filter(Boolean).slice(0, 2);
-      const attachmentText = attachments.filter(item => typeof item.textContent === "string").map(item => "\n\n[Файл: " + String(item.name || "материал").slice(0,120) + "]\n" + item.textContent.slice(0,20000)).join("").slice(0,80000);
+      const attachmentText = attachments.filter(item => typeof item.textContent === "string").map(item => "\n\n[Файл: " + String(item.name || "материал").slice(0,120) + "]\n" + item.textContent.slice(0,80000)).join("").slice(0,80000);
       const safeContext = { ...input.studioContext, attachments: attachments.map(item => ({ id: item.id, name: item.name, mimeType: item.mimeType, textContent: item.textContent?.slice(0,20000) })) };
       const messages = input.messages.slice(-16).map(message => ({
         role: message?.role === "assistant" ? "assistant" : "user",
