@@ -482,10 +482,11 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       const plan=preview.importPlan, now=new Date().toISOString();
       if(preview.importSource!=="local" && (!plan.scenes.length || !plan.characters.length)) { setError("Импорт остановлен: в плане отсутствуют сцены или персонажи. Ничего не сохранено."); return; }
       const story=data.stories.find(item=>item.id===targetStory);
-      const before:Partial<StudioData>={stories:data.stories,characters:data.characters,entityTypes:data.entityTypes,entities:data.entities,scenes:data.scenes,timelineEvents:data.timelineEvents,relations:data.relations,knowledgeClaims:data.knowledgeClaims,notes:data.notes};
+      const before:Partial<StudioData>={stories:data.stories,characters:data.characters,entityTypes:data.entityTypes,entities:data.entities,scenes:data.scenes,timelineEvents:data.timelineEvents,relations:data.relations,knowledgeClaims:data.knowledgeClaims,notes:data.notes,revisions:data.revisions,auditLog:data.auditLog};
       const batchId=uid();
       const universeId=story?.activeUniverseId??(data.universes??[]).find(item=>item.storyId===targetStory&&item.kind==="canon")?.id;
       const seenCharacterNames=new Set<string>();
+      const cleanValueForImport=(value?:string)=>Boolean(value?.trim());
       const nonEmptyMerge=<T extends object>(current:T,incoming:Record<string,unknown>):T=>{
         const merged={...current} as Record<string,unknown>;
         for(const [key,value] of Object.entries(incoming))if(typeof value==="string"&&value.trim())merged[key]=value.trim();
@@ -496,7 +497,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         const key=item.name.trim().toLocaleLowerCase();const existing=existingCharacters.get(key);
         if(!key||!existing||seenCharacterNames.has(key))return [];
         seenCharacterNames.add(key);
-        const merged=nonEmptyMerge(existing,{role:item.role,appearance:item.appearance,traits:item.traits,biography:item.biography,goals:item.goals,fears:item.fears,secrets:item.secrets});
+        const merged=nonEmptyMerge(existing,{role:cleanValueForImport(item.role)&&item.role!.trim().length<=120?item.role:undefined,appearance:item.appearance,traits:item.traits,biography:item.biography,goals:item.goals,fears:item.fears,secrets:item.secrets});
         return JSON.stringify(merged)===JSON.stringify(existing)?[]:[{...merged,id:existing.id,storyId:existing.storyId,notes:existing.notes,avatarImage:existing.avatarImage,universeId:existing.universeId,baseCharacterId:existing.baseCharacterId,sourceRecordId:existing.sourceRecordId,originRecordId:existing.originRecordId}];
       });
       const updatedCharacterIds=new Set(characterUpdates.map(item=>item.id));
