@@ -8,7 +8,7 @@ type ImportEntity = { type: string; title: string; description?: string; fields?
 type ImportRelation = { from: string; to: string; type: string; description?: string; direction?: "directed" | "undirected" };
 type ImportEvent = { title: string; description?: string; dateValue?: string; datePrecision?: "exact" | "approximate" | "unknown" | "range"; participants?: string[]; location?: string };
 type ImportClaim = { subject: string; claim: string; truthStatus?: "authorTruth" | "belief" | "false" | "suspected" | "unknown"; readerDisclosure?: "hidden" | "hinted" | "revealed"; sourceDescription?: string };
-type ImportPlan = { summary?: string; characters: ImportCharacter[]; entities: ImportEntity[]; relations: ImportRelation[]; scenes: Array<{ title: string; body: string; chapter?: string; format?: "prose" | "script" | "interactive" }>; timelineEvents: ImportEvent[]; knowledgeClaims: ImportClaim[]; notes: Array<{ title: string; text: string; category?: string }>; warnings: string[] };
+type ImportPlan = { summary?: string; storyTitle?: string; storyDescription?: string; originalWork?: { title: string; summary?: string; plot?: string; characters?: string[]; ending?: string }; characters: ImportCharacter[]; entities: ImportEntity[]; relations: ImportRelation[]; scenes: Array<{ title: string; body: string; chapter?: string; format?: "prose" | "script" | "interactive" }>; timelineEvents: ImportEvent[]; knowledgeClaims: ImportClaim[]; notes: Array<{ title: string; text: string; category?: string }>; warnings: string[] };
 type ImportPreview = { name: string; kind: string; text: string; chapters: Array<{ title: string; body: string }>; characters: string[]; backup?: StudioData; warnings: string[]; file?: File; aiAnalysis?: string; importPlan?: ImportPlan };
 const uid = () => `ss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const esc = (value: unknown) => String(value ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
@@ -182,6 +182,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
   const [includeImages,setIncludeImages]=useState(true);
   const [rightsConfirmed,setRightsConfirmed]=useState(false);
   const [activeTab,setActiveTab]=useState<"import"|"export"|"publish">("import");
+  const [lastImportUndo,setLastImportUndo]=useState<{storyId:string;label:string;before:Partial<StudioData>}|null>(null);
   const selectedStory=data.stories.find(item=>item.id===targetStory);
   const publications=(data.publications??[]).filter(item=>item.storyId===targetStory).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   const stats=useMemo(()=>({scenes:(data.scenes??[]).filter(item=>item.storyId===targetStory).length,characters:data.characters.filter(item=>item.storyId===targetStory).length,entities:(data.entities??[]).filter(item=>item.storyId===targetStory).length,events:(data.timelineEvents??[]).filter(item=>item.storyId===targetStory).length}),[data,targetStory]);
@@ -198,8 +199,8 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         setPreview({name:file.name,kind:"JSON",text:parsed.text,chapters:splitChapters(parsed.text),characters:[],warnings:["JSON не похож на резервную копию Story Studio; будет импортирован как текстовая заметка."]});return;
       }
       const chapters=splitChapters(parsed.text);
-      const names=[...new Set((parsed.text.match(/\b[A-ZА-ЯЁ][a-zа-яё]{2,}(?:\s+[A-ZА-ЯЁ][a-zа-яё]{2,})?/g)??[]).filter(name=>name.split(" ").length<3))].slice(0,20);
-      setPreview({name:file.name,kind:parsed.kind,text:parsed.text,chapters,characters:names,warnings:[`Распознано частей: ${chapters.length}. Имена ниже — только гипотезы по заглавным буквам, их нужно проверить.`,"Импорт не изменит канон, пока ты не подтвердишь создание материалов."]});
+      const names:string[]=[];
+      setPreview({name:file.name,kind:parsed.kind,text:parsed.text,chapters,characters:names,warnings:[`Распознано частей: ${chapters.length}. Персонажи будут извлечены ИИ, а не угаданы по заглавным буквам.`,"Исходный текст будет сохранён отдельной заметкой."]});
     } catch(e) { setError(e instanceof Error?e.message:"Не удалось прочитать файл."); }
     finally {setBusy(false);}
   }
@@ -214,10 +215,10 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
 3) Разделяй оригинальное произведение внутри мира и основную историю, а также знания игрока и знания героини. Архив — только интерфейс игрока; героиня не видит его и не знает больше игрока.
 4) Разделяй канон оригинальной анимации, задумку новой истории, факты мира, секреты персонажей и рабочие идеи. Не превращай гипотезы в подтверждённый канон.
 5) Каждую сцену/главу сохраняй максимально близко к исходнику. Для длинного описания маршрута допускается сцена-резюме, но не теряй условия, риски и финалы.
-6) Верни ТОЛЬКО валидный JSON, без Markdown и вступления. Не оборачивай JSON в строку.
+6) Каждую главу/сцену сохраняй отдельной сценой, не складывай весь документ в одну.\n7) Обязательно извлеки название основной истории и оригинального произведения внутри мира. Оригинал подробно сохрани в originalWork и отдельной заметке.\n8) Не считай упоминания, роли и названия персонажами: включай только самостоятельных действующих лиц.\n9) Верни ТОЛЬКО валидный JSON, без Markdown и вступления. Не оборачивай JSON в строку.
 ФОРМАТ:
 {
- "summary":"краткое описание состава импорта",
+ "summary":"краткое описание состава импорта",\n "storyTitle":"название основной истории, если прямо указано",\n "storyDescription":"авторская аннотация основной истории",\n "originalWork":{"title":"название оригинального произведения внутри мира","summary":"его концепция и роль","plot":"подробный пересказ канона оригинала","characters":["персонажи оригинала"],"ending":"исходная концовка"},
  "characters":[{"name":"","role":"","appearance":"","traits":"","biography":"","goals":"","fears":"","secrets":""}],
  "entities":[{"type":"Локация/Организация/Предмет/Мир/Правило/Произведение/Другое","title":"","description":"","fields":{},"tags":[]}],
  "relations":[{"from":"точное имя сущности/персонажа","to":"точное имя сущности/персонажа","type":"родство/романтика/союз/вражда/служба/связь","description":"","direction":"directed"}],
@@ -238,6 +239,9 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       const parsed=JSON.parse(cleaned) as Partial<ImportPlan>;
       const plan:ImportPlan={
         summary:String(parsed.summary??"Структурированный разбор исходного файла."),
+        storyTitle:typeof parsed.storyTitle==="string"?parsed.storyTitle.trim():undefined,
+        storyDescription:typeof parsed.storyDescription==="string"?parsed.storyDescription.trim():undefined,
+        originalWork:parsed.originalWork&&typeof parsed.originalWork.title==="string"?parsed.originalWork:undefined,
         characters:Array.isArray(parsed.characters)?parsed.characters.filter(x=>x&&typeof x.name==="string"):[],
         entities:Array.isArray(parsed.entities)?parsed.entities.filter(x=>x&&typeof x.title==="string"):[],
         relations:Array.isArray(parsed.relations)?parsed.relations.filter(x=>x&&typeof x.from==="string"&&typeof x.to==="string"):[],
@@ -247,7 +251,9 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         notes:Array.isArray(parsed.notes)?parsed.notes.filter(x=>x&&typeof x.title==="string"&&typeof x.text==="string"):[],
         warnings:Array.isArray(parsed.warnings)?parsed.warnings.map(String):[]
       };
-      if(!plan.characters.length&&!plan.entities.length&&!plan.scenes.length&&!plan.notes.length)throw new Error("ИИ вернул пустой или неполный план. Попробуй Gemini или раздели слишком большой файл на части.");
+      if(!plan.characters.length&&!plan.entities.length&&!plan.scenes.length&&!plan.notes.length&&!plan.originalWork)throw new Error("ИИ вернул пустой план. Ничего не импортировано.");
+      if(!plan.scenes.length)plan.warnings.push("Сцены не извлечены. Подтверждение импорта будет заблокировано.");
+      if(!plan.characters.length)plan.warnings.push("Персонажи не извлечены. Проверь исходный файл.");
       setPreview(current=>current?{...current,importPlan:plan,aiAnalysis:plan.summary}:current);
     }catch(e){setError(e instanceof Error?e.message:"Не удалось разобрать структуру. Проверь файл и повтори запрос.");}
     finally{setAiBusy(false);}
@@ -268,7 +274,10 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
     if(!targetStory){setError("Сначала создай или выбери книгу.");return;}
     if(preview.importPlan) {
       const plan=preview.importPlan, now=new Date().toISOString();
+      if(!plan.scenes.length || !plan.characters.length) { setError("Импорт остановлен: в плане отсутствуют сцены или персонажи. Ничего не сохранено."); return; }
       const story=data.stories.find(item=>item.id===targetStory);
+      const before:Partial<StudioData>={stories:data.stories,characters:data.characters,entityTypes:data.entityTypes,entities:data.entities,scenes:data.scenes,timelineEvents:data.timelineEvents,relations:data.relations,knowledgeClaims:data.knowledgeClaims,notes:data.notes};
+      const batchId=uid();
       const universeId=story?.activeUniverseId??(data.universes??[]).find(item=>item.storyId===targetStory&&item.kind==="canon")?.id;
       const newCharacters=plan.characters.filter(item=>!data.characters.some(existing=>existing.storyId===targetStory&&existing.name.trim().toLocaleLowerCase()===item.name.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,name:item.name.trim(),role:item.role??"Не указана",appearance:item.appearance??"",traits:item.traits??"",biography:item.biography??"",goals:item.goals??"",fears:item.fears??"",secrets:item.secrets??"",notes:"Импортировано из «"+preview.name+"». Сверено с исходным материалом."}));
       const characterSeeds = plan.characters.map(item => ({
@@ -286,7 +295,8 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         },
         tags: ["импорт", "персонаж"]
       }));
-      const allEntitySeeds = [...characterSeeds, ...plan.entities];
+      const originalWorkSeed = plan.originalWork ? [{type:"Произведение",title:plan.originalWork.title,description:[plan.originalWork.summary,plan.originalWork.plot,plan.originalWork.ending].filter(Boolean).join("\n\n"),fields:{summary:plan.originalWork.summary??"",plot:plan.originalWork.plot??"",characters:plan.originalWork.characters??[],ending:plan.originalWork.ending??""},tags:["импорт","оригинал","произведение"]}] : [];
+      const allEntitySeeds = [...characterSeeds, ...plan.entities, ...originalWorkSeed];
       const typeNames=[...new Set(allEntitySeeds.map(item=>item.type||"Другое"))];
       const typeIds=new Map<string,string>();
       const newTypes=typeNames.filter(name=>!(data.entityTypes??[]).some(item=>item.storyId===targetStory&&item.name.toLocaleLowerCase()===name.toLocaleLowerCase())).map(name=>{const id=uid();typeIds.set(name,id);return{id,name,storyId:targetStory,description:"Тип создан при структурированном импорте.",schemaVersion:1,fields:[],createdAt:now,updatedAt:now};});
@@ -298,8 +308,12 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       const newEvents=plan.timelineEvents.filter(item=>!(data.timelineEvents??[]).some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,universeId,title:item.title,description:item.description,dateValue:item.dateValue,datePrecision:item.datePrecision??"unknown",participantEntityIds:(item.participants??[]).map(name=>entityIds.get(name.trim().toLocaleLowerCase())).filter((id):id is string=>Boolean(id)),locationEntityId:item.location?entityIds.get(item.location.trim().toLocaleLowerCase()):undefined}));
       const newRelations=plan.relations.map(item=>({fromEntityId:entityIds.get(item.from.trim().toLocaleLowerCase()),toEntityId:entityIds.get(item.to.trim().toLocaleLowerCase()),type:item.type,description:item.description,direction:item.direction??"directed"})).filter((item):item is {fromEntityId:string;toEntityId:string;type:string;description:string|undefined;direction:"directed"|"undirected"}=>Boolean(item.fromEntityId&&item.toEntityId)).filter(item=>!(data.relations??[]).some(existing=>existing.storyId===targetStory&&existing.fromEntityId===item.fromEntityId&&existing.toEntityId===item.toEntityId&&existing.type===item.type)).map(item=>({id:uid(),storyId:targetStory,universeId,...item,visibility:"author" as const,status:"active" as const}));
       const newClaims=plan.knowledgeClaims.filter(item=>!(data.knowledgeClaims??[]).some(existing=>existing.storyId===targetStory&&existing.claim.trim().toLocaleLowerCase()===item.claim.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,universeId,subjectEntityId:item.subject?entityIds.get(item.subject.trim().toLocaleLowerCase()):undefined,claim:item.claim,truthStatus:item.truthStatus??"unknown",readerDisclosure:item.readerDisclosure??"hidden",sourceDescription:item.sourceDescription??("Импортировано из "+preview.name),updatedAt:now}));
-      const newNotes=plan.notes.filter(item=>!data.notes.some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,title:item.title,text:item.text,category:item.category??"Импорт",kind:"note" as const,tags:["import"]}));
-      onDataChange(prev=>({...prev,characters:[...prev.characters,...newCharacters],entityTypes:[...(prev.entityTypes??[]),...newTypes],entities:[...(prev.entities??[]),...newEntities],scenes:[...(prev.scenes??[]),...newScenes],timelineEvents:[...(prev.timelineEvents??[]),...newEvents],relations:[...(prev.relations??[]),...newRelations],knowledgeClaims:[...(prev.knowledgeClaims??[]),...newClaims],notes:[...prev.notes,...newNotes]}));
+      const sourceNote={id:uid(),storyId:targetStory,title:"Исходный материал — "+preview.name,text:preview.text,category:"Исходники импорта",kind:"note" as const,tags:["import","source",batchId]};
+      const originalNote=plan.originalWork?{id:uid(),storyId:targetStory,title:"Оригинальное произведение: "+plan.originalWork.title,text:[plan.originalWork.summary,plan.originalWork.plot,plan.originalWork.characters?.length?"Персонажи: "+plan.originalWork.characters.join(", "):"",plan.originalWork.ending?"Концовка: "+plan.originalWork.ending:""].filter(Boolean).join("\n\n"),category:"Оригинал внутри мира",kind:"note" as const,tags:["import","original",batchId]}:null;
+      const newNotes=[...plan.notes.filter(item=>!data.notes.some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,title:item.title,text:item.text,category:item.category??"Импорт",kind:"note" as const,tags:["import",batchId]})),sourceNote,...(originalNote?[originalNote]:[])];
+      const updatedStories=data.stories.map(item=>item.id===targetStory?{...item,title:plan.storyTitle||item.title,description:plan.storyDescription||item.description,updatedAt:now}:item);
+      setLastImportUndo({storyId:targetStory,label:preview.name,before});
+      onDataChange(prev=>({...prev,stories:updatedStories,characters:[...prev.characters,...newCharacters],entityTypes:[...(prev.entityTypes??[]),...newTypes],entities:[...(prev.entities??[]),...newEntities],scenes:[...(prev.scenes??[]),...newScenes],timelineEvents:[...(prev.timelineEvents??[]),...newEvents],relations:[...(prev.relations??[]),...newRelations],knowledgeClaims:[...(prev.knowledgeClaims??[]),...newClaims],notes:[...prev.notes,...newNotes]}));
       setError("");
       setPreview(null);
       return;
@@ -373,14 +387,18 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
                 {preview.importPlan ? (
                   <>
                     <div className="import-proposals">
+                      {preview.importPlan.storyTitle && <span>Название книги: {preview.importPlan.storyTitle}</span>}
+                      {preview.importPlan.originalWork && <span>Оригинал: {preview.importPlan.originalWork.title}</span>}
                       <span>{preview.importPlan.characters.length} персонажей</span>
                       <span>{preview.importPlan.entities.length} сущностей мира</span>
                       <span>{preview.importPlan.relations.length} связей</span>
                       <span>{preview.importPlan.scenes.length} сцен</span>
                       <span>{preview.importPlan.timelineEvents.length} событий</span>
                       <span>{preview.importPlan.knowledgeClaims.length} фактов и секретов</span>
-                      <span>{preview.importPlan.notes.length} заметок</span>
+                      <span>{preview.importPlan.notes.length} заметок + исходник</span>
                     </div>
+                    {preview.importPlan.originalWork && <p><b>Оригинал внутри мира:</b> {preview.importPlan.originalWork.summary || preview.importPlan.originalWork.plot || "Название извлечено; подробности смотри в полном плане."}</p>}
+                    {preview.importPlan.warnings.map((warning,index)=><p className="publishing-warning" key={index}>{warning}</p>)}
                     <details>
                       <summary>Посмотреть полный структурированный разбор</summary>
                       <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:420,overflow:"auto"}}>{JSON.stringify(preview.importPlan, null, 2)}</pre>
@@ -392,10 +410,12 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
             ) : null}
           </div>
         ) : null}
-        {!preview.importPlan && <button className="primary-button" onClick={() => void confirmImport()}><Check size={15}/> Подтвердить обычный импорт</button>}
+        {!preview.importPlan && <p className="publishing-warning">Обычный импорт сохраняет весь текст одним материалом. Чтобы распределить историю по разделам, сначала запусти структурный разбор ИИ.</p>}
+        {!preview.importPlan && <button className="secondary-button" onClick={() => {if(!targetStory){setError("Сначала выбери книгу.");return;}onDataChange(prev=>({...prev,notes:[...prev.notes,{id:uid(),title:"Исходный материал — "+preview.name,text:preview.text,category:"Исходники импорта",storyId:targetStory,kind:"note",tags:["import","source"]}]}));setPreview(null);}}><FileText size={15}/> Сохранить только исходник заметкой</button>}
         {preview.importPlan && <button className="primary-button" onClick={() => void confirmImport()}><Check size={15}/> Подтвердить распределение и добавить в книгу</button>}
       </div>}
     </div>}
+    {lastImportUndo && <div className="publishing-panel"><div className="publishing-panel-title"><div><b>Последний импорт: {lastImportUndo.label}</b><p>Можно вернуть книгу к состоянию до этого импорта.</p></div><button className="secondary-button" onClick={()=>{onDataChange(prev=>({...prev,...lastImportUndo.before}));setLastImportUndo(null);setError("");}}>Отменить последний импорт</button></div></div>}
     {activeTab==="export"&&<div className="publishing-panel">
       <div className="publishing-panel-title"><div><h3>Экспорт и резервное копирование</h3><p>Экспортируй целую книгу, отдельные материалы или полный backup студии.</p></div></div>
       <div className="publishing-form-grid"><label>Объём экспорта<select value={exportScope} onChange={e=>setExportScope(e.target.value as typeof exportScope)}><option value="book">Книга целиком (включая ветви и выборы)</option><option value="scenes">Главы и сцены</option><option value="characters">Карточки персонажей</option><option value="knowledge">Энциклопедия</option><option value="timeline">Хронология</option></select></label><label>Формат файла<select value={exportFormat} onChange={e=>setExportFormat(e.target.value)}><option value="docx">DOCX — Word</option><option value="pdf">PDF — через печать браузера</option><option value="epub">EPUB — электронная книга</option><option value="html">HTML — веб-страница</option><option value="md">Markdown</option><option value="json">JSON</option></select></label></div>
