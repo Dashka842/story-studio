@@ -197,6 +197,6 @@ grant execute on function public.get_workspace_health() to authenticated;
 create extension if not exists pg_cron with schema pg_catalog;
 select cron.schedule(
   'story-studio-scheduled-backups',
-  '17 3 * * *',
+  '17 * * * *',
   $$select public.run_scheduled_workspace_backups();$$
 ) where not exists (select 1 from cron.job where jobname = 'story-studio-scheduled-backups');
