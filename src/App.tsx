@@ -1388,9 +1388,7 @@ function TextEditor({ scenes, comments, onSave, onAddComment, onSetCommentStatus
         <Field label="Название сцены"><input value={title} onChange={event => { setTitle(event.target.value); setDirty(true); }} onBlur={() => { if (dirty && selected) { onSave({ ...selected, title: title.trim() || selected.title, body, format }); setDirty(false); } }}/></Field>
       </div>
       <div className="editor-toolbar editor-tools">
-        <button type="button" onClick={() => insertText("**","**")}>Жирный</button><button type="button" onClick={() => insertText("*","*")}>Курсив</button><button type="button" onClick={() => insertText("
-— ","")}>Реплика</button><button type="button" onClick={() => insertText("# ","")}>Заголовок</button><button type="button" onClick={() => insertText("
-- ","")}>Список</button>
+        <button type="button" onClick={() => insertText("**","**")}>Жирный</button><button type="button" onClick={() => insertText("*","*")}>Курсив</button><button type="button" onClick={() => insertText("\n— ","")}>Реплика</button><button type="button" onClick={() => insertText("# ","")}>Заголовок</button><button type="button" onClick={() => insertText("\n- ","")}>Список</button>
         <Field label="Найти"><input value={findText} onChange={event => setFindText(event.target.value)} placeholder="Фрагмент текста"/></Field>
         <Field label="Заменить на"><input value={replaceText} onChange={event => setReplaceText(event.target.value)} placeholder="Новый текст"/></Field>
         <button type="button" className="secondary-button" disabled={!findText} onClick={replaceAll}>Заменить всё</button>
