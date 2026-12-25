@@ -29,6 +29,8 @@ export type Character = {
   baseCharacterId?: string;
   /** UI-only source record pointer used to edit an override while preserving its canonical identity. */
   sourceRecordId?: string;
+  /** Stable origin ID carried across newly merged canon generations. */
+  originRecordId?: string;
 };
 export type Note = { id: string; title: string; text: string; category: string; storyId: string; kind?: "idea" | "note" };
 export type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -66,11 +68,11 @@ export type EntityFieldTemplate = {
   fields: Array<Pick<CustomEntityField, "id" | "name" | "type" | "options">>;
 };
 export type KnowledgeEntity = {
-  id: string; storyId: string; universeId?: string; /** Canonical entity ID when this record overrides an entity in an alternate universe. */ baseEntityId?: string; /** UI-only pointer to the stored override record. */ sourceRecordId?: string; typeId: string; title: string;
+  id: string; storyId: string; universeId?: string; /** Canonical entity ID when this record overrides an entity in an alternate universe. */ baseEntityId?: string; /** UI-only pointer to the stored override record. */ sourceRecordId?: string; originRecordId?: string; typeId: string; title: string;
   fields: Record<string, unknown>; customFields?: CustomEntityField[]; tags: string[]; createdAt: string; updatedAt: string; archived?: boolean;
 };
 export type Relation = {
-  id: string; storyId: string; universeId?: string; /** Canonical relation ID when this record overrides a relation in an alternate universe. */ baseRelationId?: string; /** UI-only pointer to the stored override record. */ sourceRecordId?: string; hidden?: boolean; fromEntityId: string; toEntityId: string; type: string;
+  id: string; storyId: string; universeId?: string; /** Canonical relation ID when this record overrides a relation in an alternate universe. */ baseRelationId?: string; /** UI-only pointer to the stored override record. */ sourceRecordId?: string; originRecordId?: string; hidden?: boolean; fromEntityId: string; toEntityId: string; type: string;
   direction?: "directed" | "undirected"; description?: string; visibility?: "author" | "reader";
   status?: "active" | "strained" | "ended";
   strength?: number;
@@ -89,7 +91,7 @@ export type UniverseOverride = {
   patch: Record<string, unknown>; conflictStatus?: "clear" | "conflict" | "resolved";
 };
 export type PlotScene = {
-  id: string; storyId: string; universeId?: string; /** Canonical scene this alternate version overrides. */ baseSceneId?: string; title: string; body: string;
+  id: string; storyId: string; universeId?: string; /** Canonical scene this alternate version overrides. */ baseSceneId?: string; originRecordId?: string; title: string; body: string;
   format: "prose" | "script" | "interactive"; order: number; chapter?: string; isEnding?: boolean;
   status: "draft" | "ready" | "archived"; tags: string[]; createdAt: string; updatedAt: string;
 };
@@ -106,7 +108,7 @@ export type StateEffect = {
   value: string | number | boolean;
 };
 export type TimelineEvent = {
-  id: string; storyId: string; universeId?: string; /** Canonical event this alternate version overrides. */ baseEventId?: string; title: string; description?: string;
+  id: string; storyId: string; universeId?: string; /** Canonical event this alternate version overrides. */ baseEventId?: string; originRecordId?: string; title: string; description?: string;
   calendarId?: string; dateValue?: string; datePrecision?: "exact" | "approximate" | "unknown" | "range";
   calendarDate?: { year: number; month: number; day: number }; endCalendarDate?: { year: number; month: number; day: number };
   endDateValue?: string; participantEntityIds: string[]; locationEntityId?: string;
