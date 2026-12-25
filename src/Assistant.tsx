@@ -405,7 +405,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
                     <h3>{labels[key] ?? key}</h3>
                     <div className="assistant-action-change-columns">
                       <div><span>СЕЙЧАС</span><pre>{oldValue === undefined || oldValue === null || oldValue === "" ? (target ? "—" : "Новая запись") : typeof oldValue === "string" ? oldValue : JSON.stringify(oldValue, null, 2)}</pre></div>
-                      <label><span>ПРЕДЛАГАЕТ ИИ</span>{typeof value === "string" ? <textarea rows={Math.min(10,Math.max(3,value.split("\\n").length))} value={value} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : <pre>{JSON.stringify(value, null, 2)}</pre>}</label>
+                      <label><span>ПРЕДЛАГАЕТ ИИ</span>{typeof value === "string" ? <textarea rows={Math.min(10,Math.max(3,value.split("\n").length))} value={value} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : <pre>{JSON.stringify(value, null, 2)}</pre>}</label>
                     </div>
                   </div>;
                 })}
