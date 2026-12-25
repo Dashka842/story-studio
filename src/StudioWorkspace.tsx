@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { CalendarDays, Check, ChevronDown, Circle, Clock3, FileText, GitBranch, Image as ImageIcon, Lightbulb, Map, Network, PanelsTopLeft, Plus, Search, Settings2, Trash2, Users, X } from "lucide-react";
-import type { CSSProperties } from "react";
+import { CalendarDays, Check, Circle, Clock3, GitBranch, Image as ImageIcon, Lightbulb, Map as MapIcon, Network, PanelsTopLeft, Plus, Search, Settings2, Trash2, Users, X } from "lucide-react";
+import type { CSSProperties, Dispatch, SetStateAction } from "react";
 import type { KnowledgeEntity, LayoutPreset, Note, PlotScene, Relation, StudioAsset, StudioData, StudioTask, TimelineEvent } from "./types";
 
 type Props = {
   data: StudioData;
   storyId: string | null;
-  onDataChange: React.Dispatch<React.SetStateAction<StudioData>>;
+  onDataChange: Dispatch<SetStateAction<StudioData>>;
   onStoryChange: (storyId: string) => void;
   onNewNote: () => void;
   onEditNote: (note: Note) => void;
@@ -18,7 +18,7 @@ type GraphNode = { id: string; label: string; kind: string };
 const views: Array<{ id: View; label: string; icon: typeof Network }> = [
   { id: "overview", label: "Обзор", icon: PanelsTopLeft },
   { id: "relations", label: "Отношения", icon: Users },
-  { id: "geography", label: "Карта мира", icon: Map },
+  { id: "geography", label: "Карта мира", icon: MapIcon },
   { id: "plot", label: "Сюжет", icon: GitBranch },
   { id: "timeline", label: "Время", icon: CalendarDays },
   { id: "knowledge", label: "Граф знаний", icon: Network },
@@ -167,7 +167,7 @@ export default function StudioWorkspace({ data, storyId, onDataChange, onStoryCh
         {view === "overview" && <div className="studio-overview">
           <div className="studio-stat-grid"><div><span>Сцены</span><b>{scenes.length}</b><small>{scenes.filter(item => item.status === "ready").length} готовы</small></div><div><span>Слова</span><b>{wordCount.toLocaleString("ru-RU")}</b><small>в сценах книги</small></div><div><span>Персонажи</span><b>{characters.length}</b><small>{entities.length} сущностей мира</small></div><div><span>Задачи</span><b>{doneTasks}/{tasks.length}</b><small>выполнено</small></div></div>
           <div className="studio-progress"><div><b>Готовность сцен</b><strong>{progress}%</strong></div><div className="studio-progress-track"><span style={{ width: `${progress}%` }}/></div></div><div className="studio-activity"><b>Недавняя работа</b>{(data.auditLog ?? []).filter(item => item.storyId === storyId).slice(-5).reverse().map(item => <div key={item.id}><span>{item.summary}</span><small>{new Date(item.createdAt).toLocaleString("ru-RU")}</small></div>)}{!(data.auditLog ?? []).some(item => item.storyId === storyId) && <small>История действий появится здесь по мере работы над книгой.</small>}</div>
-          <div className="studio-overview-grid"><button onClick={() => setView("relations")}><Users/><b>Карта отношений</b><small>Персонажи и связи</small></button><button onClick={() => setView("geography")}><Map/><b>География мира</b><small>Локации и метки</small></button><button onClick={() => setView("plot")}><GitBranch/><b>Карта сюжета</b><small>Сцены и переходы</small></button><button onClick={() => setView("timeline")}><CalendarDays/><b>Хронология</b><small>События во времени</small></button><button onClick={() => setView("knowledge")}><Network/><b>Граф знаний</b><small>Сущности и отношения</small></button><button onClick={() => setView("ideas")}><Lightbulb/><b>Идеи и заметки</b><small>Рабочие материалы</small></button></div>
+          <div className="studio-overview-grid"><button onClick={() => setView("relations")}><Users/><b>Карта отношений</b><small>Персонажи и связи</small></button><button onClick={() => setView("geography")}><MapIcon/><b>География мира</b><small>Локации и метки</small></button><button onClick={() => setView("plot")}><GitBranch/><b>Карта сюжета</b><small>Сцены и переходы</small></button><button onClick={() => setView("timeline")}><CalendarDays/><b>Хронология</b><small>События во времени</small></button><button onClick={() => setView("knowledge")}><Network/><b>Граф знаний</b><small>Сущности и отношения</small></button><button onClick={() => setView("ideas")}><Lightbulb/><b>Идеи и заметки</b><small>Рабочие материалы</small></button></div>
         </div>}
         {(view === "relations" || view === "geography" || view === "plot" || view === "knowledge") && <div className="studio-visual-view">
           <div className="studio-view-heading"><div><h3>{views.find(item => item.id === view)?.label}</h3><p>{view === "relations" ? "Связи персонажей и сущностей." : view === "geography" ? "Расположение локаций на загруженной карте или свободном поле." : view === "plot" ? "Сцены и переходы строятся из сюжетных данных." : "Единый граф сущностей и отношений книги."}</p></div><span>{nodes.length} узлов · {edges.length} связей</span></div>
