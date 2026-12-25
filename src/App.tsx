@@ -163,7 +163,7 @@ export default function App() {
       if (!override) return prev;
       const base = rawRecords.find(record => record.id === override[baseKey]);
       if (!base) return prev;
-      const protectedKeys = new Set(["id", "storyId", "universeId", "sourceRecordId", "baseCharacterId", "baseEntityId", "baseRelationId", "baseSceneId", "baseEventId", "createdAt"]);
+      const protectedKeys = new Set(["id", "storyId", "universeId", "sourceRecordId", "baseCharacterId", "baseEntityId", "baseRelationId", "baseSceneId", "baseEventId", "originRecordId", "createdAt"]);
       const safeFields = fieldNames.filter(field => !protectedKeys.has(field) && Object.prototype.hasOwnProperty.call(base, field));
       if (!safeFields.length) return prev;
       const revision = makeRevision(override, collection, String(override.storyId ?? selectedStory?.id ?? ""), String(override.name ?? override.title ?? override.type ?? "Материал"), "Перед синхронизацией из канона");
@@ -248,14 +248,21 @@ export default function App() {
       const scenes = build((prev.scenes ?? []) as Array<Record<string, any>>, "baseSceneId");
       const events = build((prev.timelineEvents ?? []) as Array<Record<string, any>>, "baseEventId");
       const endpointIds = { ...chars.idMap, ...entities.idMap };
-      const nextRelations = relations.records.map(record => ({ ...record, fromEntityId: endpointIds[String(record.fromEntityId)] ?? record.fromEntityId, toEntityId: endpointIds[String(record.toEntityId)] ?? record.toEntityId }));
+      const remapNestedRefs = (value: any): any => {
+        if (typeof value === "string") return endpointIds[value] ?? value;
+        if (Array.isArray(value)) return value.map(remapNestedRefs);
+        if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, remapNestedRefs(nested)]));
+        return value;
+      };
+      const nextEntities = entities.records.map(record => ({ ...record, fields: remapNestedRefs(record.fields), customFields: remapNestedRefs(record.customFields) }));
+      const nextRelations = relations.records.map(record => ({ ...record, metadata: remapNestedRefs(record.metadata), fromEntityId: endpointIds[String(record.fromEntityId)] ?? record.fromEntityId, toEntityId: endpointIds[String(record.toEntityId)] ?? record.toEntityId }));
       const nextEvents = events.records.map(record => ({ ...record, participantEntityIds: Array.isArray(record.participantEntityIds) ? record.participantEntityIds.map((id: string) => endpointIds[id] ?? id) : [], locationEntityId: typeof record.locationEntityId === "string" ? endpointIds[record.locationEntityId] ?? record.locationEntityId : record.locationEntityId }));
       const sceneIds = scenes.idMap;
       const choices = (prev.choices ?? []).filter(choice => sceneIds[choice.sceneId]).map(choice => ({ ...choice, id: uid(), sceneId: sceneIds[choice.sceneId], targetSceneId: choice.targetSceneId ? sceneIds[choice.targetSceneId] ?? undefined : undefined }));
       const universe: Universe = { id: newId, storyId: selectedStory.id, name: name.trim(), kind: "canon", description: description.trim(), createdAt: now, updatedAt: now, version: 1 };
       const audit = { id: uid(), storyId: selectedStory.id, actor: "author" as const, action: "universe.create-merged-canon", targetType: "universe", targetId: newId, summary: `Создан новый канон из источников: ${sourceNames.join(", ")}. Старый канон сохранён как отдельная версия.`, createdAt: now };
       const checkpoint: MaterialRevision = { id: uid(), storyId: selectedStory.id, universeId: oldCanon.id, collection: "scenes", recordId: oldCanon.id, title: oldCanon.name, snapshot: { universe: oldCanon, sourceUniverseIds, createdAt: now }, createdAt: now, reason: "Контрольная точка перед созданием нового канона", checkpoint: true };
-      return { ...prev, universes: [...(prev.universes ?? []).map(item => item.id === oldCanon.id ? { ...item, kind: "alternate" as const, name: item.name + " · прежний канон", version: item.version + 1, updatedAt: now } : item), universe], stories: prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: newId, updatedAt: "Только что" } : item), characters: chars.records as unknown as typeof prev.characters, entities: entities.records as unknown as NonNullable<typeof prev.entities>, relations: nextRelations as unknown as NonNullable<typeof prev.relations>, scenes: scenes.records as unknown as NonNullable<typeof prev.scenes>, timelineEvents: nextEvents as unknown as NonNullable<typeof prev.timelineEvents>, choices: [...(prev.choices ?? []), ...choices], revisions: [...(prev.revisions ?? []), checkpoint], auditLog: [...(prev.auditLog ?? []), audit] };
+      return { ...prev, universes: [...(prev.universes ?? []).map(item => item.id === oldCanon.id ? { ...item, kind: "alternate" as const, name: item.name + " · прежний канон", version: item.version + 1, updatedAt: now } : item), universe], stories: prev.stories.map(item => item.id === selectedStory.id ? { ...item, activeUniverseId: newId, updatedAt: "Только что" } : item), characters: chars.records as unknown as typeof prev.characters, entities: nextEntities as unknown as NonNullable<typeof prev.entities>, relations: nextRelations as unknown as NonNullable<typeof prev.relations>, scenes: scenes.records as unknown as NonNullable<typeof prev.scenes>, timelineEvents: nextEvents as unknown as NonNullable<typeof prev.timelineEvents>, choices: [...(prev.choices ?? []), ...choices], revisions: [...(prev.revisions ?? []), checkpoint], auditLog: [...(prev.auditLog ?? []), audit] };
     });
   }
 
