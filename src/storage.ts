@@ -38,7 +38,8 @@ export const initialData: StudioData = {
   layouts: [],
   mapLayouts: [],
   automationRules: [],
-  auditLog: []
+  auditLog: [],
+  revisions: []
 };
 
 function asArray<T>(value: unknown): T[] {
@@ -80,7 +81,8 @@ function normalize(value: unknown): StudioData | null {
     layouts: asArray(v.layouts),
     mapLayouts: asArray(v.mapLayouts),
     automationRules: asArray(v.automationRules),
-    auditLog: asArray(v.auditLog)
+    auditLog: asArray(v.auditLog),
+    revisions: asArray(v.revisions)
   } as StudioData;
 }
 
