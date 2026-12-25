@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { BookOpen, Brain, ShieldCheck, Sparkles, Plus, Trash2, Archive, Merge, EyeOff, Check, X, Search, GitBranch, Clock3 } from "lucide-react";
-import type { AIProfile, AISettings, KnowledgeClaim, MemoryEntry, StudioData } from "./types";
+import { BookOpen, Brain, ShieldCheck, Sparkles, Plus, Trash2, Archive, Merge, EyeOff, Check, X, Search, GitBranch, Clock3, RotateCcw } from "lucide-react";
+import type { AIActionProposal, AIProfile, AISettings, KnowledgeClaim, MemoryEntry, StudioData } from "./types";
 import AIContextPanel from "./AIContextPanel";
 import ContinuityDesk from "./ContinuityDesk";
 
@@ -67,6 +67,28 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
     data.notes.filter(item => item.storyId === storyId).map(item => ({ id: item.id, label: `Заметка: ${item.title}` })),
     (data.entities ?? []).filter(item => item.storyId === storyId && (!item.universeId || item.universeId === universeId)).map(item => ({ id: item.id, label: `Энциклопедия: ${item.title}` })),
   ].flat(), [data.characters, data.scenes, data.notes, data.entities, storyId, universeId]);
+
+  function undoAIAction(action: AIActionProposal) {
+    if (action.status !== "approved" || !action.targetCollection) return;
+    if (!confirm("Отменить это действие ИИ?")) return;
+    onDataChange(prev => {
+      const collection = action.targetCollection as "characters" | "notes" | "memories";
+      const records = ((prev[collection] ?? []) as Array<Record<string, unknown>>);
+      let updated = records;
+      if (action.createdRecordId) updated = records.filter(record => record.id !== action.createdRecordId);
+      else if (action.targetId && action.beforeSnapshot) {
+        const current = records.find(record => record.id === action.targetId);
+        if (!current) return prev;
+        if (action.afterSnapshot && !Object.keys(action.afterSnapshot).every(key => JSON.stringify(current[key]) === JSON.stringify(action.afterSnapshot?.[key]))) return prev;
+        updated = records.map(record => record.id === action.targetId ? action.beforeSnapshot! : record);
+      } else return prev;
+      const mutable = { ...prev } as unknown as Record<string, unknown>;
+      mutable[collection] = updated;
+      mutable.aiActionHistory = (prev.aiActionHistory ?? []).map(item => item.id === action.id ? { ...item, status: "undone", reviewedAt: new Date().toISOString() } : item);
+      mutable.auditLog = [...(prev.auditLog ?? []), { id: "audit-" + Date.now(), storyId: action.storyId, actor: "author", action: "ai.action.undo", targetType: collection, targetId: action.targetId ?? action.createdRecordId, summary: "Автор отменил действие ИИ: " + action.summary, createdAt: new Date().toISOString() }];
+      return mutable as unknown as StudioData;
+    });
+  }
 
   function updateSettings(patch: Partial<AISettings>) {
     onDataChange(prev => { const current = prev.aiSettings ?? baseSettings; if (!storyId) return { ...prev, aiSettings: { ...current, ...patch } }; const overrides = current.storyOverrides ?? {}; return { ...prev, aiSettings: { ...current, storyOverrides: { ...overrides, [storyId]: { ...(overrides[storyId] ?? {}), ...patch } } } }; });
@@ -172,7 +194,7 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
       <button className={tab === "actions" ? "active" : ""} onClick={() => setTab("actions")}><Clock3 size={15}/> Действия ИИ</button>
     </div>
 
-    {tab === "actions" && <div className="panel book-panel ai-action-history"><div className="panel-heading"><div><h3>Журнал предложений ИИ</h3><p>Предложения сохраняются отдельно от фактических изменений книги.</p></div></div>{(data.aiActionHistory ?? []).filter(item => !storyId || item.storyId === storyId).slice().reverse().map(item => <article key={item.id} className="ai-action-history-item"><div><b>{item.summary}</b><small>{new Date(item.createdAt).toLocaleString("ru-RU")} · {item.status === "proposed" ? "Ожидает решения" : item.status === "approved" ? "Подтверждено" : item.status === "undone" ? "Отменено" : "Отклонено"}</small><pre>{JSON.stringify(item.args,null,2)}</pre></div></article>)}{!(data.aiActionHistory ?? []).some(item => !storyId || item.storyId === storyId) && <p className="form-hint">Пока ИИ не предлагал изменений.</p>}</div>}
+    {tab === "actions" && <div className="panel book-panel ai-action-history"><div className="panel-heading"><div><h3>Журнал предложений ИИ</h3><p>Предложения сохраняются отдельно от фактических изменений книги.</p></div></div>{(data.aiActionHistory ?? []).filter(item => !storyId || item.storyId === storyId).slice().reverse().map(item => <article key={item.id} className="ai-action-history-item"><div><b>{item.summary}</b><small>{new Date(item.createdAt).toLocaleString("ru-RU")} · {item.status === "proposed" ? "Ожидает решения" : item.status === "approved" ? "Подтверждено" : item.status === "undone" ? "Отменено" : "Отклонено"}</small><pre>{JSON.stringify(item.args,null,2)}</pre>{item.status === "approved" && item.targetCollection && <button className="text-button" onClick={() => undoAIAction(item)}><RotateCcw size={13}/> Отменить действие</button>}</div></article>)}{!(data.aiActionHistory ?? []).some(item => !storyId || item.storyId === storyId) && <p className="form-hint">Пока ИИ не предлагал изменений.</p>}</div>}
     {tab === "continuity" && <ContinuityDesk data={data} storyId={storyId} universeId={universeId} onDataChange={onDataChange}/>}
 
     {tab === "context" && <AIContextPanel data={data} storyId={storyId} universeId={universeId} selectedIds={settings.contextMaterialIds ?? []} onChange={ids => updateSettings({ contextMaterialIds: ids })}/>}
