@@ -85,7 +85,7 @@ function FormattedMessage({ content }: { content: string }) {
   return <div className="message-markdown">{blocks}</div>;
 }
 
-export default function Assistant({ data, onDataChange }: { data: StudioData; onDataChange: (next: StudioData | ((prev: StudioData) => StudioData)) => void }) {
+export default function Assistant({ data, onDataChange, storyId = null }: { data: StudioData; onDataChange: (next: StudioData | ((prev: StudioData) => StudioData)) => void; storyId?: string | null }) {
   const [activeId, setActiveId] = useState(data.chats[0]?.id ?? "");
   const [draft, setDraft] = useState("");
   const [attachedAssetIds, setAttachedAssetIds] = useState<string[]>([]);
@@ -101,10 +101,10 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
   useEffect(() => {
     if (!data.chats.length) {
       const id = `chat-${Date.now()}`;
-      onDataChange(prev => ({ ...prev, chats: [{ id, title: "Новый диалог", storyId: "", updatedAt: new Date().toISOString(), messages: [{ role: "assistant", content: "Привет! Я твой творческий помощник. Создай диалог и выбери книгу, чтобы обсуждать её материалы отдельно." }] }] }));
+      onDataChange(prev => ({ ...prev, chats: [{ id, title: "Новый диалог", storyId: storyId ?? "", updatedAt: new Date().toISOString(), messages: [{ role: "assistant", content: storyId ? "Это отдельный диалог выбранной книги. Я буду учитывать только её материалы." : "Привет! Я твой творческий помощник. Создай диалог и выбери книгу, чтобы обсуждать её материалы отдельно." }] }] }));
       setActiveId(id);
     } else if (!data.chats.some(chat => chat.id === activeId)) setActiveId(data.chats[0].id);
-  }, [data.chats, activeId, onDataChange]);
+  }, [data.chats, activeId, onDataChange, storyId]);
 
   const activeChat = data.chats.find(chat => chat.id === activeId);
   const activeChatStory = data.stories.find(item => item.id === activeChat?.storyId);
@@ -120,7 +120,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
 
   function createChat() {
     const id = `chat-${Date.now()}-${Math.random().toString(36).slice(2,6)}`;
-    onDataChange(prev => ({ ...prev, chats: [{ id, title: "Новый диалог", storyId: "", updatedAt: new Date().toISOString(), messages: [{ role: "assistant", content: "Новый диалог создан. Выбери книгу или оставь общий режим." }] }, ...prev.chats] }));
+    onDataChange(prev => ({ ...prev, chats: [{ id, title: "Новый диалог", storyId: storyId ?? "", updatedAt: new Date().toISOString(), messages: [{ role: "assistant", content: storyId ? "Новый диалог этой книги. Контекст останется внутри её мастерской." : "Новый диалог создан. Выбери книгу или оставь общий режим." }] }, ...prev.chats] }));
     setActiveId(id); setDraft(""); setError("");
   }
 
