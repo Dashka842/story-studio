@@ -287,7 +287,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
               <option value="">Все книги / общий контекст</option>{data.stories.map(story => <option key={story.id} value={story.id}>{story.title}</option>)}
             </select>
             {activeChat?.storyId && <select aria-label="Активная сцена" value={activeChat.activeSceneId ?? ""} onChange={e => activeChat && onDataChange(prev => ({ ...prev, chats: prev.chats.map(chat => chat.id === activeChat.id ? { ...chat, activeSceneId: e.target.value || undefined } : chat) }))}>
-              <option value="">Без активной сцены</option>{(data.scenes ?? []).filter(scene => scene.storyId === activeChat.storyId).map(scene => <option key={scene.id} value={scene.id}>{scene.chapter ? scene.chapter + " · " : ""}{scene.title}</option>)}
+              <option value="">Без активной сцены</option>{(data.scenes ?? []).filter(scene => scene.storyId === activeChat.storyId && (!storyUniverseId || !scene.universeId || scene.universeId === storyUniverseId)).map(scene => <option key={scene.id} value={scene.id}>{scene.chapter ? scene.chapter + " · " : ""}{scene.title}</option>)}
             </select>}
             <button className={`assistant-settings-trigger ${settingsOpen ? "active" : ""}`} onClick={() => setSettingsOpen(value => !value)} aria-expanded={settingsOpen}><Sparkles size={14}/> Настройки ИИ</button>
           </div>
