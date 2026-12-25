@@ -142,7 +142,7 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
     const now = new Date().toISOString();
     const claim: KnowledgeClaim = { id: uid(), storyId, subjectEntityId: claimSubject || undefined, claim: claimText.trim(), truthStatus: claimType,
       sourceDescription: claimSource.trim() || undefined, readerDisclosure: claimDisclosure, createdAt: now, updatedAt: now,
-      universeId: universeId || undefined };
+      universeId: universeId || undefined, deceptionByEntityId: claimDeceiver || undefined, acquiredAt: claimAcquiredAt || undefined, notes: claimNotes.trim() || undefined };
     onDataChange(prev => ({ ...prev, knowledgeClaims: [...(prev.knowledgeClaims ?? []), claim],
       auditLog: [...(prev.auditLog ?? []), audit("ai.knowledge.create", "Добавлено утверждение о знании персонажа", claim.id)] }));
     setClaimText(""); setClaimSource(""); setClaimSubject(""); setClaimDeceiver(""); setClaimAcquiredAt(""); setClaimNotes("");
