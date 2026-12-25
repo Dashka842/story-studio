@@ -217,7 +217,9 @@ export type StudioData = {
   calendars?: CalendarDefinition[];
   timelineEvents?: TimelineEvent[];
   knowledgeClaims?: KnowledgeClaim[];
-  memories?: MemoryEntry[];\n  assets?: StudioAsset[];\n  aiActionHistory?: AIActionProposal[];
+  memories?: MemoryEntry[];
+  assets?: StudioAsset[];
+  aiActionHistory?: AIActionProposal[];
   aiSettings?: AISettings;
   comments?: TextComment[];
   publications?: PublicationSnapshot[];
