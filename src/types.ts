@@ -203,7 +203,7 @@ export type AISettings = {
   mode: "advisor" | "coauthor" | "executor"; profile: string; autoMode: boolean;
   confirmationLevel: "all" | "important" | "critical"; contextMaterialIds: string[];
   includeChatMemory: boolean; protectSpoilers: boolean; profileInstructions?: string; apiEndpoint?: string;
-  temperature?: number; maxOutputTokens?: number; requestTimeoutMs?: number;
+  temperature?: number; maxOutputTokens?: number; requestTimeoutMs?: number; provider?: "auto" | "gemini" | "openai" | "anthropic";
   customProfiles?: AIProfile[]; storyOverrides?: Record<string, Partial<AISettings>>;
   favoriteProfiles?: string[]; preferredAgents?: string[];
   quickCommands?: Array<{ id: string; label: string; prompt: string }>;
