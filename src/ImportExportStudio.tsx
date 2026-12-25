@@ -125,8 +125,16 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
   for(let i=0;i<lines.length;i++){
     const line=lines[i];
     if(isLikelyHeading(line,lines[i-1]??"",lines[i+1]??"")){
-      flush();
       const title=cleanHeading(line);
+      const normalizedTitle=normalizeLookalikeLetters(title.replace(/^#{1,6}\s*/,"").replace(/^\*\*(.*?)\*\*$/,"$1"));
+      const words=normalizedTitle.split(/\s+/);
+      const looksLikeNestedCharacter= current.kind==="characters" && !classifyHeading(title) && words.length>=2 && words.length<=7
+        && words.every((word,index)=>index===0 ? /^[А-ЯЁA-Z][\p{L}\p{M}'’.-]*$/u.test(word) : /^(?:[А-ЯЁA-Z][\p{L}\p{M}'’.-]*|де|ван|фон|дер|да|del|de|van|von)$/u.test(word));
+      if(looksLikeNestedCharacter){
+        current.body.push(normalizedTitle);
+        continue;
+      }
+      flush();
       current={title,body:[],kind:classifyHeading(title)??"notes"};
     } else current.body.push(line);
   }
@@ -216,7 +224,7 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
   const descriptionLine=metadataText.match(/(?:^|\n)\s*(?:описание\s+(?:нашей\s+)?истории|описание\s+книги|аннотация)\s*[:—-]\s*([^\n]+)/i);
   const descriptionSection=sections.find(section=>/^(?:аннотация|описание(?:\s+истории|\s+книги)?)$/i.test(section.title.trim()));
   const storyDescription=(descriptionLine?.[1]??descriptionSection?.body)?.trim();
-  const originalMatch=text.match(/(?:название\s+оригинала|оригинальное\s+произведение)\s*[:—-]\s*([^\n]+)/i);
+  const originalMatch=metadataText.match(/(?:название\s+оригинала|оригинальное\s+произведение)\s*[:—-]\s*([^\n]+)/i);
   if(originalMatch&&!originalWork)originalWork={title:originalMatch[1].trim()};
   const plan:ImportPlan={summary:"Локальный разбор по структуре документа и явным маркерам. Смысл текста не додумывался.",storyTitle:titleMatch?.[1]?.trim().replace(/^[«“”\"]|[»“”\"]$/g,"").trim(),storyDescription,storyGenre:genreMatch?.[1]?.trim(),originalWork,characters,entities,relations:[],scenes,timelineEvents:[],knowledgeClaims:[],notes,warnings:[]};
   if(!sections.some(s=>s.kind!=="notes"))plan.warnings.push("Не найдены узнаваемые структурные заголовки. Исходный текст сохранён без догадок.");
@@ -452,6 +460,16 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         notes:Array.isArray(parsed.notes)?parsed.notes.filter(x=>x&&typeof x.title==="string"&&typeof x.text==="string"):[],
         warnings:Array.isArray(parsed.warnings)?parsed.warnings.map(String):[]
       };
+      const localFallback=parseLocalStructure(sourceText).plan;
+      const usedLocalFallback:string[]=[];
+      if(!plan.characters.length&&localFallback.characters.length){plan.characters=localFallback.characters;usedLocalFallback.push("персонажи");}
+      if(!plan.scenes.length&&localFallback.scenes.length){plan.scenes=localFallback.scenes;usedLocalFallback.push("сцены");}
+      if(!plan.entities.length&&localFallback.entities.length){plan.entities=localFallback.entities;usedLocalFallback.push("сущности");}
+      if(!plan.notes.length&&localFallback.notes.length){plan.notes=localFallback.notes;usedLocalFallback.push("заметки");}
+      if(!plan.originalWork&&localFallback.originalWork)plan.originalWork=localFallback.originalWork;
+      if(!plan.storyTitle)plan.storyTitle=localFallback.storyTitle;
+      if(!plan.storyGenre)plan.storyGenre=localFallback.storyGenre;
+      if(usedLocalFallback.length)plan.warnings.push("ИИ не извлёк часть разделов; сохранены локально распознанные материалы: "+usedLocalFallback.join(", ")+".");
       if(!plan.characters.length&&!plan.entities.length&&!plan.scenes.length&&!plan.notes.length&&!plan.originalWork)throw new Error("ИИ вернул пустой план. Ничего не импортировано.");
       if(!plan.scenes.length)plan.warnings.push("Сцены не извлечены. Подтверждение импорта будет заблокировано.");
       if(!plan.characters.length)plan.warnings.push("Персонажи не извлечены. Проверь исходный файл.");
@@ -669,7 +687,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
           {preview.importPlan.storyDescription && <p><b>Описание:</b> {selectedStory.description || "не заполнено"} → <strong>{preview.importPlan.storyDescription}</strong></p>}
           {preview.importPlan.storyGenre && <p><b>Жанр:</b> {selectedStory.genre || "не указан"} → <strong>{preview.importPlan.storyGenre}</strong></p>}
         </div>}
-        {preview.importPlan && <button className="primary-button" onClick={() => void confirmImport()}><Check size={15}/> Подтвердить добавление и обновление</button>}
+        {preview.importPlan && <><button className="primary-button" disabled={preview.importSource!=="local" && (!preview.importPlan.scenes.length || !preview.importPlan.characters.length)} onClick={() => void confirmImport()}><Check size={15}/> Подтвердить добавление и обновление</button>{preview.importSource!=="local" && (!preview.importPlan.scenes.length || !preview.importPlan.characters.length) && <p className="publishing-warning">Подтверждение недоступно: ИИ не извлёк {(!preview.importPlan.scenes.length && !preview.importPlan.characters.length)?"сцены и персонажей":!preview.importPlan.scenes.length?"сцены":"персонажей"}. Сначала повтори разбор или сохрани исходник отдельно.</p>}</>}
       </div>}
     </div>}
     {storyRevisions.length>0&&<div className="publishing-panel"><div className="publishing-panel-title"><div><b>История изменений книги</b><p>{storyRevisions.length} сохранённых ревизий · перед обновлениями сохраняется прежнее содержимое.</p></div></div><div className="publication-list">{storyRevisions.slice(0,12).map(revision=><article key={revision.id}><div><b>{revision.title}</b><small>{revision.collection==="characters"?"Персонаж":revision.collection==="entities"?"Сущность":"Сцена"} · {new Date(revision.createdAt).toLocaleString("ru-RU")} · {revision.reason??"Сохранённая версия"}</small></div><div className="publication-actions"><button onClick={()=>{const current=(data[revision.collection]??[] as any[]).find((item:any)=>item.id===revision.recordId);if(!current){setError("Запись для восстановления не найдена. Возможно, она была удалена.");return;}const now=new Date().toISOString();const backup={id:uid(),storyId:targetStory,universeId:revision.universeId,collection:revision.collection,recordId:revision.recordId,title:revision.title,snapshot:{...current} as Record<string,unknown>,createdAt:now,reason:"Перед восстановлением предыдущей версии"};onDataChange(prev=>({...prev,[revision.collection]:(prev[revision.collection]??[]).map((item:any)=>item.id===revision.recordId?{...revision.snapshot,id:item.id,storyId:item.storyId,updatedAt:now}:item),revisions:[...(prev.revisions??[]),backup]}));setError("");}}>Восстановить эту версию</button></div></article>)}</div></div>}
