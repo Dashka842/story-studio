@@ -11,7 +11,7 @@ export function collectContextMaterials(data: StudioData, storyId: string, unive
     ...(data.scenes ?? []).filter(x => x.storyId === storyId && inUniverse(x)).map(x => ({ id:x.id,type:"Сцена",title:x.title,text:[x.chapter,x.body,x.tags.join(" ")].filter(Boolean).join(" ") })),
     ...(data.timelineEvents ?? []).filter(x => x.storyId === storyId && inUniverse(x)).map(x => ({ id:x.id,type:"Событие",title:x.title,text:[x.description,x.dateValue].filter(Boolean).join(" ") })),
     ...(data.relations ?? []).filter(x => x.storyId === storyId && inUniverse(x)).map(x => ({ id:x.id,type:"Связь",title:x.type,text:[x.description,x.notes,x.fromEntityId,x.toEntityId].filter(Boolean).join(" ") })),
-    ...(data.memories ?? []).filter(x => x.storyId === storyId && !x.archivedAt).map(x => ({ id:x.id,type:"Память",title:x.kind,text:x.content })),
+    ...(data.memories ?? []).filter(x => x.storyId === storyId && x.status === "confirmed" && !x.excludedFromContext && !x.archivedAt && x.kind !== "chatMemory").map(x => ({ id:x.id,type:"Память",title:x.kind,text:x.content })),
   ];
 }
 
