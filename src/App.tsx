@@ -758,7 +758,7 @@ function StatCard({ icon: Icon, label, value, tint }: { icon: typeof BookOpen; l
 
 function Stories({ stories, onNew, onEdit }: { stories: Story[]; onNew: () => void; onEdit: (s: Story) => void }) {
   return <><PageHeading eyebrow="БИБЛИОТЕКА ПРОЕКТОВ" title="Мои истории" description="Все твои книги, новеллы и творческие задумки." action={<button className="primary-button" onClick={onNew}><Plus size={16}/> Новая история</button>}/>
-    {stories.length ? <div className="story-grid">{stories.map((s,i)=><button className="story-card" key={s.id} onClick={()=>onEdit(s)}><div className={`story-card-art art-${i%3}`}><BookOpen size={32}/><span>{s.genre}</span></div><div className="story-card-body"><div className="card-topline"><span className={`status-pill ${s.status==="Идея"?"idea":s.status==="Завершена"?"done":""}`}>{s.status}</span><MoreHorizontal size={17}/></div><h3>{s.title}</h3><p>{s.description}</p><div className="card-footer"><span><Clock3 size={12}/> {s.updatedAt}</span><ArrowUpRight size={15}/></div></div></button>)}</div> : <EmptyState title="Ничего не найдено" text="Попробуй изменить поисковый запрос или создай новую историю."/>}
+    {stories.length ? <div className="story-grid">{stories.map((s,i)=><button className="story-card" key={s.id} onClick={()=>onEdit(s)}><div className={`story-card-art art-${i%3}`} style={s.coverImage ? { backgroundImage: `linear-gradient(180deg,transparent 45%,rgba(0,0,0,.72)),url(${s.coverImage})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>{!s.coverImage && <BookOpen size={32}/>}<span>{s.genre}</span></div><div className="story-card-body"><div className="card-topline"><span className={`status-pill ${s.status==="Идея"?"idea":s.status==="Завершена"?"done":""}`}>{s.status}</span><MoreHorizontal size={17}/></div><h3>{s.title}</h3><p>{s.description}</p><div className="card-footer"><span><Clock3 size={12}/> {s.updatedAt}</span><ArrowUpRight size={15}/></div></div></button>)}</div> : <EmptyState title="Ничего не найдено" text="Попробуй изменить поисковый запрос или создай новую историю."/>}
   </>;
 }
 
@@ -784,7 +784,7 @@ function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStat
       <button className="secondary-button" onClick={onEditStory}><Settings size={15}/> Настройки книги</button>
     </div>
     <div className="book-hero">
-      <div className="book-cover"><BookOpen size={38}/><span>STORY<br/>STUDIO</span></div>
+      <div className="book-cover" style={story.coverImage ? { backgroundImage: `linear-gradient(180deg,transparent 45%,rgba(0,0,0,.68)),url(${story.coverImage})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>{!story.coverImage && <><BookOpen size={38}/><span>STORY<br/>STUDIO</span></>}</div>
       <div className="book-hero-copy">
         <div className="eyebrow">МАСТЕРСКАЯ КНИГИ</div>
         <h1>{story.title}</h1>
@@ -830,7 +830,7 @@ function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStat
     </>}
     {tab === "characters" && <section className="book-tab-content">
       <div className="section-title-row"><div><h2>Персонажи книги</h2><p>В этой подборке только герои выбранной истории.</p></div><button className="primary-button" onClick={onNewCharacter}><Plus size={15}/> Новый персонаж</button></div>
-      {characters.length ? <div className="character-grid">{characters.map((item,index) => <button className="character-card" key={item.id} onClick={() => onEditCharacter(item)}><div className={`character-monogram mono-${index%4}`}>{item.name.split(" ").map(part => part[0]).slice(0,2).join("")}</div><div className="character-body"><span className="character-role">{item.role || "Роль не указана"}</span><h3>{item.name}</h3><p>{item.traits || item.notes || "Карточка персонажа пока не заполнена."}</p></div><ArrowUpRight className="character-arrow" size={16}/></button>)}</div> : <EmptyState title="В этой книге пока нет персонажей" text="Добавь первого героя — он появится только в этой истории."/>}
+      {characters.length ? <div className="character-grid">{characters.map((item,index) => <button className="character-card" key={item.id} onClick={() => onEditCharacter(item)}><div className={`character-monogram mono-${index%4}`} style={item.avatarImage ? { backgroundImage: `url(${item.avatarImage})`, backgroundSize: "cover", backgroundPosition: "center", color: "transparent" } : undefined}>{item.avatarImage ? null : item.name.split(" ").map(part => part[0]).slice(0,2).join("")}</div><div className="character-body"><span className="character-role">{item.role || "Роль не указана"}</span><h3>{item.name}</h3><p>{item.traits || item.notes || "Карточка персонажа пока не заполнена."}</p></div><ArrowUpRight className="character-arrow" size={16}/></button>)}</div> : <EmptyState title="В этой книге пока нет персонажей" text="Добавь первого героя — он появится только в этой истории."/>}
     </section>}
     {tab === "notes" && <section className="book-tab-content">
       <div className="section-title-row"><div><h2>Заметки и идеи</h2><p>Материалы, привязанные к этой книге.</p></div><button className="primary-button" onClick={onNewNote}><Plus size={15}/> Новая заметка</button></div>
@@ -851,7 +851,7 @@ function BookWorkspace({ story, activeUniverseId, onSelectUniverse, universeStat
     {tab === "world" && <section className="book-tab-content">
       <div className="section-title-row"><div><h2>Энциклопедия мира</h2><p>Локации, организации, предметы и пользовательские типы материалов.</p></div><div className="section-actions"><button className="secondary-button" onClick={() => { const name = window.prompt("Название нового типа материала"); if (name?.trim()) onCreateEntityType(name.trim()); }}>Создать тип</button><button className="primary-button" onClick={onNewEntity}><Plus size={15}/> Новый материал</button></div></div>
       <div className="world-type-strip"><button className={typeFilter === "all" ? "active" : ""} onClick={() => setTypeFilter("all")}><span>Все материалы</span><small>{entities.length}</small></button>{[...WORLD_ENTITY_TYPES, ...entityTypes.map(type => ({ id: type.id, label: type.name }))].map(type => <button className={typeFilter === type.id ? "active" : ""} key={type.id} onClick={() => setTypeFilter(type.id)}><span>{type.label}</span><small>{entities.filter(entity => entity.typeId === type.id).length}</small></button>)}</div>
-      {visibleEntities.length ? <div className="world-entity-grid">{visibleEntities.map(entity => <button className="world-entity-card" key={entity.id} onClick={() => onEditEntity(entity)}><div className="world-entity-kind">{WORLD_ENTITY_TYPES.find(type => type.id === entity.typeId)?.label ?? entityTypes.find(type => type.id === entity.typeId)?.name ?? "Пользовательский тип"}</div><h3>{entity.title}</h3><p>{typeof entity.fields.description === "string" ? entity.fields.description : "Описание пока не добавлено."}</p>{entity.tags.length > 0 && <div className="world-entity-tags">{entity.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}<span className="world-entity-open">Открыть карточку <ArrowUpRight size={13}/></span></button>)}</div> : <EmptyState title={entities.length ? "В этой категории пока пусто" : "Энциклопедия пока пуста"} text={entities.length ? "Выбери другую категорию или добавь новый материал." : "Добавь первую локацию, организацию, предмет или событие — и собери собственную базу знаний."}/>}
+      {visibleEntities.length ? <div className="world-entity-grid">{visibleEntities.map(entity => <button className="world-entity-card" key={entity.id} onClick={() => onEditEntity(entity)}>{entity.imageDataUrl && <div className="world-entity-image" style={{ backgroundImage: `url(${entity.imageDataUrl})` }}/>}<div className="world-entity-kind">{WORLD_ENTITY_TYPES.find(type => type.id === entity.typeId)?.label ?? entityTypes.find(type => type.id === entity.typeId)?.name ?? "Пользовательский тип"}</div><h3>{entity.title}</h3><p>{typeof entity.fields.description === "string" ? entity.fields.description : "Описание пока не добавлено."}</p>{entity.tags.length > 0 && <div className="world-entity-tags">{entity.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}<span className="world-entity-open">Открыть карточку <ArrowUpRight size={13}/></span></button>)}</div> : <EmptyState title={entities.length ? "В этой категории пока пусто" : "Энциклопедия пока пуста"} text={entities.length ? "Выбери другую категорию или добавь новый материал." : "Добавь первую локацию, организацию, предмет или событие — и собери собственную базу знаний."}/>}
     </section>}
   </section>;
 }
@@ -1193,7 +1193,7 @@ function RelationshipMap({ storyId, characters, entities, relations, layout, onS
 
 function Characters({ characters, stories, onNew, onEdit }: { characters: Character[]; stories: Story[]; onNew: () => void; onEdit: (c: Character) => void }) {
   return <><PageHeading eyebrow="БАЗА ПЕРСОНАЖЕЙ" title="Персонажи" description="Создавай многогранных героев, раскрывай их мотивы и связывай с историями." action={<button className="primary-button" onClick={onNew}><Plus size={16}/> Новый персонаж</button>}/>
-    {characters.length ? <div className="character-grid">{characters.map((c,i)=><button className="character-card" key={c.id} onClick={()=>onEdit(c)}><div className={`character-monogram mono-${i%4}`}>{c.name.split(" ").map(x=>x[0]).slice(0,2).join("")}</div><div className="character-body"><span className="character-role">{c.role}</span><h3>{c.name}</h3><p>{c.traits || "Черты характера пока не заполнены"}</p>{(c.biography || c.notes) && <p className="character-bio-preview">{c.biography || c.notes}</p>}<div className="character-story"><BookOpen size={12}/>{stories.find(s=>s.id===c.storyId)?.title ?? "Без привязки к истории"}</div></div><ArrowUpRight className="character-arrow" size={16}/></button>)}</div> : <EmptyState title="Пока нет персонажей" text="Добавь первого героя и начни собирать его биографию, характер и секреты."/>}
+    {characters.length ? <div className="character-grid">{characters.map((c,i)=><button className="character-card" key={c.id} onClick={()=>onEdit(c)}><div className={`character-monogram mono-${i%4}`} style={c.avatarImage ? { backgroundImage: `url(${c.avatarImage})`, backgroundSize: "cover", backgroundPosition: "center", color: "transparent" } : undefined}>{c.avatarImage ? null : c.name.split(" ").map(x=>x[0]).slice(0,2).join("")}</div><div className="character-body"><span className="character-role">{c.role}</span><h3>{c.name}</h3><p>{c.traits || "Черты характера пока не заполнены"}</p>{(c.biography || c.notes) && <p className="character-bio-preview">{c.biography || c.notes}</p>}<div className="character-story"><BookOpen size={12}/>{stories.find(s=>s.id===c.storyId)?.title ?? "Без привязки к истории"}</div></div><ArrowUpRight className="character-arrow" size={16}/></button>)}</div> : <EmptyState title="Пока нет персонажей" text="Добавь первого героя и начни собирать его биографию, характер и секреты."/>}
   </>;
 }
 
@@ -1222,6 +1222,47 @@ function SettingsPage({ onExport, onImport, onReset }: { onExport: () => void; o
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><div className="modal"><div className="modal-header"><h2>{title}</h2><button className="icon-button" onClick={onClose}><X size={18}/></button></div>{children}</div></div>;
+}
+
+
+async function compressImageFile(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("Выбери файл изображения.");
+  if (file.size > 20 * 1024 * 1024) throw new Error("Размер исходного изображения не должен превышать 20 МБ.");
+  const source = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Не удалось прочитать изображение."));
+    reader.onload = () => {
+      const image = new window.Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("Файл изображения повреждён или не поддерживается."));
+      image.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+  const scale = Math.min(1, 1400 / Math.max(source.naturalWidth, source.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(source.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(source.naturalHeight * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Не удалось обработать изображение.");
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.82);
+}
+
+function ImageField({ label, value, onChange, shape = "wide", hint }: { label: string; value: string; onChange: (value: string) => void; shape?: "cover" | "avatar" | "wide"; hint?: string }) {
+  const [error, setError] = useState("");
+  return <div className="image-field">
+    <span className="image-field-label">{label}</span>
+    <div className={`image-field-content image-field-${shape}`}>
+      <div className="image-field-preview" style={value ? { backgroundImage: `url(${value})` } : undefined}>{!value && <Image size={24}/>}</div>
+      <div className="image-field-actions">
+        <label className="secondary-button image-upload-button"><Plus size={14}/>{value ? "Заменить" : "Загрузить"}<input type="file" accept="image/*" onChange={async event => { const file = event.target.files?.[0]; if (!file) return; setError(""); try { onChange(await compressImageFile(file)); } catch (reason) { setError(reason instanceof Error ? reason.message : "Не удалось загрузить изображение."); } finally { event.currentTarget.value = ""; } }}/></label>
+        {value && <button type="button" className="text-button danger-button" onClick={() => onChange("")}>Удалить</button>}
+        {hint && <small>{hint}</small>}
+        {error && <small className="image-field-error">{error}</small>}
+      </div>
+    </div>
+  </div>;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -1633,6 +1674,7 @@ function WorldEntityForm({ initial, storyId, activeUniverseId, canonUniverseId, 
   const [title, setTitle] = useState(initial.title);
   const [typeId, setTypeId] = useState(initial.typeId || "location");
   const [description, setDescription] = useState(typeof initial.fields.description === "string" ? initial.fields.description : "");
+  const [imageDataUrl, setImageDataUrl] = useState(initial.imageDataUrl ?? "");
   const [tags, setTags] = useState(initial.tags.join(", "));
   const [customFields, setCustomFields] = useState<NonNullable<KnowledgeEntity["customFields"]>>(initial.customFields ?? []);
   const [templateName, setTemplateName] = useState("");
@@ -1654,8 +1696,9 @@ function WorldEntityForm({ initial, storyId, activeUniverseId, canonUniverseId, 
   return <form className="form-body" onSubmit={event => {
     event.preventDefault();
     if (!title.trim()) return;
-    onSave({ storyId, universeId: isAlternateUniverse && scope === "local" ? activeUniverseId : (canonUniverseId || undefined), baseEntityId: isAlternateUniverse && scope === "local" ? (initial.baseEntityId ?? (initial.id && initial.universeId !== activeUniverseId ? initial.id : undefined)) : undefined, typeId, title: title.trim(), fields: { ...initial.fields, description }, customFields: customFields.filter(field => field.name.trim()).map(field => ({ ...field, name: field.name.trim() })), tags: tags.split(",").map(tag => tag.trim()).filter(Boolean) });
+    onSave({ storyId, universeId: isAlternateUniverse && scope === "local" ? activeUniverseId : (canonUniverseId || undefined), baseEntityId: isAlternateUniverse && scope === "local" ? (initial.baseEntityId ?? (initial.id && initial.universeId !== activeUniverseId ? initial.id : undefined)) : undefined, typeId, title: title.trim(), imageDataUrl: imageDataUrl || undefined, fields: { ...initial.fields, description }, customFields: customFields.filter(field => field.name.trim()).map(field => ({ ...field, name: field.name.trim() })), tags: tags.split(",").map(tag => tag.trim()).filter(Boolean) });
   }}>
+    <ImageField label="Иллюстрация материала" value={imageDataUrl} onChange={setImageDataUrl} shape="wide" hint="Изображение локации, предмета, организации или другого элемента мира."/>
     <Field label="Название"><input autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Например, Серебряный порт" required/></Field>
     {isAlternateUniverse && <Field label="Где существует материал"><select value={scope} onChange={event => setScope(event.target.value as "shared" | "local")}><option value="shared">Общий — канон и все альтернативы</option><option value="local">Только эта альтернатива: {activeUniverseName}</option></select><small className="field-hint">{scope === "shared" ? "Изменения будут видны во всех вселенных." : "Будет создана отдельная версия. Каноническая карточка останется без изменений."}</small></Field>}
     <Field label="Тип материала"><select value={typeId} onChange={event => setTypeId(event.target.value)}>{entityTypes.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}</select></Field>
@@ -1692,7 +1735,9 @@ function WorldEntityForm({ initial, storyId, activeUniverseId, canonUniverseId, 
 function StoryForm({ initial, onSave, onCancel, onDelete }: { initial: Story|null; onSave: (v: Omit<Story,"id"|"updatedAt">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
   const [title,setTitle]=useState(initial?.title??""); const [genre,setGenre]=useState(initial?.genre??""); const [status,setStatus]=useState<Story["status"]>(initial?.status??"Идея"); const [description,setDescription]=useState(initial?.description??"");
   const [timeModel,setTimeModel]=useState<NonNullable<Story["timeModel"]> | "">(initial?.timeModel ?? "");
-  return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),genre,status,description,timeModel:timeModel || undefined});}} className="form-body">
+  const [coverImage,setCoverImage]=useState(initial?.coverImage ?? "");
+  return <form onSubmit={e=>{e.preventDefault();if(title.trim())onSave({title:title.trim(),genre,status,description,timeModel:timeModel || undefined,coverImage:coverImage || undefined});}} className="form-body">
+    <ImageField label="Обложка книги" value={coverImage} onChange={setCoverImage} shape="cover" hint="Загрузи изображение с устройства. Оно появится на карточке книги и в её мастерской."/>
     <Field label="Название истории"><input autoFocus value={title} onChange={e=>setTitle(e.target.value)} placeholder="Например, Вторая жизнь злодейки" required/></Field>
     <Field label="Жанр"><input value={genre} onChange={e=>setGenre(e.target.value)} placeholder="Романтическое фэнтези"/></Field>
     <Field label="Статус"><select value={status} onChange={e=>setStatus(e.target.value as Story["status"])}><option>Идея</option><option>В разработке</option><option>Завершена</option></select></Field>
@@ -1716,14 +1761,16 @@ function CharacterForm({ initial, stories, activeUniverseId, canonUniverseId, ac
   const [goals,setGoals]=useState(initial?.goals??"");
   const [fears,setFears]=useState(initial?.fears??"");
   const [secrets,setSecrets]=useState(initial?.secrets??"");
+  const [avatarImage,setAvatarImage]=useState(initial?.avatarImage ?? "");
   return <form onSubmit={e=>{e.preventDefault();if(name.trim())onSave({
     name:name.trim(),role,storyId,traits,
     notes:biography,
-    appearance,biography,goals,fears,secrets,
+    appearance,biography,goals,fears,secrets,avatarImage: avatarImage || undefined,
     universeId: isAlternateUniverse && scope === "local" ? activeUniverseId : (canonUniverseId || undefined),
     baseCharacterId: isAlternateUniverse && scope === "local" ? (initial?.baseCharacterId ?? (initial?.id && initial.universeId !== activeUniverseId ? initial.id : undefined)) : undefined
   });}} className="form-body character-form">
     <div className="character-form-intro">Заполни только то, что уже известно. Остальные детали можно добавить позже.</div>
+    <ImageField label="Портрет персонажа" value={avatarImage} onChange={setAvatarImage} shape="avatar" hint="Портрет будет виден в карточке, списках персонажей и связях."/>
     <Field label="Имя персонажа"><input autoFocus value={name} onChange={e=>setName(e.target.value)} placeholder="Имя и фамилия" required/></Field>
     <Field label="Роль в истории"><input value={role} onChange={e=>setRole(e.target.value)} placeholder="Главная героиня, антагонист..."/></Field>
     <Field label="История"><select value={storyId} onChange={e=>setStoryId(e.target.value)}><option value="">Без привязки</option>{stories.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></Field>
