@@ -128,10 +128,10 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
       notes.push({title:section.title,text:body,category:"Локации — исходное описание"});
     } else if(section.kind==="entities"){
       const entityType=/^(организации|organizations?)/i.test(section.title)?"Организация":/^(предметы|артефакты|объекты|items?|artifacts?)/i.test(section.title)?"Предмет":"Правило мира";
-      for(const row of body.split("\\n")){
-        const value=row.trim().replace(/^[-*•▪️\\d.)\\s]+/,"");
+      for(const row of body.split("\n")){
+        const value=row.trim().replace(/^[-*•▪️\d.)\s]+/,"");
         if(!value)continue;
-        const match=value.match(/^([^—–:|]{2,100})\\s*(?:[—–:|]\\s*)(.+)$/);
+        const match=value.match(/^([^—–:|]{2,100})\s*(?:[—–:|]\s*)(.+)$/);
         entities.push({type:entityType,title:(match?.[1]??value).trim(),description:match?.[2]?.trim()??""});
       }
       notes.push({title:section.title,text:body,category:"Сущности — исходное описание"});
