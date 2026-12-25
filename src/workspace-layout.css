@@ -126,7 +126,7 @@ body.resizing-sidebar *{cursor:col-resize!important;user-select:none!important}
 .app-shell .content{min-width:0}
 @media(max-width:760px){
  .app-shell .sidebar{width:min(86vw,310px)!important;min-width:0!important}
- .app-shell .sidebar-resize-handle,.app-shell .desktop-nav-toggle{display:none!important}
+ .app-shell .sidebar-resize-handle{display:none!important}
  .app-shell.layout-sidebar-collapsed .main-area,.app-shell.layout-side-right.layout-sidebar-collapsed .main-area{margin:0!important}
  .app-shell .search-box{max-width:48vw;min-width:0;flex:0 1 48vw}
  .global-search-results{position:fixed;top:62px;left:10px;right:10px;width:auto}
