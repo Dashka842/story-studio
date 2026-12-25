@@ -1,6 +1,6 @@
 const ALLOWED_ORIGIN = "https://dashka842.github.io";
 const GEMINI_MODEL = "gemini-3.8-flash";
-const MAX_BODY_BYTES = 1_000_000;
+const MAX_BODY_BYTES = 2_500_000;
 
 function corsHeaders(origin) {
   return {
@@ -31,12 +31,19 @@ export default {
       if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return json({ error: "Request is too large." }, 413, origin);
       const input = JSON.parse(raw);
       if (!Array.isArray(input.messages) || !input.messages.length || !input.studioContext) return json({ error: "Invalid chat payload." }, 400, origin);
-      const messages = input.messages.slice(-16).map(message => ({
+      const attachments = Array.isArray(input.studioContext.attachments) ? input.studioContext.attachments.slice(0, 6) : [];
+      const imageParts = attachments.filter(item => typeof item.dataUrl === "string" && /^data:image\/(png|jpeg|webp);base64,/i.test(item.dataUrl)).slice(0, 2).map(item => {
+        const match = item.dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/i);
+        return match ? { inlineData: { mimeType: match[1], data: match[2] } } : null;
+      }).filter(Boolean);
+      const attachmentText = attachments.filter(item => typeof item.textContent === "string").map(item => "\n\n[Файл: " + String(item.name || "материал").slice(0,120) + "]\n" + item.textContent.slice(0,20000)).join("").slice(0,80000);
+      const safeContext = { ...input.studioContext, attachments: attachments.map(item => ({ id: item.id, name: item.name, mimeType: item.mimeType, textContent: item.textContent?.slice(0,20000) })) };
+      const messages = input.messages.slice(-16).map((message, index, list) => ({
         role: message?.role === "assistant" ? "model" : "user",
-        parts: [{ text: String(message?.content || "").slice(0, 20000) }],
+        parts: [{ text: String(message?.content || "").slice(0, 20000) + (index === list.length - 1 ? attachmentText : "") }, ...(index === list.length - 1 && message?.role !== "assistant" ? imageParts : [])],
       }));
-      const context = JSON.stringify(input.studioContext).slice(0, 180000);
-      const requestedActions = Array.isArray(input.studioContext.allowedActions) ? input.studioContext.allowedActions.filter(name => ["propose_memory", "create_character", "update_character", "create_note", "update_note"].includes(name)) : [];
+      const context = JSON.stringify(safeContext).slice(0, 180000);
+      const requestedActions = Array.isArray(input.studioContext.allowedActions) ? input.studioContext.allowedActions.filter(name => ["propose_memory", "create_character", "update_character", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"].includes(name)) : [];
       const generation = input.studioContext.generation && typeof input.studioContext.generation === "object" ? input.studioContext.generation : {};
       const temperature = Math.max(0, Math.min(1.5, Number(generation.temperature ?? 0.75)));
       const maxOutputTokens = Math.max(256, Math.min(8192, Math.round(Number(generation.maxOutputTokens ?? 4096))));
@@ -44,7 +51,7 @@ export default {
 Режим работы: ${String(input.studioContext.mode || "coauthor")}. Профиль: ${String(input.studioContext.profile || "literary-editor")}. Дополнительные инструкции: ${String(input.studioContext.profileInstructions || "нет")}.
 Контекст книги и материалы (JSON): ${context}
 Правила: отвечай на языке автора; используй контекст книги и не выдумывай факты о её каноне; явно отделяй факты от гипотез и предложений; соблюдай знания персонажей; не раскрывай читателю факты с readerDisclosure="hidden"; не используй исключённую память.
-В режиме advisor только анализируй и рекомендуй, action всегда null. В режиме coauthor предлагай варианты и черновики, action обычно null. В режиме executor можешь предложить только безопасное действие из разрешённого автором списка: ${requestedActions.join(", ") || "нет разрешённых действий"}. Не удаляй данные, не меняй канон, не выполняй массовые действия.
+В режиме advisor только анализируй и рекомендуй, action всегда null. В режиме coauthor предлагай варианты и черновики, action обычно null. В режиме executor можешь предложить только безопасное действие из разрешённого автором списка: ${requestedActions.join(", ") || "нет разрешённых действий"}. Не удаляй данные, не выполняй массовые действия. Изменения канона и альтернатив предлагай только как отдельные черновики/сцены и никогда не переноси их в канон автоматически. Для создания/изменения сцен используй create_scene или update_scene (title, body, format, chapter, status, tags; для обновления обязательно id). Для событий времени используй create_timeline_event или update_timeline_event (title, description, dateValue, datePrecision, endDateValue; для обновления обязательно id).
 Верни строго один JSON-объект без Markdown: {"reply":"текст ответа","action":null}. Если нужно предложить безопасное действие, action должен иметь вид {"name":"propose_memory","args":{"content":"...","kind":"workingHypothesis","sourceDescription":"..."}}, или одно из разрешённых действий с корректными полями. Никогда не утверждай, что действие уже выполнено: оно лишь ожидает подтверждения автора.`;
       const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
         method: "POST",

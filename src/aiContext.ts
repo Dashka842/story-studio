@@ -16,6 +16,7 @@ export function collectContextMaterials(data: StudioData, storyId: string, unive
     ...(data.timelineEvents ?? []).filter(x => x.storyId === storyId && inUniverse(x) && !inheritedOverride(x, (data.timelineEvents ?? []).map(item => ({ universeId: item.universeId, baseId: item.baseEventId })))).map(x => ({ id:x.id,type:"Событие",title:x.title,text:[x.description,x.dateValue].filter(Boolean).join(" ") })),
     ...(data.relations ?? []).filter(x => x.storyId === storyId && inUniverse(x) && !inheritedOverride(x, (data.relations ?? []).map(item => ({ universeId: item.universeId, baseId: item.baseRelationId })))).map(x => ({ id:x.id,type:"Связь",title:x.type,text:[x.description,x.notes,x.fromEntityId,x.toEntityId].filter(Boolean).join(" ") })),
     ...(data.memories ?? []).filter(x => x.storyId === storyId && x.status === "confirmed" && !x.excludedFromContext && !x.archivedAt && x.kind !== "chatMemory" && inUniverse(x)).map(x => ({ id:x.id,type:"Память",title:x.kind,text:x.content })),
+    ...(data.assets ?? []).filter(x => x.storyId === storyId && !x.dataUrl).map(x => ({ id:x.id,type:"Файл",title:x.name,text:[x.description,x.textContent].filter(Boolean).join(" ") })),
   ];
 }
 

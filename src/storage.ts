@@ -1,7 +1,7 @@
 import type { StudioData } from "./types";
 
 const KEY = "story-studio-data-v1";
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export const initialData: StudioData = {
   schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -30,6 +30,8 @@ export const initialData: StudioData = {
   timelineEvents: [],
   knowledgeClaims: [],
   memories: [],
+  assets: [],
+  aiActionHistory: [],
   aiSettings: { mode: "coauthor", profile: "literary-editor", autoMode: true, confirmationLevel: "important", contextMaterialIds: [], includeChatMemory: true, protectSpoilers: true },
   comments: [],
   publications: [],
@@ -74,6 +76,8 @@ function normalize(value: unknown): StudioData | null {
     timelineEvents: asArray(v.timelineEvents),
     knowledgeClaims: asArray(v.knowledgeClaims),
     memories: asArray(v.memories),
+    assets: asArray(v.assets),
+    aiActionHistory: asArray(v.aiActionHistory),
     aiSettings: v.aiSettings && typeof v.aiSettings === "object" ? v.aiSettings as StudioData["aiSettings"] : initialData.aiSettings,
     comments: asArray(v.comments),
     publications: asArray(v.publications),
