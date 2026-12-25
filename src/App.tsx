@@ -711,6 +711,60 @@ export default function App() {
     closeModal();
   }
 
+  function clearBookData(id: string, removeBook = false) {
+    const action = removeBook ? "безвозвратно удалить книгу вместе со всеми её материалами" : "полностью очистить книгу, сохранив саму книгу";
+    const book = data.stories.find(item => item.id === id);
+    if (!book || !confirm(`Точно ${action} «${book.title}»? Это действие нельзя отменить. Перед продолжением скачай резервную копию в разделе «Экспорт и backup».`)) return;
+    setData(prev => {
+      const sceneIds = new Set((prev.scenes ?? []).filter(item => item.storyId === id).map(item => item.id));
+      const betaIds = new Set((prev.betaTests ?? []).filter(item => item.storyId === id).map(item => item.id));
+      const universeIds = new Set((prev.universes ?? []).filter(item => item.storyId === id).map(item => item.id));
+      const keepStory = <T extends { storyId?: string }>(items?: T[]) => (items ?? []).filter(item => item.storyId !== id);
+      return {
+        ...prev,
+        stories: removeBook ? prev.stories.filter(item => item.id !== id) : prev.stories,
+        characters: keepStory(prev.characters),
+        notes: keepStory(prev.notes),
+        tasks: keepStory(prev.tasks),
+        chats: keepStory(prev.chats),
+        entityTypes: keepStory(prev.entityTypes),
+        entities: keepStory(prev.entities),
+        entityFieldTemplates: keepStory(prev.entityFieldTemplates),
+        relations: keepStory(prev.relations),
+        universes: keepStory(prev.universes),
+        universeOverrides: (prev.universeOverrides ?? []).filter(item => !universeIds.has(item.universeId)),
+        scenes: keepStory(prev.scenes),
+        choices: (prev.choices ?? []).filter(item => !sceneIds.has(item.sceneId)),
+        plotVariables: keepStory(prev.plotVariables),
+        calendars: keepStory(prev.calendars),
+        timelineEvents: keepStory(prev.timelineEvents),
+        knowledgeClaims: keepStory(prev.knowledgeClaims),
+        memories: keepStory(prev.memories),
+        assets: keepStory(prev.assets),
+        aiActionHistory: keepStory(prev.aiActionHistory),
+        aiSettings: prev.aiSettings ? { ...prev.aiSettings, storyOverrides: Object.fromEntries(Object.entries(prev.aiSettings.storyOverrides ?? {}).filter(([storyKey]) => storyKey !== id)) } : prev.aiSettings,
+        comments: keepStory(prev.comments),
+        publications: keepStory(prev.publications),
+        betaTests: keepStory(prev.betaTests),
+        betaParticipants: (prev.betaParticipants ?? []).filter(item => !betaIds.has(item.betaTestId)),
+        betaFeedback: (prev.betaFeedback ?? []).filter(item => !betaIds.has(item.betaTestId)),
+        layouts: keepStory(prev.layouts),
+        mapLayouts: keepStory(prev.mapLayouts),
+        automationRules: keepStory(prev.automationRules),
+        aiWorkflows: prev.aiWorkflows,
+        aiWorkflowRuns: keepStory(prev.aiWorkflowRuns),
+        auditLog: keepStory(prev.auditLog),
+        revisions: keepStory(prev.revisions),
+        trash: removeBook ? prev.trash.filter(item => !(item.type === "story" && item.payload.id === id)) : prev.trash,
+      };
+    });
+    if (removeBook) {
+      setSelectedStoryId(current => current === id ? null : current);
+      setSection("stories");
+      setLibrarySection("stories");
+    }
+  }
+
   function deleteStory(id: string) {
     if (!confirm("Переместить историю в корзину? Связанные персонажи и заметки останутся без привязки.")) return;
     setData(prev => { const item = prev.stories.find(x => x.id === id); if (!item) return prev; return {
@@ -835,6 +889,7 @@ export default function App() {
             <div className="section-title-row"><div><div className="eyebrow">НАСТРОЙКИ ПРОЕКТА</div><h2>{selectedStory.title}</h2><p>Параметры относятся только к этой книге.</p></div><button className="secondary-button" onClick={() => navigateBookSection("book")}>← К обзору книги</button></div>
             <div className="panel book-settings-panel"><StoryForm initial={selectedStory} onSave={form => setData(prev => ({ ...prev, stories: prev.stories.map(story => story.id === selectedStory.id ? { ...story, ...form, updatedAt: new Date().toISOString() } : story) }))} onCancel={() => navigateBookSection("book")}/></div>
             <div className="panel book-settings-info"><h3>Изоляция проекта</h3><p>Персонажи, сцены, заметки, материалы мира, связи, альтернативы и чаты ИИ остаются привязаны к этой книге. Общие идеи и заметки находятся в библиотеке и не переносятся сюда автоматически.</p></div>
+            <div className="panel book-danger-zone"><h3>Управление данными книги</h3><p>Очистка удалит все сцены, персонажей, заметки, материалы мира, связи, хронологию, чаты, память ИИ, вложения и настройки этой книги, но сохранит саму книгу.</p><div className="book-danger-actions"><button className="secondary-button" onClick={() => clearBookData(selectedStory.id)}>Полностью обнулить книгу</button><button className="danger-button" onClick={() => clearBookData(selectedStory.id, true)}>Удалить книгу и все данные</button></div></div>
           </section>}
           {section === "settings" && !selectedStory && <><WorkspaceSettings value={layoutConfig} onChange={setLayoutConfig}/><SettingsPage data={data} onExport={() => exportBackup(data)} onRestore={setData} onReset={() => { if (confirm("Вернуть демонстрационные данные? Текущие данные будут заменены.")) setData((awaitlessInitial())); }}/></>}
         </div>

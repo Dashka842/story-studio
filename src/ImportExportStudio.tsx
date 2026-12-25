@@ -9,7 +9,7 @@ type ImportRelation = { from: string; to: string; type: string; description?: st
 type ImportEvent = { title: string; description?: string; dateValue?: string; datePrecision?: "exact" | "approximate" | "unknown" | "range"; participants?: string[]; location?: string };
 type ImportClaim = { subject: string; claim: string; truthStatus?: "authorTruth" | "belief" | "false" | "suspected" | "unknown"; readerDisclosure?: "hidden" | "hinted" | "revealed"; sourceDescription?: string };
 type ImportPlan = { summary?: string; storyTitle?: string; storyDescription?: string; originalWork?: { title: string; summary?: string; plot?: string; characters?: string[]; ending?: string }; characters: ImportCharacter[]; entities: ImportEntity[]; relations: ImportRelation[]; scenes: Array<{ title: string; body: string; chapter?: string; format?: "prose" | "script" | "interactive" }>; timelineEvents: ImportEvent[]; knowledgeClaims: ImportClaim[]; notes: Array<{ title: string; text: string; category?: string }>; warnings: string[] };
-type ImportPreview = { name: string; kind: string; text: string; chapters: Array<{ title: string; body: string }>; characters: string[]; backup?: StudioData; warnings: string[]; file?: File; aiAnalysis?: string; importPlan?: ImportPlan };
+type ImportPreview = { name: string; kind: string; text: string; chapters: Array<{ title: string; body: string }>; characters: string[]; importSource?: "ai" | "local"; backup?: StudioData; warnings: string[]; file?: File; aiAnalysis?: string; importPlan?: ImportPlan };
 const uid = () => `ss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const esc = (value: unknown) => String(value ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const xmlText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -61,6 +61,101 @@ function splitChapters(text: string) {
   }
   if (body.join("\n").trim()) sections.push({ title, body: body.join("\n").trim() });
   return sections.length ? sections : [{ title: "Импортированный текст", body: text.trim() }];
+}
+type LocalSection = { title: string; body: string; kind: "characters" | "locations" | "entities" | "scenes" | "original" | "notes" | "metadata" };
+function cleanHeading(line: string) {
+  return line.trim().replace(/^\s*(?:#{1,6}\s*)?/, "").replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s📌🎬👤🌍🗺️📝📖📚✨🔹🔸▪️•*-]+/u, "").replace(/[：:]\s*$/, "").trim();
+}
+function classifyHeading(raw: string): LocalSection["kind"] | null {
+  const h=cleanHeading(raw).toLocaleLowerCase("ru-RU").replace(/[.!?]+$/,"");
+  if(!h || h.length>90) return null;
+  if(/^(персонажи|герои|действующие лица|character(?:s)?)\b/.test(h)) return "characters";
+  if(/^(локации|места|география|locations?|places?)\b/.test(h)) return "locations";
+  if(/^(оригинал|оригинальное произведение|канон оригинала|анимация внутри мира|original work)\b/.test(h)) return "original";
+  if(/^(организации|предметы|артефакты|объекты|правила мира|organizations?|items?|artifacts?|world rules)\b/.test(h)) return "entities";
+  if(/^(название|жанр|основа|концепция|аннотация|основная история|сеттинг|завязка|сюжет|хронология|сцены|пролог|эпилог|глава|часть|сценарий|маршруты|финалы|заметки|идеи|отношения|связи)\b/.test(h)) return "scenes";
+  return null;
+}
+function isLikelyHeading(line: string) {
+  const raw=line.trim();
+  if(!raw || raw.length>90) return false;
+  if(/^#{1,6}\s+/.test(raw)) return true;
+  if(/^[\p{Extended_Pictographic}\uFE0F].{1,88}$/u.test(raw) && !/[.!?]$/.test(raw)) return true;
+  const cleaned=cleanHeading(raw);
+  return Boolean(classifyHeading(cleaned)) || (/^[А-ЯЁ0-9][А-ЯЁ0-9\s—–:,.()«»"№#/-]{2,}$/.test(cleaned) && cleaned.length<70);
+}
+function parseLocalStructure(text: string): { sections: LocalSection[]; plan: ImportPlan; title?: string } {
+  const lines=text.replace(/\r/g,"").split("\n");
+  const rawSections:Array<{title:string;body:string[];kind:LocalSection["kind"]}>=[];
+  let current={title:"Общий материал",body:[] as string[],kind:"notes" as LocalSection["kind"]};
+  const flush=()=>{if(current.body.join("\n").trim())rawSections.push({...current,body:current.body});};
+  for(const line of lines){
+    if(isLikelyHeading(line)){
+      flush();
+      const title=cleanHeading(line);
+      current={title,body:[],kind:classifyHeading(title)??"notes"};
+    } else current.body.push(line);
+  }
+  flush();
+  if(!rawSections.length) rawSections.push({title:"Исходный материал",body:lines,kind:"notes"});
+  const sections=rawSections.map(s=>({title:s.title,body:s.body.join("\n").trim(),kind:s.kind}));
+  const characters:ImportCharacter[]=[];
+  const entities:ImportEntity[]=[];
+  const scenes:Array<{title:string;body:string;chapter?:string;format?:"prose"|"script"|"interactive"}>=[];
+  const notes:Array<{title:string;text:string;category?:string}>=[];
+  let originalWork:ImportPlan["originalWork"];
+  for(const section of sections){
+    const body=section.body;
+    if(!body) continue;
+    if(section.kind==="characters"){
+      for(const row of body.split("\n")){
+        const raw=row.trim();
+        if(!raw) continue;
+        const explicitListItem=/^(?:[-*•▪️]\s+|\d+[.)]\s+)/.test(raw);
+        const value=raw.replace(/^[-*•▪️\d.)\s]+/,"");
+        const match=value.match(/^([^—–:|]{2,60})\s*(?:[—–:|]\s*)(.+)$/);
+        if(!explicitListItem && !match) continue;
+        const name=(match?.[1]??value).trim().replace(/^["«]|["»]$/g,"");
+        if(name.length>1 && name.length<60 && !/^(описание|внешность|характер|роль|имя)$/i.test(name)){
+          characters.push({name,role:match?.[2]?.trim()||"Указан(а) в разделе персонажей"});
+        }
+      }
+      notes.push({title:section.title,text:body,category:"Персонажи — исходное описание"});
+    } else if(section.kind==="locations"){
+      for(const row of body.split("\n")){
+        const value=row.trim().replace(/^[-*•▪️\d.)\s]+/,"");
+        if(!value)continue;
+        const match=value.match(/^([^—–:|]{2,80})\s*(?:[—–:|]\s*)(.+)$/);
+        entities.push({type:"Локация",title:(match?.[1]??value).trim(),description:match?.[2]?.trim()??""});
+      }
+      notes.push({title:section.title,text:body,category:"Локации — исходное описание"});
+    } else if(section.kind==="entities"){
+      const entityType=/^(организации|organizations?)/i.test(section.title)?"Организация":/^(предметы|артефакты|объекты|items?|artifacts?)/i.test(section.title)?"Предмет":"Правило мира";
+      for(const row of body.split("\n")){
+        const value=row.trim().replace(/^[-*•▪️\d.)\s]+/,"");
+        if(!value)continue;
+        const match=value.match(/^([^—–:|]{2,100})\s*(?:[—–:|]\s*)(.+)$/);
+        entities.push({type:entityType,title:(match?.[1]??value).trim(),description:match?.[2]?.trim()??""});
+      }
+      notes.push({title:section.title,text:body,category:"Сущности — исходное описание"});
+    } else if(section.kind==="original"){
+      const first=body.split("\n").map(x=>x.trim()).find(Boolean);
+      originalWork={title:first?.replace(/^(?:название\s*[:—-]\s*)/i,"")||section.title,summary:body};
+      notes.push({title:"Оригинальное произведение — "+section.title,text:body,category:"Оригинал внутри мира"});
+    } else if(section.kind==="scenes"){
+      const isScene=/^(пролог|эпилог|глава|часть|сцена|эпизод|маршрут|финал)/i.test(section.title);
+      if(isScene) scenes.push({title:section.title,body,format:"prose"});
+      else notes.push({title:section.title,text:body,category:"Структурный раздел"});
+    } else notes.push({title:section.title,text:body,category:"Импортированные разделы"});
+  }
+  const titleMatch=text.match(/(?:название\s+(?:нашей\s+)?истории|название\s+книги|рабочее\s+название)\s*[:—-]\s*([^\n]+)/i);
+  const originalMatch=text.match(/(?:название\s+оригинала|оригинальное\s+произведение)\s*[:—-]\s*([^\n]+)/i);
+  if(originalMatch && !originalWork) originalWork={title:originalMatch[1].trim()};
+  const plan:ImportPlan={summary:"Локальный разбор по явным заголовкам и маркерам документа. Смысл текста не додумывался.",storyTitle:titleMatch?.[1]?.trim(),originalWork,characters,entities,relations:[],scenes,timelineEvents:[],knowledgeClaims:[],notes,warnings:[]};
+  if(!sections.some(s=>s.kind!=="notes")) plan.warnings.push("Не найдены узнаваемые структурные заголовки. Текст сохранён отдельными заметками без догадок.");
+  if(!characters.length) plan.warnings.push("Карточки персонажей не созданы: не найден явный раздел «Персонажи».");
+  if(!scenes.length) plan.warnings.push("Сцены не созданы: не найдены явные заголовки сцен, глав, пролога или эпилога.");
+  return {sections,plan,title:titleMatch?.[1]?.trim()};
 }
 async function parseDocument(file: File): Promise<{ text: string; kind: string }> {
   const ext = file.name.split(".").pop()?.toLowerCase();
@@ -198,9 +293,9 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         }
         setPreview({name:file.name,kind:"JSON",text:parsed.text,chapters:splitChapters(parsed.text),characters:[],warnings:["JSON не похож на резервную копию Story Studio; будет импортирован как текстовая заметка."]});return;
       }
-      const chapters=splitChapters(parsed.text);
-      const names:string[]=[];
-      setPreview({name:file.name,kind:parsed.kind,text:parsed.text,chapters,characters:names,warnings:[`Распознано частей: ${chapters.length}. Персонажи будут извлечены ИИ, а не угаданы по заглавным буквам.`,"Исходный текст будет сохранён отдельной заметкой."]});
+      const local=parseLocalStructure(parsed.text);
+      const chapters=local.plan.scenes.length?local.plan.scenes.map(s=>({title:s.title,body:s.body})):[{title:"Исходный материал",body:parsed.text}];
+      setPreview({name:file.name,kind:parsed.kind,text:parsed.text,chapters,characters:local.plan.characters.map(x=>x.name),importPlan:local.plan,importSource:"local",warnings:[`Локально распознано разделов: ${local.sections.length}. ИИ не использовался.`,"Все разделы исходника сохраняются; неоднозначные блоки остаются заметками."]});
     } catch(e) { setError(e instanceof Error?e.message:"Не удалось прочитать файл."); }
     finally {setBusy(false);}
   }
@@ -242,7 +337,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         storyTitle:typeof parsed.storyTitle==="string"?parsed.storyTitle.trim():undefined,
         storyDescription:typeof parsed.storyDescription==="string"?parsed.storyDescription.trim():undefined,
         originalWork:parsed.originalWork&&typeof parsed.originalWork.title==="string"?parsed.originalWork:undefined,
-        characters:Array.isArray(parsed.characters)?parsed.characters.filter(x=>x&&typeof x.name==="string"):[],
+        characters:Array.isArray(parsed.characters)?Array.from(new Map(parsed.characters.filter(x=>x&&typeof x.name==="string"&&x.name.trim()).map(x=>[x.name.trim().toLocaleLowerCase(),{...x,name:x.name.trim()}])).values()):[],
         entities:Array.isArray(parsed.entities)?parsed.entities.filter(x=>x&&typeof x.title==="string"):[],
         relations:Array.isArray(parsed.relations)?parsed.relations.filter(x=>x&&typeof x.from==="string"&&typeof x.to==="string"):[],
         scenes:Array.isArray(parsed.scenes)?parsed.scenes.filter(x=>x&&typeof x.title==="string"&&typeof x.body==="string"):[],
@@ -254,7 +349,9 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       if(!plan.characters.length&&!plan.entities.length&&!plan.scenes.length&&!plan.notes.length&&!plan.originalWork)throw new Error("ИИ вернул пустой план. Ничего не импортировано.");
       if(!plan.scenes.length)plan.warnings.push("Сцены не извлечены. Подтверждение импорта будет заблокировано.");
       if(!plan.characters.length)plan.warnings.push("Персонажи не извлечены. Проверь исходный файл.");
-      setPreview(current=>current?{...current,importPlan:plan,aiAnalysis:plan.summary}:current);
+      const bioCount=plan.characters.filter(x=>[x.biography,x.appearance,x.traits,x.goals,x.fears,x.secrets].some(v=>typeof v==="string"&&v.trim().length>80)).length;
+      if(bioCount>0)plan.warnings=plan.warnings.filter(w=>!/биограф/i.test(w));
+      setPreview(current=>current?{...current,importPlan:plan,importSource:"ai",aiAnalysis:plan.summary}:current);
     }catch(e){setError(e instanceof Error?e.message:"Не удалось разобрать структуру. Проверь файл и повтори запрос.");}
     finally{setAiBusy(false);}
   }
@@ -274,12 +371,13 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
     if(!targetStory){setError("Сначала создай или выбери книгу.");return;}
     if(preview.importPlan) {
       const plan=preview.importPlan, now=new Date().toISOString();
-      if(!plan.scenes.length || !plan.characters.length) { setError("Импорт остановлен: в плане отсутствуют сцены или персонажи. Ничего не сохранено."); return; }
+      if(preview.importSource!=="local" && (!plan.scenes.length || !plan.characters.length)) { setError("Импорт остановлен: в плане отсутствуют сцены или персонажи. Ничего не сохранено."); return; }
       const story=data.stories.find(item=>item.id===targetStory);
       const before:Partial<StudioData>={stories:data.stories,characters:data.characters,entityTypes:data.entityTypes,entities:data.entities,scenes:data.scenes,timelineEvents:data.timelineEvents,relations:data.relations,knowledgeClaims:data.knowledgeClaims,notes:data.notes};
       const batchId=uid();
       const universeId=story?.activeUniverseId??(data.universes??[]).find(item=>item.storyId===targetStory&&item.kind==="canon")?.id;
-      const newCharacters=plan.characters.filter(item=>!data.characters.some(existing=>existing.storyId===targetStory&&existing.name.trim().toLocaleLowerCase()===item.name.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,name:item.name.trim(),role:item.role??"Не указана",appearance:item.appearance??"",traits:item.traits??"",biography:item.biography??"",goals:item.goals??"",fears:item.fears??"",secrets:item.secrets??"",notes:"Импортировано из «"+preview.name+"». Сверено с исходным материалом."}));
+      const seenCharacterNames=new Set<string>();
+      const newCharacters=plan.characters.filter(item=>{const key=item.name.trim().toLocaleLowerCase();if(!key||seenCharacterNames.has(key)||data.characters.some(existing=>existing.storyId===targetStory&&existing.name.trim().toLocaleLowerCase()===key))return false;seenCharacterNames.add(key);return true;}).map(item=>({id:uid(),storyId:targetStory,name:item.name.trim(),role:item.role??"Не указана",appearance:item.appearance??"",traits:item.traits??"",biography:item.biography??"",goals:item.goals??"",fears:item.fears??"",secrets:item.secrets??"",notes:"Импортировано из «"+preview.name+"». Сверено с исходным материалом."}));
       const characterSeeds = plan.characters.map(item => ({
         type: "Персонаж",
         title: item.name,
@@ -373,12 +471,13 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       <input ref={inputRef} type="file" accept=".docx,.txt,.md,.markdown,.html,.htm,.epub,.json,.zip,.csv,.xlsx,.png,.jpg,.jpeg,.webp,.gif,.svg" hidden onChange={e=>{const f=e.target.files?.[0];if(f)void inspectFile(f);e.currentTarget.value="";}}/>
       <button className="publishing-drop" onClick={()=>inputRef.current?.click()}><FileArchive size={28}/><b>{busy?"Читаю файл…":"Выбрать файл или архив"}</b><span>Рукописи, таблицы, изображения или JSON-резервная копия</span><em><Upload size={14}/> Обзор файлов</em></button>
       {preview&&<div className="import-preview"><div className="publishing-panel-title"><div><span className="eyebrow">ПРЕДПРОСМОТР</span><h3>{preview.name}</h3><p>{preview.kind} · {preview.text.length.toLocaleString("ru-RU")} символов</p></div><button className="icon-button" onClick={()=>setPreview(null)}><Trash2 size={15}/></button></div>
-        {preview.backup?<><p className="publishing-warning">Это резервная копия: {preview.backup.stories.length} книг, {preview.backup.characters.length} персонажей.</p><label className="publishing-check"><input type="checkbox" checked={replaceBackup} onChange={e=>setReplaceBackup(e.target.checked)}/> Полностью заменить текущие данные (иначе объединить без дубликатов ID)</label></>:preview.kind==="IMAGE"?<p>Изображение будет сохранено в библиотеку текущей книги.</p>:<><div className="import-preview-text">{preview.text.slice(0,1600)}{preview.text.length>1600?"…":""}</div><div className="import-proposals"><b>Предложенная структура</b><span>{preview.chapters.length} глав / частей</span><span>{preview.characters.length} возможных имён персонажей</span></div><label className="publishing-radio"><input type="radio" checked={importMode==="scenes"} onChange={()=>setImportMode("scenes")}/> Создать сцены из глав и персонажей из найденных имён</label><label className="publishing-radio"><input type="radio" checked={importMode==="notes"} onChange={()=>setImportMode("notes")}/> Сохранить весь текст одной заметкой</label></>}
+        {preview.backup?<><p className="publishing-warning">Это резервная копия: {preview.backup.stories.length} книг, {preview.backup.characters.length} персонажей.</p><label className="publishing-check"><input type="checkbox" checked={replaceBackup} onChange={e=>setReplaceBackup(e.target.checked)}/> Полностью заменить текущие данные (иначе объединить без дубликатов ID)</label></>:preview.kind==="IMAGE"?<p>Изображение будет сохранено в библиотеку текущей книги.</p>:<><div className="import-preview-text">{preview.text.slice(0,1600)}{preview.text.length>1600?"…":""}</div>{preview.importPlan && <div className="import-proposals"><b>{preview.importSource==="local"?"Результат локального разбора":"Предложенная структура"}</b>{preview.importPlan.storyTitle && <span>Книга: {preview.importPlan.storyTitle}</span>}{preview.importPlan.originalWork && <span>Оригинал: {preview.importPlan.originalWork.title}</span>}<span>{preview.importPlan.characters.length} персонажей</span><span>{preview.importPlan.entities.length} сущностей / локаций</span><span>{preview.importPlan.scenes.length} сцен</span><span>{preview.importPlan.notes.length} заметок-разделов</span></div>}{preview.importPlan?.warnings.map((w,i)=><p className="publishing-warning" key={i}>{w}</p>)}{preview.importSource==="local" && <details><summary>Посмотреть, как распределён исходный текст</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:420,overflow:"auto"}}>{JSON.stringify(preview.importPlan,null,2)}</pre></details>}</>}
         {preview.warnings.map(w => <p className="publishing-warning" key={w}>{w}</p>)}
         {preview.text.trim() ? (
           <div className="import-ai-box">
+            {preview.importSource==="local" && <button className="secondary-button" onClick={()=>{const local=parseLocalStructure(preview.text);setPreview(current=>current?{...current,importPlan:local.plan,importSource:"local",aiAnalysis:undefined,warnings:[`Локально распознано разделов: ${local.sections.length}.`]}:current);}}>Повторить локальный разбор</button>}
             <button className="secondary-button" disabled={aiBusy} onClick={() => void analyzeImport()}>
-              <BookOpen size={14} />{aiBusy ? "ИИ распределяет материалы…" : "Разобрать и распределить по разделам с ИИ"}
+              <BookOpen size={14} />{aiBusy ? "ИИ распределяет материалы…" : "Дополнительно разобрать с ИИ"}
             </button>
             {preview.aiAnalysis ? (
               <div className="import-ai-analysis">
@@ -403,14 +502,15 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
                       <summary>Посмотреть полный структурированный разбор</summary>
                       <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:420,overflow:"auto"}}>{JSON.stringify(preview.importPlan, null, 2)}</pre>
                     </details>
-                    <p className="publishing-warning">Ничего не сохранено. При подтверждении будут добавлены только новые записи; совпадающие материалы пропускаются. Существующий канон не перезаписывается.</p>
+                    <details><summary>Список персонажей, которые попадут в книгу ({preview.importPlan.characters.length})</summary><ol>{preview.importPlan.characters.map((character,index)=><li key={character.name+index}>{character.name}{character.biography?.trim()?" — биография заполнена":""}</li>)}</ol></details>
+                    <p className="publishing-warning">Ничего не сохранено. При подтверждении будут добавлены только записи из этого плана ИИ; локальный разбор повторно не запускается. Совпадающие материалы пропускаются. Существующий канон не перезаписывается.</p>
                   </>
                 ) : null}
               </div>
             ) : null}
           </div>
         ) : null}
-        {!preview.importPlan && <p className="publishing-warning">Обычный импорт сохраняет весь текст одним материалом. Чтобы распределить историю по разделам, сначала запусти структурный разбор ИИ.</p>}
+        {!preview.importPlan && <p className="publishing-warning">Локальный разбор не использует ИИ: он опирается только на явные заголовки и маркеры. Проверь результат перед сохранением.</p>}
         {!preview.importPlan && <button className="secondary-button" onClick={() => {if(!targetStory){setError("Сначала выбери книгу.");return;}onDataChange(prev=>({...prev,notes:[...prev.notes,{id:uid(),title:"Исходный материал — "+preview.name,text:preview.text,category:"Исходники импорта",storyId:targetStory,kind:"note",tags:["import","source"]}]}));setPreview(null);}}><FileText size={15}/> Сохранить только исходник заметкой</button>}
         {preview.importPlan && <button className="primary-button" onClick={() => void confirmImport()}><Check size={15}/> Подтвердить распределение и добавить в книгу</button>}
       </div>}
