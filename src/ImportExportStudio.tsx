@@ -387,14 +387,18 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
                 {preview.importPlan ? (
                   <>
                     <div className="import-proposals">
+                      {preview.importPlan.storyTitle && <span>Название книги: {preview.importPlan.storyTitle}</span>}
+                      {preview.importPlan.originalWork && <span>Оригинал: {preview.importPlan.originalWork.title}</span>}
                       <span>{preview.importPlan.characters.length} персонажей</span>
                       <span>{preview.importPlan.entities.length} сущностей мира</span>
                       <span>{preview.importPlan.relations.length} связей</span>
                       <span>{preview.importPlan.scenes.length} сцен</span>
                       <span>{preview.importPlan.timelineEvents.length} событий</span>
                       <span>{preview.importPlan.knowledgeClaims.length} фактов и секретов</span>
-                      <span>{preview.importPlan.notes.length} заметок</span>
+                      <span>{preview.importPlan.notes.length} заметок + исходник</span>
                     </div>
+                    {preview.importPlan.originalWork && <p><b>Оригинал внутри мира:</b> {preview.importPlan.originalWork.summary || preview.importPlan.originalWork.plot || "Название извлечено; подробности смотри в полном плане."}</p>}
+                    {preview.importPlan.warnings.map((warning,index)=><p className="publishing-warning" key={index}>{warning}</p>)}
                     <details>
                       <summary>Посмотреть полный структурированный разбор</summary>
                       <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:420,overflow:"auto"}}>{JSON.stringify(preview.importPlan, null, 2)}</pre>
@@ -407,7 +411,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
           </div>
         ) : null}
         {!preview.importPlan && <p className="publishing-warning">Обычный импорт сохраняет весь текст одним материалом. Чтобы распределить историю по разделам, сначала запусти структурный разбор ИИ.</p>}
-        {!preview.importPlan && <button className="secondary-button" onClick={() => {setImportMode("notes");void confirmImport();}}><FileText size={15}/> Сохранить только исходник заметкой</button>}
+        {!preview.importPlan && <button className="secondary-button" onClick={() => {if(!targetStory){setError("Сначала выбери книгу.");return;}onDataChange(prev=>({...prev,notes:[...prev.notes,{id:uid(),title:"Исходный материал — "+preview.name,text:preview.text,category:"Исходники импорта",storyId:targetStory,kind:"note",tags:["import","source"]}]}));setPreview(null);}}><FileText size={15}/> Сохранить только исходник заметкой</button>}
         {preview.importPlan && <button className="primary-button" onClick={() => void confirmImport()}><Check size={15}/> Подтвердить распределение и добавить в книгу</button>}
       </div>}
     </div>}
