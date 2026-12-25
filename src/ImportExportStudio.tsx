@@ -238,7 +238,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
     if(exportScope==="characters")body=base.characters.map(x=>`## ${x.name}\n\nРоль: ${x.role}\n\n${x.traits}\n\n${x.notes}`).join("\n\n");
     if(exportScope==="knowledge")body=base.entities.map(x=>`## ${x.title}\n\n${JSON.stringify(x.fields??{},null,2)}`).join("\n\n");
     if(exportScope==="timeline")body=base.timelineEvents.map(x=>`## ${x.title}\n\n${x.description??""}`).join("\n\n");
-    if(format==="json"){download(new Blob([JSON.stringify(exportScope==="book"?{...data,stories:[selectedStory],characters:base.characters,notes:base.notes,entities:base.entities,relations:base.relations,scenes:base.scenes,timelineEvents:base.timelineEvents}:base,null,2)],{type:"application/json"}),`${title}-backup.json`);return;}
+    if(format==="json"){download(new Blob([JSON.stringify(base,null,2)],{type:"application/json"}),`${title}-export.json`);return;}
     if(format==="md"){download(new Blob([`# ${title}\n\n${body}`],{type:"text/markdown;charset=utf-8"}),`${title}.md`);return;}
     if(format==="html"){
       if(exportScope==="book"||exportScope==="scenes") download(new Blob([interactiveHtml(title,base.scenes,base.choices)],{type:"text/html;charset=utf-8"}),title+"-interactive.html");
