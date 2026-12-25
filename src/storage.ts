@@ -73,7 +73,7 @@ function normalize(value: unknown): StudioData | null {
     calendars: asArray(v.calendars),
     timelineEvents: asArray(v.timelineEvents),
     knowledgeClaims: asArray(v.knowledgeClaims),
-    memories: asArray(v.memories),
+    memories: asArray(v.memories),\n    assets: asArray(v.assets),\n    aiActionHistory: asArray(v.aiActionHistory),
     aiSettings: v.aiSettings && typeof v.aiSettings === "object" ? v.aiSettings as StudioData["aiSettings"] : initialData.aiSettings,
     comments: asArray(v.comments),
     publications: asArray(v.publications),
