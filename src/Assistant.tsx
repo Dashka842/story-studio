@@ -226,7 +226,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     catch { setError("Не удалось скопировать сообщение. Проверь разрешение браузера."); }
   }
 
-  function rejectPendingAction() { if (!pendingAction) return; if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, status: "rejected", reviewedAt: new Date().toISOString() } : item) })); setPendingAction(null); }
+  function rejectPendingAction() { if (!pendingAction) return; if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, args: pendingAction.args, status: "rejected", reviewedAt: new Date().toISOString() } : item) })); setPendingAction(null); }
 
   function applyPendingAction() {
     if (!pendingAction) return;
@@ -296,7 +296,7 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
       onDataChange(prev => ({ ...prev, notes: prev.notes.map(item => item.id === id ? after : item) }));
     }
     onDataChange(prev => ({ ...prev, auditLog: [...(prev.auditLog ?? []), { id: `audit-${Date.now()}`, storyId: activeChat?.storyId || undefined, actor: "assistant", action: `ai.${name}`, targetType: "assistant-action", summary: `Автор подтвердил действие ИИ: ${name}`, createdAt: new Date().toISOString() }] }));
-    if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, ...undoMeta, status: "approved", reviewedAt: new Date().toISOString() } : item) }));
+    if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, args: pendingAction.args, ...undoMeta, status: "approved", reviewedAt: new Date().toISOString() } : item) }));
     setPendingAction(null);
 
   }
