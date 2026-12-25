@@ -85,7 +85,7 @@ function FormattedMessage({ content }: { content: string }) {
   return <div className="message-markdown">{blocks}</div>;
 }
 
-export default function normalizeCharacterCustomFields(input: unknown, existing: CustomEntityField[] = []): CustomEntityField[] {
+function normalizeCharacterCustomFields(input: unknown, existing: CustomEntityField[] = []): CustomEntityField[] {
   let parsed = input;
   if (typeof parsed === "string") { try { parsed = JSON.parse(parsed); } catch { return existing; } }
   if (!Array.isArray(parsed)) return existing;
@@ -106,7 +106,7 @@ export default function normalizeCharacterCustomFields(input: unknown, existing:
   return result;
 }
 
-function Assistant({ data, onDataChange, storyId = null }: { data: StudioData; onDataChange: (next: StudioData | ((prev: StudioData) => StudioData)) => void; storyId?: string | null }) {
+export default function Assistant({ data, onDataChange, storyId = null }: { data: StudioData; onDataChange: (next: StudioData | ((prev: StudioData) => StudioData)) => void; storyId?: string | null }) {
   const [activeId, setActiveId] = useState(data.chats[0]?.id ?? "");
   const [draft, setDraft] = useState("");
   const [attachedAssetIds, setAttachedAssetIds] = useState<string[]>([]);
