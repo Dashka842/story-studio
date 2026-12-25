@@ -109,9 +109,12 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
     if(!body) continue;
     if(section.kind==="characters"){
       for(const row of body.split("\n")){
-        const value=row.trim().replace(/^[-*•▪️\d.)\s]+/,"");
-        if(!value) continue;
+        const raw=row.trim();
+        if(!raw) continue;
+        const explicitListItem=/^(?:[-*•▪️]\s+|\d+[.)]\s+)/.test(raw);
+        const value=raw.replace(/^[-*•▪️\d.)\s]+/,"");
         const match=value.match(/^([^—–:|]{2,60})\s*(?:[—–:|]\s*)(.+)$/);
+        if(!explicitListItem && !match) continue;
         const name=(match?.[1]??value).trim().replace(/^["«]|["»]$/g,"");
         if(name.length>1 && name.length<60 && !/^(описание|внешность|характер|роль|имя)$/i.test(name)){
           characters.push({name,role:match?.[2]?.trim()||"Указан(а) в разделе персонажей"});
