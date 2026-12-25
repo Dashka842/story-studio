@@ -86,17 +86,17 @@ function normalizeLookalikeLetters(value: string) {
     A:"А", B:"В", C:"С", E:"Е", H:"Н", K:"К", M:"М", O:"О", P:"Р", T:"Т", X:"Х", Y:"У",
     a:"а", c:"с", e:"е", k:"к", m:"м", o:"о", p:"р", t:"т", x:"х", y:"у"
   };
-  return value.replace(/[ABCEHKMOPTX Yabcekmoptxy]/g, character => map[character] ?? character);
+  return value.replace(/[ABCEHKMOPTX Yabcekmoptxy]/g, character => map[character] ?? character).replace(/ /g, " ");
 }
 function classifyHeading(raw: string): LocalSection["kind"] | null {
   const h=normalizeLookalikeLetters(cleanHeading(raw)).toLocaleLowerCase("ru-RU").replace(/[.!?]+$/,"").replace(/\s+/g," ");
   if(!h || h.length>120) return null;
-  if(/^(персонажи|герои|действующие лица|главные герои|character(?:s)?)(?=$|[\\s:—–(])/.test(h)) return "characters";
-  if(/^(локации|места|география|место действия|locations?|places?)(?=$|[\\s:—–(])/.test(h)) return "locations";
-  if(/^(оригинал|оригинальное произведение|канон оригинала|анимация внутри мира|оригинальная история|original work)(?=$|[\\s:—–(])/.test(h)) return "original";
-  if(/^(организации|предметы|артефакты|объекты|правила мира|organizations?|items?|artifacts?|world rules)(?=$|[\\s:—–(])/.test(h)) return "entities";
-  if(/^(пролог|эпилог|глава(?:\s|$)|часть(?:\s|$)|сцена(?:\s|$)|эпизод(?:\s|$)|маршрут(?:ы|\s|$)|финал(?:ы|\s|$)|концовк(?:а|и|и)\b|chapter(?:\s|$)|part(?:\s|$)|prologue|epilogue)(?=$|[\\s:—–(])/.test(h)) return "scenes";
-  if(/^(название|жанр|основа|концепция|аннотация|основная история|сеттинг|завязка|сюжет|хронология|сцены|руты и концовки|руты|три стратегии взаимодействия|стратегии взаимодействия|ключевые механики|механики|заметки|идеи|отношения|связи|предыстория|мир|описание истории)(?=$|[\\s:—–(])/.test(h)) return "metadata";
+  if(/^(персонажи|герои|действующие лица|главные герои|character(?:s)?)(?=$|[\s:—–(])/.test(h)) return "characters";
+  if(/^(локации|места|география|место действия|locations?|places?)(?=$|[\s:—–(])/.test(h)) return "locations";
+  if(/^(оригинал|оригинальное произведение|канон оригинала|анимация внутри мира|оригинальная история|original work)(?=$|[\s:—–(])/.test(h)) return "original";
+  if(/^(организации|предметы|артефакты|объекты|правила мира|organizations?|items?|artifacts?|world rules)(?=$|[\s:—–(])/.test(h)) return "entities";
+  if(/^(пролог|эпилог|глава(?:\s|$)|часть(?:\s|$)|сцена(?:\s|$)|эпизод(?:\s|$)|маршрут(?:ы|\s|$)|финал(?:ы|\s|$)|концовк(?:а|и|и)\b|chapter(?:\s|$)|part(?:\s|$)|prologue|epilogue)(?=$|[\s:—–(])/.test(h)) return "scenes";
+  if(/^(название|жанр|основа|концепция|аннотация|основная история|сеттинг|завязка|сюжет|хронология|сцены|руты и концовки|руты|три стратегии взаимодействия|стратегии взаимодействия|ключевые механики|механики|заметки|идеи|отношения|связи|предыстория|мир|описание истории)(?=$|[\s:—–(])/.test(h)) return "metadata";
   return null;
 }
 function isLikelyHeading(line: string, previous = "", next = "") {
