@@ -50,8 +50,6 @@ export default function CloudWorkspace({ children }: Props) {
     setBusy(true);
     Promise.all([loadDataAsync(), readCloudWorkspace(user.id)]).then(([local, cloud]) => {
       if (!active) return;
-      setLocalData(local);
-      setCloudData(cloud);
       if (!cloud) {
         setCloudUser(user);
         return saveDataAsync(local).then(result => {
@@ -59,6 +57,8 @@ export default function CloudWorkspace({ children }: Props) {
           if (active) setReady(true);
         });
       }
+      setLocalData(local);
+      setCloudData(cloud);
     }).catch(error => { if (active) setMessage(error instanceof Error ? error.message : "Не удалось подключиться к облаку."); })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
