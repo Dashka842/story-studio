@@ -80,31 +80,35 @@ function cleanHeading(line: string) {
     .replace(/[：:]\s*$/, "").trim();
 }
 function classifyHeading(raw: string): LocalSection["kind"] | null {
-  const h=cleanHeading(raw).toLocaleLowerCase("ru-RU").replace(/[.!?]+$/,"");
-  if(!h || h.length>90) return null;
-  if(/^(персонажи|герои|действующие лица|character(?:s)?)\b/.test(h)) return "characters";
-  if(/^(локации|места|география|locations?|places?)\b/.test(h)) return "locations";
-  if(/^(оригинал|оригинальное произведение|канон оригинала|анимация внутри мира|original work)\b/.test(h)) return "original";
+  const h=cleanHeading(raw).toLocaleLowerCase("ru-RU").replace(/[.!?]+$/,"").replace(/\s+/g," ");
+  if(!h || h.length>120) return null;
+  if(/^(персонажи|герои|действующие лица|главные герои|character(?:s)?)\b/.test(h)) return "characters";
+  if(/^(локации|места|география|место действия|locations?|places?)\b/.test(h)) return "locations";
+  if(/^(оригинал|оригинальное произведение|канон оригинала|анимация внутри мира|оригинальная история|original work)\b/.test(h)) return "original";
   if(/^(организации|предметы|артефакты|объекты|правила мира|organizations?|items?|artifacts?|world rules)\b/.test(h)) return "entities";
-  if(/^(название|жанр|основа|концепция|аннотация|основная история|сеттинг|завязка|сюжет|хронология|сцены|пролог|эпилог|глава|часть|сценарий|маршруты|маршрут|финалы|руты и концовки|три стратегии взаимодействия|стратегии взаимодействия|ключевые механики|заметки|идеи|отношения|связи)\b/.test(h)) return "scenes";
+  if(/^(пролог|эпилог|глава(?:\s|$)|часть(?:\s|$)|сцена(?:\s|$)|эпизод(?:\s|$)|маршрут(?:ы|\s|$)|финал(?:ы|\s|$)|концовк(?:а|и|и)\b|chapter(?:\s|$)|part(?:\s|$)|prologue|epilogue)\b/.test(h)) return "scenes";
+  if(/^(название|жанр|основа|концепция|аннотация|основная история|сеттинг|завязка|сюжет|хронология|сцены|руты и концовки|руты|три стратегии взаимодействия|стратегии взаимодействия|ключевые механики|механики|заметки|идеи|отношения|связи|предыстория|мир|описание истории)\b/.test(h)) return "metadata";
   return null;
 }
-function isLikelyHeading(line: string) {
+function isLikelyHeading(line: string, previous = "", next = "") {
   const raw=line.trim();
-  if(!raw || raw.length>120) return false;
+  if(!raw || raw.length>140) return false;
   if(/^#{1,6}\s+/.test(raw)) return true;
-  if(/^[\p{Extended_Pictographic}\uFE0F].{1,118}$/u.test(raw) && !/[.!?]$/.test(raw)) return true;
+  if(classifyHeading(raw)) return true;
   const cleaned=cleanHeading(raw);
-  if(classifyHeading(cleaned)) return true;
-  return (/^[А-ЯЁ0-9][А-ЯЁ0-9\s—–:,.()«»"№#/-]{2,}$/.test(cleaned) && cleaned.length<90);
+  if(/^[А-ЯЁ0-9][А-ЯЁ0-9\s—–:,.()«»"№#/-]{2,}$/.test(cleaned) && cleaned.length<100) return true;
+  // Unknown mixed-case lines stay in the current section. This is deliberate:
+  // character names and short biography lines must never become accidental headings.
+  return false;
 }
 function parseLocalStructure(text: string): { sections: LocalSection[]; plan: ImportPlan; title?: string } {
-  const lines=text.replace(/\r/g,"").split("\n");
+  const lines=text.replace(/\r/g,"").replace(/^\uFEFF/,"").split("\n");
   const rawSections:Array<{title:string;body:string[];kind:LocalSection["kind"]}>=[];
   let current={title:"Общий материал",body:[] as string[],kind:"notes" as LocalSection["kind"]};
   const flush=()=>{if(current.body.join("\n").trim())rawSections.push({...current,body:current.body});};
-  for(const line of lines){
-    if(isLikelyHeading(line)){
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i];
+    if(isLikelyHeading(line,lines[i-1]??"",lines[i+1]??"")){
       flush();
       const title=cleanHeading(line);
       current={title,body:[],kind:classifyHeading(title)??"notes"};
@@ -118,73 +122,81 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
   const scenes:Array<{title:string;body:string;chapter?:string;format?:"prose"|"script"|"interactive"}>=[];
   const notes:Array<{title:string;text:string;category?:string}>=[];
   let originalWork:ImportPlan["originalWork"];
+  const addCharacter=(name:string,description:string,role?:string)=>{
+    const normalized=name.trim().replace(/^[«"']|[»"']$/g,"").replace(/\s+/g," ");
+    if(normalized.length<3||normalized.length>90||characters.some(x=>x.name.toLocaleLowerCase("ru-RU")===normalized.toLocaleLowerCase("ru-RU")))return;
+    characters.push({name:normalized,role:role||description.trim()||"Указан(а) в разделе персонажей",biography:description.trim()||undefined});
+  };
   for(const section of sections){
     const body=section.body;
-    if(!body) continue;
+    if(!body)continue;
     if(section.kind==="characters"){
+      let active:{name:string;description:string[];role?:string}|null=null;
+      const save=()=>{if(active)addCharacter(active.name,active.description.join("\n").trim(),active.role);active=null;};
       for(const row of body.split("\n")){
         const raw=row.trim();
-        if(!raw) continue;
-        const explicitListItem=/^(?:[-*•▪️]\s+|\d+[.)]\s+)/.test(raw);
-        const value=raw.replace(/^[-*•▪️\d.)\s]+/,"");
+        if(!raw){if(active)active.description.push("");continue;}
+        const value=raw.replace(/^(?:[-*•▪️]\s+|\d+[.)]\s+)/,"");
         const roleLabel=value.match(/^(?:злодейка|героиня|герой|главная героиня|главный герой|роль\s+гг)\s*\([^)]*\)\s*[:—-]\s*(.+)$/i);
         const labelledName=value.match(/^(?:персонаж|имя)\s*[:—-]\s*(.+)$/i);
-        const normalized=roleLabel?.[1]??labelledName?.[1]??value;
-        const match=normalized.match(/^([^—–:|]{2,60})\s*(?:[—–:|]\s*)(.+)$/);
-        if(!explicitListItem && !match && !roleLabel && !labelledName) continue;
-        const name=(match?.[1]??normalized).trim().replace(/^["«]|["»]$/g,"");
-        if(name.length>1 && name.length<60 && !/^(описание|внешность|характер|роль|имя)$/i.test(name)){
-          characters.push({name,role:match?.[2]?.trim()||(roleLabel||labelledName?value:"Указан(а) в разделе персонажей")});
-        }
+        const candidate=roleLabel?.[1]??labelledName?.[1]??value;
+        const split=candidate.match(/^([^—–:|]{2,80})\s*(?:[—–:|]\s*)(.+)$/);
+        const name=(split?.[1]??candidate).trim();
+        const tokens=name.split(/\s+/);
+        const looksLikeName=tokens.length>=2&&tokens.length<=7&&tokens.every((word,index)=>index===0
+          ? /^[А-ЯЁA-Z][\p{L}\p{M}'’.-]*$/u.test(word)
+          : /^(?:[А-ЯЁA-Z][\p{L}\p{M}'’.-]*|де|ван|фон|дер|да|del|de|van|von)$/u.test(word));
+        const explicit=/^(?:[-*•▪️]\s+|\d+[.)]\s+)/.test(raw);
+        if(roleLabel||labelledName||(split&&looksLikeName)||(explicit&&looksLikeName)||looksLikeName&&!/[.!?]$/.test(name)){
+          save();
+          active={name,description:split?.[2]?[split[2]]:[],role:roleLabel?value.slice(0,value.indexOf(":")).trim():undefined};
+        }else if(active)active.description.push(raw);
       }
+      save();
       notes.push({title:section.title,text:body,category:"Персонажи — исходное описание"});
-    } else if(section.kind==="locations"){
+    }else if(section.kind==="locations"||section.kind==="entities"){
+      const type=section.kind==="locations"?"Локация":/^(организации|organizations?)/i.test(section.title)?"Организация":/^(предметы|артефакты|объекты|items?|artifacts?)/i.test(section.title)?"Предмет":"Правило мира";
       for(const row of body.split("\n")){
-        const value=row.trim().replace(/^[-*•▪️\d.)\s]+/,"");
-        if(!value)continue;
-        const match=value.match(/^([^—–:|]{2,80})\s*(?:[—–:|]\s*)(.+)$/);
-        entities.push({type:"Локация",title:(match?.[1]??value).trim(),description:match?.[2]?.trim()??""});
-      }
-      notes.push({title:section.title,text:body,category:"Локации — исходное описание"});
-    } else if(section.kind==="entities"){
-      const entityType=/^(организации|organizations?)/i.test(section.title)?"Организация":/^(предметы|артефакты|объекты|items?|artifacts?)/i.test(section.title)?"Предмет":"Правило мира";
-      for(const row of body.split("\n")){
-        const value=row.trim().replace(/^[-*•▪️\d.)\s]+/,"");
+        const value=row.trim().replace(/^(?:[-*•▪️]\s+|\d+[.)]\s+)/,"");
         if(!value)continue;
         const match=value.match(/^([^—–:|]{2,100})\s*(?:[—–:|]\s*)(.+)$/);
-        entities.push({type:entityType,title:(match?.[1]??value).trim(),description:match?.[2]?.trim()??""});
+        if(type==="Локация"||section.kind==="entities")entities.push({type,title:(match?.[1]??value).trim(),description:match?.[2]?.trim()??""});
       }
-      notes.push({title:section.title,text:body,category:"Сущности — исходное описание"});
-    } else if(section.kind==="original"){
+      notes.push({title:section.title,text:body,category:section.kind==="locations"?"Локации — исходное описание":"Сущности — исходное описание"});
+    }else if(section.kind==="original"){
       const first=body.split("\n").map(x=>x.trim()).find(Boolean);
       originalWork={title:first?.replace(/^(?:название\s*[:—-]\s*)/i,"")||section.title,summary:body};
       notes.push({title:"Оригинальное произведение — "+section.title,text:body,category:"Оригинал внутри мира"});
-    } else if(section.kind==="scenes"){
-      const isScene=/^(пролог|эпилог|глава|часть|сцена|эпизод|маршрут|финал)/i.test(section.title);
-      if(isScene) {
+    }else if(section.kind==="scenes"){
+      const isScene=/^(пролог|эпилог|глава|часть|сцена|эпизод|маршрут|финал|chapter|part|prologue|epilogue)/i.test(section.title);
+      if(isScene){
         const nested=body.split(/\r?\n/);
-        const sceneHeading=/^\s*(?:#{1,6}\s*)?(?:сцена|эпизод)\s*(?:№|#)?\s*\d+[\s.:—–-]*(.*)$/i;
-        const chunks:Array<{title:string;body:string[]}>= [];
+        const sceneHeading=/^(?:сцена|эпизод)\s*(?:№|#)?\s*\d+[\s.:—–-]*(.*)$/i;
+        const chunks:Array<{title:string;body:string[]}>=[];
         let active:{title:string;body:string[]}|null=null;
         for(const row of nested){
-          if(sceneHeading.test(cleanHeading(row.trim()))){
+          const heading=cleanHeading(row);
+          const match=heading.match(sceneHeading);
+          if(match){
             if(active?.body.join("\n").trim())chunks.push(active);
-            active={title:cleanHeading(row.trim()),body:[]};
-          } else if(active) active.body.push(row);
+            active={title:heading,body:match[1]?[match[1]]:[]};
+          }else if(active)active.body.push(row);
         }
         if(active?.body.join("\n").trim())chunks.push(active);
-        if(chunks.length) chunks.forEach(chunk=>scenes.push({title:section.title+" — "+chunk.title,body:chunk.body.join("\n").trim(),chapter:section.title,format:"prose"}));
+        if(chunks.length)chunks.forEach(chunk=>scenes.push({title:section.title+" — "+chunk.title,body:chunk.body.join("\n").trim(),chapter:section.title,format:"prose"}));
         else scenes.push({title:section.title,body,format:"prose"});
-      } else notes.push({title:section.title,text:body,category:"Структурный раздел"});
-    } else notes.push({title:section.title,text:body,category:"Импортированные разделы"});
+      }else notes.push({title:section.title,text:body,category:"Сценарные разделы"});
+    }else{
+      notes.push({title:section.title,text:body,category:section.kind==="metadata"?"Авторская концепция":"Импортированные разделы"});
+    }
   }
   const titleMatch=text.match(/(?:название\s+(?:нашей\s+)?истории|название\s+книги|рабочее\s+название)\s*[:—-]\s*([^\n]+)/i);
   const originalMatch=text.match(/(?:название\s+оригинала|оригинальное\s+произведение)\s*[:—-]\s*([^\n]+)/i);
-  if(originalMatch && !originalWork) originalWork={title:originalMatch[1].trim()};
-  const plan:ImportPlan={summary:"Локальный разбор по явным заголовкам и маркерам документа. Смысл текста не додумывался.",storyTitle:titleMatch?.[1]?.trim(),originalWork,characters,entities,relations:[],scenes,timelineEvents:[],knowledgeClaims:[],notes,warnings:[]};
-  if(!sections.some(s=>s.kind!=="notes")) plan.warnings.push("Не найдены узнаваемые структурные заголовки. Текст сохранён отдельными заметками без догадок.");
-  if(!characters.length) plan.warnings.push("Карточки персонажей не созданы: не найден явный раздел «Персонажи».");
-  if(!scenes.length) plan.warnings.push("Сцены не созданы: не найдены явные заголовки сцен, глав, пролога или эпилога.");
+  if(originalMatch&&!originalWork)originalWork={title:originalMatch[1].trim()};
+  const plan:ImportPlan={summary:"Локальный разбор по структуре документа и явным маркерам. Смысл текста не додумывался.",storyTitle:titleMatch?.[1]?.trim(),originalWork,characters,entities,relations:[],scenes,timelineEvents:[],knowledgeClaims:[],notes,warnings:[]};
+  if(!sections.some(s=>s.kind!=="notes"))plan.warnings.push("Не найдены узнаваемые структурные заголовки. Исходный текст сохранён без догадок.");
+  if(!characters.length)plan.warnings.push("Не удалось выделить карточки персонажей из раздела «Персонажи». Проверь оформление имён в этом разделе.");
+  if(!scenes.length)plan.warnings.push("Сцены не созданы: не найдены явные заголовки глав, пролога или эпизодов.");
   return {sections,plan,title:titleMatch?.[1]?.trim()};
 }
 async function parseDocument(file: File): Promise<{ text: string; kind: string }> {
@@ -334,7 +346,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       }
       const local=parseLocalStructure(parsed.text);
       const chapters=local.plan.scenes.length?local.plan.scenes.map(s=>({title:s.title,body:s.body})):[{title:"Исходный материал",body:parsed.text}];
-      setPreview({name:file.name,kind:parsed.kind,text:parsed.text,chapters,characters:local.plan.characters.map(x=>x.name),importPlan:local.plan,importSource:"local",warnings:[`Локально распознано разделов: ${local.sections.length}. ИИ не использовался.`,"Все разделы исходника сохраняются; неоднозначные блоки остаются заметками."]});
+      setPreview({name:file.name,kind:parsed.kind,text:parsed.text,chapters,characters:local.plan.characters.map(x=>x.name),importPlan:local.plan,importSource:"local",warnings:[`Локально распознано разделов: ${local.sections.length}. ИИ не использовался.`,`Классификация: ${local.sections.map(section=>`${section.title} → ${section.kind}`).join(" · ")}`,"Все разделы исходника сохраняются; неоднозначные блоки остаются заметками."]});
     } catch(e) { setError(e instanceof Error?e.message:"Не удалось прочитать файл."); }
     finally {setBusy(false);}
   }
@@ -534,7 +546,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         {preview.warnings.map(w => <p className="publishing-warning" key={w}>{w}</p>)}
         {preview.text.trim() ? (
           <div className="import-ai-box">
-            {preview.importSource==="local" && <button className="secondary-button" onClick={()=>{const local=parseLocalStructure(preview.text);setPreview(current=>current?{...current,importPlan:local.plan,importSource:"local",aiAnalysis:undefined,warnings:[`Локально распознано разделов: ${local.sections.length}.`]}:current);}}>Повторить локальный разбор</button>}
+            {preview.importSource==="local" && <button className="secondary-button" onClick={()=>{const local=parseLocalStructure(preview.text);setPreview(current=>current?{...current,importPlan:local.plan,importSource:"local",aiAnalysis:undefined,warnings:[`Локально распознано разделов: ${local.sections.length}.`,`Классификация: ${local.sections.map(section=>`${section.title} → ${section.kind}`).join(" · ")}`]}:current);}}>Повторить локальный разбор</button>}
             <button className="secondary-button" disabled={aiBusy} onClick={() => void analyzeImport()}>
               <BookOpen size={14} />{aiBusy ? "ИИ распределяет материалы…" : "Дополнительно разобрать с ИИ"}
             </button>
