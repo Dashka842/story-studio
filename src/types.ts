@@ -186,10 +186,13 @@ export type RelationshipMapLayout = {
   updatedAt: string;
 };
 
+export type AIProfile = { id: string; name: string; description: string; instructions: string; allowedActions: string[]; builtIn?: boolean; };
 export type AISettings = {
   mode: "advisor" | "coauthor" | "executor"; profile: string; autoMode: boolean;
   confirmationLevel: "all" | "important" | "critical"; contextMaterialIds: string[];
   includeChatMemory: boolean; protectSpoilers: boolean; profileInstructions?: string; apiEndpoint?: string;
+  temperature?: number; maxOutputTokens?: number; requestTimeoutMs?: number;
+  customProfiles?: AIProfile[]; storyOverrides?: Record<string, Partial<AISettings>>;
 };
 
 export type StudioData = {
