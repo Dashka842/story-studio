@@ -8,7 +8,7 @@ type ImportEntity = { type: string; title: string; description?: string; fields?
 type ImportRelation = { from: string; to: string; type: string; description?: string; direction?: "directed" | "undirected" };
 type ImportEvent = { title: string; description?: string; dateValue?: string; datePrecision?: "exact" | "approximate" | "unknown" | "range"; participants?: string[]; location?: string };
 type ImportClaim = { subject: string; claim: string; truthStatus?: "authorTruth" | "belief" | "false" | "suspected" | "unknown"; readerDisclosure?: "hidden" | "hinted" | "revealed"; sourceDescription?: string };
-type ImportPlan = { summary?: string; storyTitle?: string; storyDescription?: string; originalWork?: { title: string; summary?: string; plot?: string; characters?: string[]; ending?: string }; characters: ImportCharacter[]; entities: ImportEntity[]; relations: ImportRelation[]; scenes: Array<{ title: string; body: string; chapter?: string; format?: "prose" | "script" | "interactive" }>; timelineEvents: ImportEvent[]; knowledgeClaims: ImportClaim[]; notes: Array<{ title: string; text: string; category?: string }>; warnings: string[] };
+type ImportPlan = { summary?: string; storyTitle?: string; storyDescription?: string; storyGenre?: string; originalWork?: { title: string; summary?: string; plot?: string; characters?: string[]; ending?: string }; characters: ImportCharacter[]; entities: ImportEntity[]; relations: ImportRelation[]; scenes: Array<{ title: string; body: string; chapter?: string; format?: "prose" | "script" | "interactive" }>; timelineEvents: ImportEvent[]; knowledgeClaims: ImportClaim[]; notes: Array<{ title: string; text: string; category?: string }>; warnings: string[] };
 type ImportPreview = { name: string; kind: string; text: string; chapters: Array<{ title: string; body: string }>; characters: string[]; importSource?: "ai" | "local"; backup?: StudioData; warnings: string[]; file?: File; aiAnalysis?: string; importPlan?: ImportPlan };
 const uid = () => `ss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const esc = (value: unknown) => String(value ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
@@ -118,7 +118,7 @@ function isLikelyHeading(line: string, previous = "", next = "") {
   return false;
 }
 function parseLocalStructure(text: string): { sections: LocalSection[]; plan: ImportPlan; title?: string } {
-  const lines=text.replace(/\r/g,"").replace(/^\uFEFF/,"").split("\n");
+  const lines=stripInvisibleFormatting(text).replace(/\r/g,"").replace(/^\uFEFF/,"").split("\n");
   const rawSections:Array<{title:string;body:string[];kind:LocalSection["kind"]}>=[];
   let current={title:"Общий материал",body:[] as string[],kind:"notes" as LocalSection["kind"]};
   const flush=()=>{if(current.body.join("\n").trim())rawSections.push({...current,body:current.body});};
@@ -211,9 +211,13 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
     }
   }
   const titleMatch=text.match(/(?:название\s+(?:нашей\s+)?истории|название\s+книги|рабочее\s+название)\s*[:—-]\s*([^\n]+)/i);
+  const genreMatch=text.match(/(?:^|\n)\s*(?:🎭\s*)?жанр\s*[:—-]\s*([^\n]+)/i);
+  const descriptionLine=text.match(/(?:^|\n)\s*(?:описание\s+(?:нашей\s+)?истории|описание\s+книги|аннотация)\s*[:—-]\s*([^\n]+)/i);
+  const descriptionSection=sections.find(section=>/^(?:аннотация|описание(?:\s+истории|\s+книги)?)$/i.test(section.title.trim()));
+  const storyDescription=(descriptionLine?.[1]??descriptionSection?.body)?.trim();
   const originalMatch=text.match(/(?:название\s+оригинала|оригинальное\s+произведение)\s*[:—-]\s*([^\n]+)/i);
   if(originalMatch&&!originalWork)originalWork={title:originalMatch[1].trim()};
-  const plan:ImportPlan={summary:"Локальный разбор по структуре документа и явным маркерам. Смысл текста не додумывался.",storyTitle:titleMatch?.[1]?.trim(),originalWork,characters,entities,relations:[],scenes,timelineEvents:[],knowledgeClaims:[],notes,warnings:[]};
+  const plan:ImportPlan={summary:"Локальный разбор по структуре документа и явным маркерам. Смысл текста не додумывался.",storyTitle:titleMatch?.[1]?.trim(),storyDescription,storyGenre:genreMatch?.[1]?.trim(),originalWork,characters,entities,relations:[],scenes,timelineEvents:[],knowledgeClaims:[],notes,warnings:[]};
   if(!sections.some(s=>s.kind!=="notes"))plan.warnings.push("Не найдены узнаваемые структурные заголовки. Исходный текст сохранён без догадок.");
   if(!characters.length)plan.warnings.push("Не удалось выделить карточки персонажей из раздела «Персонажи». Проверь оформление имён в этом разделе.");
   if(!scenes.length)plan.warnings.push("Сцены не созданы: не найдены явные заголовки глав, пролога или эпизодов.");
@@ -388,7 +392,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
 6) Каждую главу/сцену сохраняй отдельной сценой, не складывай весь документ в одну.\n7) Обязательно извлеки название основной истории и оригинального произведения внутри мира. Оригинал подробно сохрани в originalWork и отдельной заметке.\n8) Не считай упоминания, роли и названия персонажами: включай только самостоятельных действующих лиц.\n9) Верни ТОЛЬКО валидный JSON, без Markdown и вступления. Не оборачивай JSON в строку.
 ФОРМАТ:
 {
- "summary":"краткое описание состава импорта",\n "storyTitle":"название основной истории, если прямо указано",\n "storyDescription":"авторская аннотация основной истории",\n "originalWork":{"title":"название оригинального произведения внутри мира","summary":"его концепция и роль","plot":"подробный пересказ канона оригинала","characters":["персонажи оригинала"],"ending":"исходная концовка"},
+ "summary":"краткое описание состава импорта",\n "storyTitle":"название основной истории, если прямо указано",\n "storyDescription":"авторская аннотация основной истории, только если прямо есть в исходнике",\n "storyGenre":"жанр, только если прямо указан",\n "originalWork":{"title":"название оригинального произведения внутри мира","summary":"его концепция и роль","plot":"подробный пересказ канона оригинала","characters":["персонажи оригинала"],"ending":"исходная концовка"},
  "characters":[{"name":"","role":"","appearance":"","traits":"","biography":"","goals":"","fears":"","secrets":""}],
  "entities":[{"type":"Локация/Организация/Предмет/Мир/Правило/Произведение/Другое","title":"","description":"","fields":{},"tags":[]}],
  "relations":[{"from":"точное имя сущности/персонажа","to":"точное имя сущности/персонажа","type":"родство/романтика/союз/вражда/служба/связь","description":"","direction":"directed"}],
@@ -424,6 +428,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         summary:String(parsed.summary??"Структурированный разбор исходного файла."),
         storyTitle:typeof parsed.storyTitle==="string"?parsed.storyTitle.trim():undefined,
         storyDescription:typeof parsed.storyDescription==="string"?parsed.storyDescription.trim():undefined,
+        storyGenre:typeof parsed.storyGenre==="string"?parsed.storyGenre.trim():undefined,
         originalWork:parsed.originalWork&&typeof parsed.originalWork.title==="string"?parsed.originalWork:undefined,
         characters:Array.isArray(parsed.characters)?Array.from(new Map(parsed.characters.filter(x=>x&&typeof x.name==="string"&&x.name.trim()).map(x=>[x.name.trim().toLocaleLowerCase(),{...x,name:x.name.trim()}])).values()):[],
         entities:Array.isArray(parsed.entities)?parsed.entities.filter(x=>x&&typeof x.title==="string"):[],
@@ -500,7 +505,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       const sourceNote={id:uid(),storyId:targetStory,title:"Исходный материал — "+preview.name,text:preview.text,category:"Исходники импорта",kind:"note" as const,tags:["import","source",batchId]};
       const originalNote=plan.originalWork?{id:uid(),storyId:targetStory,title:"Оригинальное произведение: "+plan.originalWork.title,text:[plan.originalWork.summary,plan.originalWork.plot,plan.originalWork.characters?.length?"Персонажи: "+plan.originalWork.characters.join(", "):"",plan.originalWork.ending?"Концовка: "+plan.originalWork.ending:""].filter(Boolean).join("\n\n"),category:"Оригинал внутри мира",kind:"note" as const,tags:["import","original",batchId]}:null;
       const newNotes=[...plan.notes.filter(item=>!data.notes.some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,title:item.title,text:item.text,category:item.category??"Импорт",kind:"note" as const,tags:["import",batchId]})),sourceNote,...(originalNote?[originalNote]:[])];
-      const updatedStories=data.stories.map(item=>item.id===targetStory?{...item,title:plan.storyTitle||item.title,description:plan.storyDescription||item.description,updatedAt:now}:item);
+      const updatedStories=data.stories.map(item=>item.id===targetStory?{...item,title:plan.storyTitle?.trim()||item.title,description:plan.storyDescription?.trim()||item.description,genre:plan.storyGenre?.trim()||item.genre,updatedAt:now}:item);
       setLastImportUndo({storyId:targetStory,label:preview.name,before});
       onDataChange(prev=>({...prev,stories:updatedStories,characters:[...prev.characters,...newCharacters],entityTypes:[...(prev.entityTypes??[]),...newTypes],entities:[...(prev.entities??[]),...newEntities],scenes:[...(prev.scenes??[]),...newScenes],timelineEvents:[...(prev.timelineEvents??[]),...newEvents],relations:[...(prev.relations??[]),...newRelations],knowledgeClaims:[...(prev.knowledgeClaims??[]),...newClaims],notes:[...prev.notes,...newNotes]}));
       setError("");
@@ -562,7 +567,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       <input ref={inputRef} type="file" accept=".docx,.txt,.md,.markdown,.html,.htm,.epub,.json,.zip,.csv,.xlsx,.png,.jpg,.jpeg,.webp,.gif,.svg" hidden onChange={e=>{const f=e.target.files?.[0];if(f)void inspectFile(f);e.currentTarget.value="";}}/>
       <button className="publishing-drop" onClick={()=>inputRef.current?.click()}><FileArchive size={28}/><b>{busy?"Читаю файл…":"Выбрать файл или архив"}</b><span>Рукописи, таблицы, изображения или JSON-резервная копия</span><em><Upload size={14}/> Обзор файлов</em></button>
       {preview&&<div className="import-preview"><div className="publishing-panel-title"><div><span className="eyebrow">ПРЕДПРОСМОТР</span><h3>{preview.name}</h3><p>{preview.kind} · {preview.text.length.toLocaleString("ru-RU")} символов</p></div><button className="icon-button" onClick={()=>setPreview(null)}><Trash2 size={15}/></button></div>
-        {preview.backup?<><p className="publishing-warning">Это резервная копия: {preview.backup.stories.length} книг, {preview.backup.characters.length} персонажей.</p><label className="publishing-check"><input type="checkbox" checked={replaceBackup} onChange={e=>setReplaceBackup(e.target.checked)}/> Полностью заменить текущие данные (иначе объединить без дубликатов ID)</label></>:preview.kind==="IMAGE"?<p>Изображение будет сохранено в библиотеку текущей книги.</p>:<><div className="import-preview-text">{preview.text.slice(0,1600)}{preview.text.length>1600?"…":""}</div>{preview.importPlan && <div className="import-proposals"><b>{preview.importSource==="local"?"Результат локального разбора":"Предложенная структура"}</b>{preview.importPlan.storyTitle && <span>Книга: {preview.importPlan.storyTitle}</span>}{preview.importPlan.originalWork && <span>Оригинал: {preview.importPlan.originalWork.title}</span>}<span>{preview.importPlan.characters.length} персонажей</span><span>{preview.importPlan.entities.length} сущностей / локаций</span><span>{preview.importPlan.scenes.length} сцен</span><span>{preview.importPlan.notes.length} заметок-разделов</span></div>}{preview.importPlan?.warnings.map((w,i)=><p className="publishing-warning" key={i}>{w}</p>)}{preview.importSource==="local" && <details><summary>Посмотреть, как распределён исходный текст</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:420,overflow:"auto"}}>{JSON.stringify(preview.importPlan,null,2)}</pre></details>}</>}
+        {preview.backup?<><p className="publishing-warning">Это резервная копия: {preview.backup.stories.length} книг, {preview.backup.characters.length} персонажей.</p><label className="publishing-check"><input type="checkbox" checked={replaceBackup} onChange={e=>setReplaceBackup(e.target.checked)}/> Полностью заменить текущие данные (иначе объединить без дубликатов ID)</label></>:preview.kind==="IMAGE"?<p>Изображение будет сохранено в библиотеку текущей книги.</p>:<><div className="import-preview-text">{preview.text.slice(0,1600)}{preview.text.length>1600?"…":""}</div>{preview.importPlan && <div className="import-proposals"><b>{preview.importSource==="local"?"Результат локального разбора":"Предложенная структура"}</b>{preview.importPlan.storyTitle && <span>Книга: {preview.importPlan.storyTitle}</span>}{preview.importPlan.storyDescription && <span>Описание: {preview.importPlan.storyDescription}</span>}{preview.importPlan.storyGenre && <span>Жанр: {preview.importPlan.storyGenre}</span>}{preview.importPlan.originalWork && <span>Оригинал: {preview.importPlan.originalWork.title}</span>}<span>{preview.importPlan.characters.length} персонажей</span><span>{preview.importPlan.entities.length} сущностей / локаций</span><span>{preview.importPlan.scenes.length} сцен</span><span>{preview.importPlan.notes.length} заметок-разделов</span></div>}{preview.importPlan?.warnings.map((w,i)=><p className="publishing-warning" key={i}>{w}</p>)}{preview.importSource==="local" && <details><summary>Посмотреть, как распределён исходный текст</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:420,overflow:"auto"}}>{JSON.stringify(preview.importPlan,null,2)}</pre></details>}</>}
         {preview.warnings.map(w => <p className="publishing-warning" key={w}>{w}</p>)}
         {preview.text.trim() ? (
           <div className="import-ai-box">
@@ -579,6 +584,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
                   <>
                     <div className="import-proposals">
                       {preview.importPlan.storyTitle && <span>Название книги: {preview.importPlan.storyTitle}</span>}
+                      {preview.importPlan.storyDescription && <span>Описание книги: {preview.importPlan.storyDescription}</span>}\n                      {preview.importPlan.storyGenre && <span>Жанр: {preview.importPlan.storyGenre}</span>}
                       {preview.importPlan.originalWork && <span>Оригинал: {preview.importPlan.originalWork.title}</span>}
                       <span>{preview.importPlan.characters.length} персонажей</span>
                       <span>{preview.importPlan.entities.length} сущностей мира</span>
@@ -604,6 +610,13 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
         ) : null}
         {!preview.importPlan && <p className="publishing-warning">Локальный разбор не использует ИИ: он опирается только на явные заголовки и маркеры. Проверь результат перед сохранением.</p>}
         {!preview.importPlan && <button className="secondary-button" onClick={() => {if(!targetStory){setError("Сначала выбери книгу.");return;}onDataChange(prev=>({...prev,notes:[...prev.notes,{id:uid(),title:"Исходный материал — "+preview.name,text:preview.text,category:"Исходники импорта",storyId:targetStory,kind:"note",tags:["import","source"]}]}));setPreview(null);}}><FileText size={15}/> Сохранить только исходник заметкой</button>}
+        {preview.importPlan && selectedStory && (preview.importPlan.storyTitle || preview.importPlan.storyDescription || preview.importPlan.storyGenre) && <div className="import-metadata-preview">
+          <b>Метаданные книги — предпросмотр</b>
+          <p>Текущие значения изменятся только после подтверждения импорта. Если поле в исходнике не найдено, существующее значение останется без изменений.</p>
+          {preview.importPlan.storyTitle && <p><b>Название:</b> {selectedStory.title} → <strong>{preview.importPlan.storyTitle}</strong></p>}
+          {preview.importPlan.storyDescription && <p><b>Описание:</b> {selectedStory.description || "не заполнено"} → <strong>{preview.importPlan.storyDescription}</strong></p>}
+          {preview.importPlan.storyGenre && <p><b>Жанр:</b> {selectedStory.genre || "не указан"} → <strong>{preview.importPlan.storyGenre}</strong></p>}
+        </div>}
         {preview.importPlan && <button className="primary-button" onClick={() => void confirmImport()}><Check size={15}/> Подтвердить распределение и добавить в книгу</button>}
       </div>}
     </div>}
