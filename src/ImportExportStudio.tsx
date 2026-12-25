@@ -3,7 +3,13 @@ import { Archive, BookOpen, Check, Download, FileArchive, FileText, Globe, Impor
 import type { PublicationSnapshot, StudioData } from "./types";
 
 type Props = { data: StudioData; onDataChange: React.Dispatch<React.SetStateAction<StudioData>>; storyId: string | null };
-type ImportPreview = { name: string; kind: string; text: string; chapters: Array<{ title: string; body: string }>; characters: string[]; backup?: StudioData; warnings: string[]; file?: File; aiAnalysis?: string };
+type ImportCharacter = { name: string; role?: string; appearance?: string; traits?: string; biography?: string; goals?: string; fears?: string; secrets?: string };
+type ImportEntity = { type: string; title: string; description?: string; fields?: Record<string, unknown>; tags?: string[] };
+type ImportRelation = { from: string; to: string; type: string; description?: string; direction?: "directed" | "undirected" };
+type ImportEvent = { title: string; description?: string; dateValue?: string; datePrecision?: "exact" | "approximate" | "unknown" | "range"; participants?: string[]; location?: string };
+type ImportClaim = { subject: string; claim: string; truthStatus?: "authorTruth" | "belief" | "false" | "suspected" | "unknown"; readerDisclosure?: "hidden" | "hinted" | "revealed"; sourceDescription?: string };
+type ImportPlan = { summary?: string; characters: ImportCharacter[]; entities: ImportEntity[]; relations: ImportRelation[]; scenes: Array<{ title: string; body: string; chapter?: string; format?: "prose" | "script" | "interactive" }>; timelineEvents: ImportEvent[]; knowledgeClaims: ImportClaim[]; notes: Array<{ title: string; text: string; category?: string }>; warnings: string[] };
+type ImportPreview = { name: string; kind: string; text: string; chapters: Array<{ title: string; body: string }>; characters: string[]; backup?: StudioData; warnings: string[]; file?: File; aiAnalysis?: string; importPlan?: ImportPlan };
 const uid = () => `ss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const esc = (value: unknown) => String(value ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const xmlText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -201,11 +207,48 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
     if(!preview || !preview.text.trim())return;
     setAiBusy(true);setError("");
     try {
-      const response=await fetch("https://story-studio-gemini.dashahromova842.workers.dev/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:[{role:"user",content:"Проанализируй импортированный текст как редактор художественной книги. Предложи вероятные главы и сцены, персонажей с краткими ролями, диалоги, локации и сомнительные места структуры. Ничего не считай подтверждённым фактом. Верни структурированный список предложений на русском, не создавай действия.\n\nФайл: "+preview.name+"\n\n"+preview.text.slice(0,42000)}],studioContext:{mode:"advisor",profile:"import-analyzer",profileInstructions:"Это предварительный разбор рукописи. Не выдумывай отсутствующие данные, отмечай неопределённость, отделяй цитаты от гипотез.",allowedActions:[],generation:{temperature:0.25,maxOutputTokens:4096},attachments:[]}})});
+      const instructions = `Ты — структурный редактор-архивариус. Твоя задача — НЕ переписывать и НЕ улучшать концепцию автора, а извлечь сведения из присланного материала и разложить их по разделам Story Studio.
+ЖЁСТКИЕ ПРАВИЛА:
+1) Сохраняй авторский замысел, имена, формулировки, характеры, мотивации, причинность, жанр, маршруты и концовки. Не предлагай собственную версию сюжета и не исправляй автора.
+2) Не добавляй выдуманные факты. Если сведения неполные — оставь поле пустым или отметь неопределённость в warnings.
+3) Разделяй оригинальное произведение внутри мира и основную историю, а также знания игрока и знания героини. Архив — только интерфейс игрока; героиня не видит его и не знает больше игрока.
+4) Разделяй канон оригинальной анимации, задумку новой истории, факты мира, секреты персонажей и рабочие идеи. Не превращай гипотезы в подтверждённый канон.
+5) Каждую сцену/главу сохраняй максимально близко к исходнику. Для длинного описания маршрута допускается сцена-резюме, но не теряй условия, риски и финалы.
+6) Верни ТОЛЬКО валидный JSON, без Markdown и вступления. Не оборачивай JSON в строку.
+ФОРМАТ:
+{
+ "summary":"краткое описание состава импорта",
+ "characters":[{"name":"","role":"","appearance":"","traits":"","biography":"","goals":"","fears":"","secrets":""}],
+ "entities":[{"type":"Локация/Организация/Предмет/Мир/Правило/Произведение/Другое","title":"","description":"","fields":{},"tags":[]}],
+ "relations":[{"from":"точное имя сущности/персонажа","to":"точное имя сущности/персонажа","type":"родство/романтика/союз/вражда/служба/связь","description":"","direction":"directed"}],
+ "scenes":[{"title":"","body":"сохрани существенные подробности","chapter":"","format":"prose"}],
+ "timelineEvents":[{"title":"","description":"","dateValue":"","datePrecision":"unknown","participants":[],"location":""}],
+ "knowledgeClaims":[{"subject":"имя персонажа/сущности или пусто","claim":"один конкретный факт/секрет/убеждение","truthStatus":"authorTruth","readerDisclosure":"hidden","sourceDescription":"раздел исходного файла"}],
+ "notes":[{"title":"","text":"","category":"Авторская задумка"}],
+ "warnings":[]
+}
+Включай только содержимое, реально присутствующее в исходном тексте. Для knowledgeClaims: authorTruth — объективная авторская правда; belief — убеждение персонажа; false — заведомая ложь; suspected — подозрение; unknown — неизвестно. readerDisclosure hidden — читателю ещё не раскрыто. Не делай вывод о скрытом знании, если текст его не подтверждает. Максимум 30 персонажей, 50 сущностей, 60 сцен, 80 claims, 60 событий и 80 заметок. Если исходник содержит больше, укажи это в warnings.`;
+      const provider=data.aiSettings?.provider??"auto";
+      const response=await fetch("https://story-studio-gemini.dashahromova842.workers.dev/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider,messages:[{role:"user",content:instructions+"\n\nРазбери файл «"+preview.name+"». Текст передан отдельным вложением."}],studioContext:{mode:data.aiSettings?.mode??"executor",profile:data.aiSettings?.profile??"general",profileInstructions:"Импорт — извлечение и классификация исходного материала. Не редактируй концепцию, не предлагай альтернативный сюжет. Возвращай JSON-план импорта.",allowedActions:[],generation:{temperature:0.1,maxOutputTokens:8192},attachments:[{id:"import-source",name:preview.name,mimeType:"text/plain",textContent:preview.text.slice(0,80000)}]}})});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(payload.error||"ИИ-сервис не ответил.");
-      setPreview(current=>current?{...current,aiAnalysis:typeof payload.reply==="string"?payload.reply:"ИИ не вернул текстовый анализ."}:current);
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось выполнить анализ.");}
+      const raw=typeof payload.reply==="string"?payload.reply:"";
+      const cleaned=raw.replace(/^﻿/,"").replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,"").trim();
+      const parsed=JSON.parse(cleaned) as Partial<ImportPlan>;
+      const plan:ImportPlan={
+        summary:String(parsed.summary??"Структурированный разбор исходного файла."),
+        characters:Array.isArray(parsed.characters)?parsed.characters.filter(x=>x&&typeof x.name==="string"):[],
+        entities:Array.isArray(parsed.entities)?parsed.entities.filter(x=>x&&typeof x.title==="string"):[],
+        relations:Array.isArray(parsed.relations)?parsed.relations.filter(x=>x&&typeof x.from==="string"&&typeof x.to==="string"):[],
+        scenes:Array.isArray(parsed.scenes)?parsed.scenes.filter(x=>x&&typeof x.title==="string"&&typeof x.body==="string"):[],
+        timelineEvents:Array.isArray(parsed.timelineEvents)?parsed.timelineEvents.filter(x=>x&&typeof x.title==="string"):[],
+        knowledgeClaims:Array.isArray(parsed.knowledgeClaims)?parsed.knowledgeClaims.filter(x=>x&&typeof x.claim==="string"):[],
+        notes:Array.isArray(parsed.notes)?parsed.notes.filter(x=>x&&typeof x.title==="string"&&typeof x.text==="string"):[],
+        warnings:Array.isArray(parsed.warnings)?parsed.warnings.map(String):[]
+      };
+      if(!plan.characters.length&&!plan.entities.length&&!plan.scenes.length&&!plan.notes.length)throw new Error("ИИ вернул пустой или неполный план. Попробуй Gemini или раздели слишком большой файл на части.");
+      setPreview(current=>current?{...current,importPlan:plan,aiAnalysis:plan.summary}:current);
+    }catch(e){setError(e instanceof Error?e.message:"Не удалось разобрать структуру. Проверь файл и повтори запрос.");}
     finally{setAiBusy(false);}
   }
   async function confirmImport() {
@@ -222,6 +265,30 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       onDataChange(prev=>({...prev,assets:[...(prev.assets??[]),{id:uid(),storyId:targetStory||undefined,name:file.name,mimeType:file.type||"image/*",size:file.size,dataUrl,tags:["import"],createdAt:new Date().toISOString()}]}));setPreview(null);return;
     }
     if(!targetStory){setError("Сначала создай или выбери книгу.");return;}
+    if(preview.importPlan) {
+      const plan=preview.importPlan, now=new Date().toISOString();
+      const story=data.stories.find(item=>item.id===targetStory);
+      const universeId=story?.activeUniverseId??(data.universes??[]).find(item=>item.storyId===targetStory&&item.kind==="canon")?.id;
+      const newCharacters=plan.characters.filter(item=>!data.characters.some(existing=>existing.storyId===targetStory&&existing.name.trim().toLocaleLowerCase()===item.name.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,name:item.name.trim(),role:item.role??"Не указана",appearance:item.appearance??"",traits:item.traits??"",biography:item.biography??"",goals:item.goals??"",fears:item.fears??"",secrets:item.secrets??"",notes:"Импортировано из «"+preview.name+"». Сверено с исходным материалом."}));
+      const allEntitySeeds=[...plan.characters.map(item=>({type:"Персонаж",title:item.name,description:[item.role,item.biography,item.traits].filter(Boolean).join("\\n\\n"),fields:{role:item.role??"",appearance:item.appearance??"",traits:item.traits??"",biography:item.biography??"",goals:item.goals??"",fears:item.fears??"",secrets:item.secrets??"},tags:["импорт","персонаж"]})),...plan.entities];
+      const typeNames=[...new Set(allEntitySeeds.map(item=>item.type||"Другое"))];
+      const typeIds=new Map<string,string>();
+      const newTypes=typeNames.filter(name=>!(data.entityTypes??[]).some(item=>item.storyId===targetStory&&item.name.toLocaleLowerCase()===name.toLocaleLowerCase())).map(name=>{const id=uid();typeIds.set(name,id);return{id,name,storyId:targetStory,description:"Тип создан при структурированном импорте.",schemaVersion:1,fields:[],createdAt:now,updatedAt:now};});
+      for(const name of typeNames){const found=(data.entityTypes??[]).find(item=>item.storyId===targetStory&&item.name.toLocaleLowerCase()===name.toLocaleLowerCase());if(found)typeIds.set(name,found.id);}
+      const entityIds=new Map<string,string>();
+      const newEntities=allEntitySeeds.filter(item=>!((data.entities??[]).some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase()&&(data.entityTypes??[]).find(t=>t.id===existing.typeId)?.name.toLocaleLowerCase()===(item.type||"Другое").toLocaleLowerCase()))).map(item=>{const id=uid();entityIds.set(item.title.trim().toLocaleLowerCase(),id);return{id,storyId:targetStory,universeId,typeId:typeIds.get(item.type||"Другое")!,title:item.title.trim(),fields:{...(item.fields??{}),description:item.description??""},tags:[...new Set([...(item.tags??[]),"import"])],createdAt:now,updatedAt:now};});
+      for(const item of allEntitySeeds){const found=(data.entities??[]).find(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase());if(found)entityIds.set(item.title.trim().toLocaleLowerCase(),found.id);}
+      const newScenes=plan.scenes.filter(item=>!((data.scenes??[]).some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase()&&existing.body.trim()===item.body.trim()))).map((item,index)=>({id:uid(),storyId:targetStory,universeId,title:item.title,body:item.body,format:item.format??"prose",order:(data.scenes??[]).filter(scene=>scene.storyId===targetStory).length+index+1,chapter:item.chapter,status:"draft" as const,tags:["import"],createdAt:now,updatedAt:now}));
+      const newEvents=plan.timelineEvents.filter(item=>!(data.timelineEvents??[]).some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,universeId,title:item.title,description:item.description,dateValue:item.dateValue,datePrecision:item.datePrecision??"unknown",participantEntityIds:(item.participants??[]).map(name=>entityIds.get(name.trim().toLocaleLowerCase())).filter((id):id is string=>Boolean(id)),locationEntityId:item.location?entityIds.get(item.location.trim().toLocaleLowerCase()):undefined}));
+      const newRelations=plan.relations.map(item=>({fromEntityId:entityIds.get(item.from.trim().toLocaleLowerCase()),toEntityId:entityIds.get(item.to.trim().toLocaleLowerCase()),type:item.type,description:item.description,direction:item.direction??"directed"})).filter((item):item is {fromEntityId:string;toEntityId:string;type:string;description?:string;direction:"directed"|"undirected"}=>Boolean(item.fromEntityId&&item.toEntityId)).filter(item=>!(data.relations??[]).some(existing=>existing.storyId===targetStory&&existing.fromEntityId===item.fromEntityId&&existing.toEntityId===item.toEntityId&&existing.type===item.type)).map(item=>({id:uid(),storyId:targetStory,universeId,...item,visibility:"author" as const,status:"active" as const}));
+      const newClaims=plan.knowledgeClaims.filter(item=>!(data.knowledgeClaims??[]).some(existing=>existing.storyId===targetStory&&existing.claim.trim().toLocaleLowerCase()===item.claim.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,universeId,subjectEntityId:item.subject?entityIds.get(item.subject.trim().toLocaleLowerCase()):undefined,claim:item.claim,truthStatus:item.truthStatus??"unknown",readerDisclosure:item.readerDisclosure??"hidden",sourceDescription:item.sourceDescription??("Импортировано из "+preview.name),updatedAt:now}));
+      const newNotes=plan.notes.filter(item=>!data.notes.some(existing=>existing.storyId===targetStory&&existing.title.trim().toLocaleLowerCase()===item.title.trim().toLocaleLowerCase())).map(item=>({id:uid(),storyId:targetStory,title:item.title,text:item.text,category:item.category??"Импорт",kind:"note" as const,tags:["import"]}));
+      const importedCount=newCharacters.length+newEntities.length+newScenes.length+newEvents.length+newRelations.length+newClaims.length+newNotes.length;
+      onDataChange(prev=>({...prev,characters:[...prev.characters,...newCharacters],entityTypes:[...(prev.entityTypes??[]),...newTypes],entities:[...(prev.entities??[]),...newEntities],scenes:[...(prev.scenes??[]),...newScenes],timelineEvents:[...(prev.timelineEvents??[]),...newEvents],relations:[...(prev.relations??[]),...newRelations],knowledgeClaims:[...(prev.knowledgeClaims??[]),...newClaims],notes:[...prev.notes,...newNotes]}));
+      setError("");
+      setPreview(null);
+      return;
+    }
     if(importMode==="notes") {
       onDataChange(prev=>({...prev,notes:[...prev.notes,{id:uid(),title:preview.name,text:preview.text,category:"Импорт",storyId:targetStory,kind:"note",tags:["import"]}]}));
     } else {
@@ -278,7 +345,7 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       <button className="publishing-drop" onClick={()=>inputRef.current?.click()}><FileArchive size={28}/><b>{busy?"Читаю файл…":"Выбрать файл или архив"}</b><span>Рукописи, таблицы, изображения или JSON-резервная копия</span><em><Upload size={14}/> Обзор файлов</em></button>
       {preview&&<div className="import-preview"><div className="publishing-panel-title"><div><span className="eyebrow">ПРЕДПРОСМОТР</span><h3>{preview.name}</h3><p>{preview.kind} · {preview.text.length.toLocaleString("ru-RU")} символов</p></div><button className="icon-button" onClick={()=>setPreview(null)}><Trash2 size={15}/></button></div>
         {preview.backup?<><p className="publishing-warning">Это резервная копия: {preview.backup.stories.length} книг, {preview.backup.characters.length} персонажей.</p><label className="publishing-check"><input type="checkbox" checked={replaceBackup} onChange={e=>setReplaceBackup(e.target.checked)}/> Полностью заменить текущие данные (иначе объединить без дубликатов ID)</label></>:preview.kind==="IMAGE"?<p>Изображение будет сохранено в библиотеку текущей книги.</p>:<><div className="import-preview-text">{preview.text.slice(0,1600)}{preview.text.length>1600?"…":""}</div><div className="import-proposals"><b>Предложенная структура</b><span>{preview.chapters.length} глав / частей</span><span>{preview.characters.length} возможных имён персонажей</span></div><label className="publishing-radio"><input type="radio" checked={importMode==="scenes"} onChange={()=>setImportMode("scenes")}/> Создать сцены из глав и персонажей из найденных имён</label><label className="publishing-radio"><input type="radio" checked={importMode==="notes"} onChange={()=>setImportMode("notes")}/> Сохранить весь текст одной заметкой</label></>}
-        {preview.warnings.map(w=><p className="publishing-warning" key={w}>{w}</p>)}{preview.text.trim()&&<div className="import-ai-box"><button className="secondary-button" disabled={aiBusy} onClick={()=>void analyzeImport()}><BookOpen size={14}/>{aiBusy?"ИИ анализирует…":"Предложить разбор с ИИ"}</button>{preview.aiAnalysis&&<div className="import-ai-analysis"><b>Предложения ИИ — проверь перед импортом</b><p>{preview.aiAnalysis}</p></div>}</div>}<button className="primary-button" onClick={()=>void confirmImport()}><Check size={15}/> Подтвердить импорт</button>
+        {preview.warnings.map(w=><p className="publishing-warning" key={w}>{w}</p>)}{preview.text.trim()&&<div className="import-ai-box"><button className="secondary-button" disabled={aiBusy} onClick={()=>void analyzeImport()}><BookOpen size={14}/>{aiBusy?"ИИ распределяет материалы…":"Разобрать и распределить по разделам с ИИ"}</button>{preview.aiAnalysis&&<div className="import-ai-analysis"><b>План импорта — проверь перед сохранением</b><p>{preview.aiAnalysis}</p>{preview.importPlan&&<><div className="import-proposals"><span>{preview.importPlan.characters.length} персонажей</span><span>{preview.importPlan.entities.length} сущностей мира</span><span>{preview.importPlan.relations.length} связей</span><span>{preview.importPlan.scenes.length} сцен</span><span>{preview.importPlan.timelineEvents.length} событий</span><span>{preview.importPlan.knowledgeClaims.length} фактов и секретов</span><span>{preview.importPlan.notes.length} заметок</span></div><details><summary>Посмотреть полный структурированный разбор</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:420,overflow:"auto"}}>{JSON.stringify(preview.importPlan,null,2)}</pre></details><p className="publishing-warning">Ничего не сохранено. При подтверждении будут добавлены только новые записи; совпадающие материалы пропускаются. Существующий канон не перезаписывается.</p></>}</div></div>}{!preview.importPlan&&<button className="primary-button" onClick={()=>void confirmImport()}><Check size={15}/> Подтвердить обычный импорт</button>}{preview.importPlan&&<button className="primary-button" onClick={()=>void confirmImport()}><Check size={15}/> Подтвердить распределение и добавить в книгу</button>
       </div>}
     </div>}
     {activeTab==="export"&&<div className="publishing-panel">
