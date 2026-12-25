@@ -166,6 +166,12 @@ export type AuditEntry = {
   id: string; storyId?: string; actor: "author" | "assistant" | "system";
   action: string; targetType?: string; targetId?: string; summary: string; createdAt: string;
 };
+export type MaterialRevision = {
+  id: string; storyId: string; universeId?: string;
+  collection: "characters" | "entities" | "relations" | "scenes" | "timelineEvents";
+  recordId: string; title: string; snapshot: Record<string, unknown>;
+  createdAt: string; reason?: string; checkpoint?: boolean;
+};
 
 export type RelationshipMapLayout = {
   storyId: string;
@@ -203,4 +209,5 @@ export type StudioData = {
   mapLayouts?: RelationshipMapLayout[];
   automationRules?: AutomationRule[];
   auditLog?: AuditEntry[];
+  revisions?: MaterialRevision[];
 };
