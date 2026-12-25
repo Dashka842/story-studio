@@ -224,7 +224,7 @@ function parseLocalStructure(text: string): { sections: LocalSection[]; plan: Im
   const descriptionLine=metadataText.match(/(?:^|\n)\s*(?:описание\s+(?:нашей\s+)?истории|описание\s+книги|аннотация)\s*[:—-]\s*([^\n]+)/i);
   const descriptionSection=sections.find(section=>/^(?:аннотация|описание(?:\s+истории|\s+книги)?)$/i.test(section.title.trim()));
   const storyDescription=(descriptionLine?.[1]??descriptionSection?.body)?.trim();
-  const originalMatch=text.match(/(?:название\s+оригинала|оригинальное\s+произведение)\s*[:—-]\s*([^\n]+)/i);
+  const originalMatch=metadataText.match(/(?:название\s+оригинала|оригинальное\s+произведение)\s*[:—-]\s*([^\n]+)/i);
   if(originalMatch&&!originalWork)originalWork={title:originalMatch[1].trim()};
   const plan:ImportPlan={summary:"Локальный разбор по структуре документа и явным маркерам. Смысл текста не додумывался.",storyTitle:titleMatch?.[1]?.trim().replace(/^[«“”\"]|[»“”\"]$/g,"").trim(),storyDescription,storyGenre:genreMatch?.[1]?.trim(),originalWork,characters,entities,relations:[],scenes,timelineEvents:[],knowledgeClaims:[],notes,warnings:[]};
   if(!sections.some(s=>s.kind!=="notes"))plan.warnings.push("Не найдены узнаваемые структурные заголовки. Исходный текст сохранён без догадок.");
