@@ -1,6 +1,7 @@
 import type { StudioData } from "./types";
 
 const KEY = "story-studio-data-v1";
+const RECOVERY_KEY = `${KEY}.recovery`;
 export const CURRENT_SCHEMA_VERSION = 7;
 
 export const initialData: StudioData = {
@@ -102,10 +103,33 @@ export function loadData(): StudioData {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return initialData;
-    return normalize(JSON.parse(raw)) ?? initialData;
+    try {
+      const normalized = normalize(JSON.parse(raw));
+      if (normalized) return normalized;
+    } catch {
+      // Keep the original payload below so it can be downloaded for manual recovery.
+    }
+    try { localStorage.setItem(RECOVERY_KEY, raw); } catch { /* The browser may be out of quota. */ }
+    return initialData;
   } catch {
     return initialData;
   }
+}
+
+export function hasRecoveryCopy(): boolean {
+  try { return Boolean(localStorage.getItem(RECOVERY_KEY)); } catch { return false; }
+}
+
+export function exportRecoveryCopy(): void {
+  const raw = localStorage.getItem(RECOVERY_KEY);
+  if (!raw) return;
+  const blob = new Blob([raw], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "story-studio-recovery-copy.json";
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export type SaveResult = { ok: boolean; bytes: number; savedAt?: string; error?: string };
