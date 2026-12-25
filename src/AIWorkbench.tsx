@@ -1,7 +1,8 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { BookOpen, Brain, ShieldCheck, Sparkles, Plus, Trash2, Archive, Merge, EyeOff, Check, X, Search } from "lucide-react";
+import { BookOpen, Brain, ShieldCheck, Sparkles, Plus, Trash2, Archive, Merge, EyeOff, Check, X, Search, GitBranch } from "lucide-react";
 import type { AIProfile, AISettings, KnowledgeClaim, MemoryEntry, StudioData } from "./types";
 import AIContextPanel from "./AIContextPanel";
+import ContinuityDesk from "./ContinuityDesk";
 
 type Props = {
   data: StudioData;
@@ -32,7 +33,7 @@ const claimStatuses: Array<[KnowledgeClaim["truthStatus"], string]> = [
 function uid() { return `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; }
 
 export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange, universeId }: Props) {
-  const [tab, setTab] = useState<"memory" | "behavior" | "knowledge" | "safety" | "context">("memory");
+  const [tab, setTab] = useState<"memory" | "behavior" | "knowledge" | "safety" | "context" | "continuity">("memory");
   const [memoryText, setMemoryText] = useState("");
   const [memoryKind, setMemoryKind] = useState<MemoryEntry["kind"]>("canonFact");
   const [memorySource, setMemorySource] = useState("");
@@ -167,7 +168,10 @@ export default function AIWorkbench({ data, onDataChange, storyId, onStoryChange
       <button className={tab === "knowledge" ? "active" : ""} onClick={() => setTab("knowledge")}><BookOpen size={15}/> Знания и секреты</button>
       <button className={tab === "safety" ? "active" : ""} onClick={() => setTab("safety")}><ShieldCheck size={15}/> Безопасность</button>
       <button className={tab === "context" ? "active" : ""} onClick={() => setTab("context")}><Search size={15}/> Контекст и поиск</button>
+      <button className={tab === "continuity" ? "active" : ""} onClick={() => setTab("continuity")}><GitBranch size={15}/> Канон и хронология</button>
     </div>
+
+    {tab === "continuity" && <ContinuityDesk data={data} storyId={storyId} universeId={universeId} onDataChange={onDataChange}/>}
 
     {tab === "context" && <AIContextPanel data={data} storyId={storyId} universeId={universeId} selectedIds={settings.contextMaterialIds ?? []} onChange={ids => updateSettings({ contextMaterialIds: ids })}/>}
 
