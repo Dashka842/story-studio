@@ -16,7 +16,7 @@ export function collectContextMaterials(data: StudioData, storyId: string, unive
 }
 
 export function scoreContextMaterial(material: ContextMaterial, query: string): number {
-  const terms = query.toLocaleLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter(x => x.length > 2);
+  const terms = query.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(x => x.length > 2);
   if (!terms.length) return 0;
   const title = material.title.toLocaleLowerCase();
   const text = material.text.toLocaleLowerCase();
