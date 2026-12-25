@@ -579,3 +579,30 @@
   .modal.modal-character .character-field-settings-list{grid-template-columns:minmax(0,1fr) !important}
   .modal.modal-character .character-form .form-actions{width:calc(100% + 24px) !important;margin:0 -12px -16px !important;padding:12px 12px calc(12px + env(safe-area-inset-bottom)) !important}
 }
+
+
+/* Character editor final polish: tabs first, portrait isolated, explicit field ordering. */
+.modal.modal-character .character-form-identity{display:flex !important;flex-direction:column !important;gap:14px !important}
+.modal.modal-character .character-editor-tabs{order:-1 !important;margin:0 0 2px !important;padding:8px !important;background:var(--ss-surface-raised,#22242d) !important;border:1px solid var(--ss-border,#393b47) !important;border-radius:12px !important}
+.modal.modal-character .character-form-identity-grid{display:flex !important;flex-direction:column !important;align-items:stretch !important;gap:14px !important}
+.modal.modal-character .character-form-portrait-row{display:flex !important;align-items:center !important;gap:16px !important;min-width:0 !important;padding:12px !important;border:1px solid var(--ss-border,#393b47) !important;border-radius:11px !important;background:var(--ss-surface-raised,#22242d) !important}
+.modal.modal-character .character-form-portrait-row .image-field{display:flex !important;align-items:center !important;gap:14px !important;min-width:0 !important;width:100% !important}
+.modal.modal-character .character-form-portrait-row .image-field-label{flex:0 0 130px !important}
+.modal.modal-character .character-form-portrait-row .image-field-content{display:flex !important;align-items:center !important;gap:14px !important;min-width:0 !important}
+.modal.modal-character .character-form-portrait-row .image-field-preview{flex:0 0 76px !important;width:76px !important;height:76px !important}
+.modal.modal-character .character-form-portrait-row .image-field-actions{display:flex !important;flex-wrap:wrap !important;align-items:center !important;gap:8px !important;min-width:0 !important}
+.modal.modal-character .character-form-identity-fields{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:12px !important;width:100% !important}
+.modal.modal-character .character-form-identity-fields .form-field{min-width:0 !important}
+.modal.modal-character .character-form-identity-fields .form-field:nth-child(3){grid-column:1/-1 !important}
+.modal.modal-character .character-unified-field-head>div{display:flex !important;align-items:center !important;flex-wrap:wrap !important;gap:6px !important}
+.modal.modal-character .character-unified-field-head>div select{flex:1 1 130px !important;min-width:100px !important;max-width:180px !important}
+.modal.modal-character .character-unified-field-head .character-field-move{width:auto !important;height:27px !important;padding:0 9px !important;font-size:10px !important;white-space:nowrap !important}
+@media(max-width:600px){
+ .modal.modal-character .character-form-portrait-row{align-items:flex-start !important}
+ .modal.modal-character .character-form-portrait-row .image-field{align-items:flex-start !important;flex-direction:column !important;gap:8px !important}
+ .modal.modal-character .character-form-portrait-row .image-field-label{flex:auto !important}
+ .modal.modal-character .character-form-portrait-row .image-field-content{flex-wrap:wrap !important}
+ .modal.modal-character .character-form-identity-fields{grid-template-columns:minmax(0,1fr) !important}
+ .modal.modal-character .character-form-identity-fields .form-field:nth-child(3){grid-column:auto !important}
+ .modal.modal-character .character-unified-field-head>div select{max-width:none !important;flex-basis:100% !important}
+}
