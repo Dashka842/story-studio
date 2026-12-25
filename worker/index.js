@@ -61,11 +61,11 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
         { role: "system", content: systemPrompt.slice(0, 18000) },
         ...messages.slice(-2).map((message, index, recent) => ({
           role: message.role,
-          content: (message.content + (index === recent.length - 1 ? message.attachmentText : "")).slice(-4000),
+          content: (message.content + (index === recent.length - 1 ? message.attachmentText : "")).slice(0, 120000),
         })),
       ],
       temperature,
-      max_completion_tokens: Math.min(2048, maxOutputTokens),
+      max_completion_tokens: Math.min(8192, maxOutputTokens),
       response_format: { type: "json_object" },
     };
   }

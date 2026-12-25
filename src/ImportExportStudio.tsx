@@ -344,10 +344,23 @@ export default function ImportExportStudio({data,onDataChange,storyId}:Props) {
       const provider=aiSettings.provider??"auto";
       const response=await fetch("https://story-studio-gemini.dashahromova842.workers.dev/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider,messages:[{role:"user",content:instructions+"\n\nРазбери файл «"+preview.name+"». Текст передан отдельным вложением."}],studioContext:{mode:aiSettings.mode??"executor",profile:aiSettings.profile??"general",profileInstructions:"Импорт — извлечение и классификация исходного материала. Не редактируй концепцию, не предлагай альтернативный сюжет. Возвращай JSON-план импорта.",allowedActions:[],generation:{temperature:0.1,maxOutputTokens:8192},attachments:[{id:"import-source",name:preview.name,mimeType:"text/plain",textContent:preview.text.slice(0,80000)}]}})});
       const payload=await response.json().catch(()=>({}));
-      if(!response.ok)throw new Error(payload.error||"ИИ-сервис не ответил.");
-      const raw=typeof payload.reply==="string"?payload.reply:"";
-      const cleaned=raw.replace(/^﻿/,"").replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,"").trim();
-      const parsed=JSON.parse(cleaned) as Partial<ImportPlan>;
+      if(!response.ok) {
+        const diagnostics=Array.isArray(payload.attempted)?payload.attempted.map((item:any)=>[
+          item.provider,
+          item.status?String(item.status):"",
+          item.error||item.reason||(item.skipped?"пропущен":"")
+        ].filter(Boolean).join(": ")).filter(Boolean).join(" · "):"";
+        throw new Error([payload.error||"ИИ-сервис не ответил.",diagnostics?("Диагностика: "+diagnostics):""].filter(Boolean).join(" "));
+      }
+      const raw=typeof payload.reply==="string"?payload.reply:(payload.reply&&typeof payload.reply==="object"?JSON.stringify(payload.reply):"");
+      const cleaned=raw.replace(/^﻿/,"").replace(/^s*```(?:json)?s*/i,"").replace(/s*```s*$/,"").trim();
+      let parsed:Partial<ImportPlan>;
+      try { parsed=JSON.parse(cleaned) as Partial<ImportPlan>; }
+      catch {
+        const start=cleaned.indexOf("{"), end=cleaned.lastIndexOf("}");
+        if(start<0||end<=start)throw new Error("ИИ вернул ответ не в формате JSON. Повтори разбор или выбери другой провайдер.");
+        parsed=JSON.parse(cleaned.slice(start,end+1)) as Partial<ImportPlan>;
+      }
       const plan:ImportPlan={
         summary:String(parsed.summary??"Структурированный разбор исходного файла."),
         storyTitle:typeof parsed.storyTitle==="string"?parsed.storyTitle.trim():undefined,
