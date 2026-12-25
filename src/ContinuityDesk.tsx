@@ -10,7 +10,6 @@ export default function ContinuityDesk({ data, storyId, universeId, onDataChange
   const active = universes.find(item => item.id === universeId);
   const events = useMemo(() => (data.timelineEvents ?? []).filter(item => item.storyId === storyId && (!item.universeId || item.universeId === universeId || item.universeId === active?.parentUniverseId)).sort((a,b) => (a.dateValue || "9999").localeCompare(b.dateValue || "9999")), [data.timelineEvents, storyId, universeId, active?.parentUniverseId]);
   const claims = (data.knowledgeClaims ?? []).filter(item => item.storyId === storyId && (!item.universeId || item.universeId === universeId || item.universeId === active?.parentUniverseId));
-  const overrides = (data.universeOverrides ?? []).filter(item => item.universeId === universeId);
   const issues = useMemo(() => {
     const result: Array<{id:string; title:string; detail:string; kind:"warning"|"info"}> = [];
     const seen = new Map<string, TimelineEvent>();
