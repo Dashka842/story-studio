@@ -235,29 +235,40 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     if (!["propose_memory", "create_character", "update_character", "create_note", "update_note"].includes(name)) { setError("Это действие не входит в разрешённый список. Ничего не изменено."); setPendingAction(null); return; }
     if ((data.aiSettings?.confirmationLevel ?? "important") === "all" || name.startsWith("update_")) { if (!confirm("Подтвердить изменение материалов Story Studio?")) return; }
     const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
+    const createdId = "ai-record-" + Date.now();
+    let undoMeta: Record<string, unknown> = {};
     if (name === "propose_memory") {
       const content = stringValue("content").trim();
       if (!content) { setError("Предложение памяти пустое."); return; }
       const kind = (["canonFact","authorRule","workingHypothesis","chatMemory"].includes(stringValue("kind")) ? stringValue("kind") : "workingHypothesis") as NonNullable<StudioData["memories"]>[number]["kind"];
-      onDataChange(prev => ({ ...prev, memories: [{ id: `memory-${Date.now()}`, storyId: activeChat?.storyId || undefined, chatId: activeChat?.id, content, kind, status: "proposed", sourceDescription: stringValue("sourceDescription") || "Предложено ИИ", entityIds: [], universeId: data.stories.find(item => item.id === activeChat?.storyId)?.activeUniverseId, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, ...(prev.memories ?? [])],
+      undoMeta = { targetCollection: "memories", createdRecordId: createdId };
+      onDataChange(prev => ({ ...prev, memories: [{ id: createdId, storyId: activeChat?.storyId || undefined, chatId: activeChat?.id, content, kind, status: "proposed", sourceDescription: stringValue("sourceDescription") || "Предложено ИИ", entityIds: [], universeId: data.stories.find(item => item.id === activeChat?.storyId)?.activeUniverseId, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, ...(prev.memories ?? [])],
         auditLog: [...(prev.auditLog ?? []), { id: `audit-${Date.now()}`, storyId: activeChat?.storyId || undefined, actor: "assistant", action: "ai.memory.propose", targetType: "memory", summary: "ИИ предложил новую запись памяти; ожидает подтверждения автора", createdAt: new Date().toISOString() }] }));
     } else if (name === "create_character") {
       if (!stringValue("name").trim()) { setError("Не удалось создать персонажа: не указано имя."); return; }
-      onDataChange(prev => ({ ...prev, characters: [{ id: `character-${Date.now()}`, name: stringValue("name"), role: stringValue("role"), storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", traits: stringValue("traits"), notes: stringValue("biography") || stringValue("notes"), appearance: stringValue("appearance"), biography: stringValue("biography") || stringValue("notes"), goals: stringValue("goals"), fears: stringValue("fears"), secrets: stringValue("secrets") }, ...prev.characters] }));
+      undoMeta = { targetCollection: "characters", createdRecordId: createdId };
+      onDataChange(prev => ({ ...prev, characters: [{ id: createdId, name: stringValue("name"), role: stringValue("role"), storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", traits: stringValue("traits"), notes: stringValue("biography") || stringValue("notes"), appearance: stringValue("appearance"), biography: stringValue("biography") || stringValue("notes"), goals: stringValue("goals"), fears: stringValue("fears"), secrets: stringValue("secrets") }, ...prev.characters] }));
     } else if (name === "update_character") {
       const id = stringValue("id");
-      if (!data.characters.some(item => item.id === id)) { setError("Не удалось найти персонажа для изменения. Ничего не сохранено."); return; }
-      onDataChange(prev => ({ ...prev, characters: prev.characters.map(item => item.id === id ? { ...item, name: stringValue("name") || item.name, role: stringValue("role") || item.role, traits: stringValue("traits") || item.traits, notes: stringValue("biography") || stringValue("notes") || item.notes, appearance: args.appearance === undefined ? item.appearance : stringValue("appearance"), biography: args.biography === undefined ? item.biography : stringValue("biography"), goals: args.goals === undefined ? item.goals : stringValue("goals"), fears: args.fears === undefined ? item.fears : stringValue("fears"), secrets: args.secrets === undefined ? item.secrets : stringValue("secrets") } : item) }));
+      const before = data.characters.find(item => item.id === id);
+      if (!before) { setError("Не удалось найти персонажа для изменения. Ничего не сохранено."); return; }
+      const after = { ...before, name: stringValue("name") || before.name, role: stringValue("role") || before.role, traits: stringValue("traits") || before.traits, notes: stringValue("biography") || stringValue("notes") || before.notes, appearance: args.appearance === undefined ? before.appearance : stringValue("appearance"), biography: args.biography === undefined ? before.biography : stringValue("biography"), goals: args.goals === undefined ? before.goals : stringValue("goals"), fears: args.fears === undefined ? before.fears : stringValue("fears"), secrets: args.secrets === undefined ? before.secrets : stringValue("secrets") };
+      undoMeta = { targetCollection: "characters", targetId: id, beforeSnapshot: before, afterSnapshot: after };
+      onDataChange(prev => ({ ...prev, characters: prev.characters.map(item => item.id === id ? after : item) }));
     } else if (name === "create_note") {
       if (!stringValue("title").trim()) { setError("Не удалось создать заметку: не указано название."); return; }
-      onDataChange(prev => ({ ...prev, notes: [{ id: `note-${Date.now()}`, title: stringValue("title"), text: stringValue("text"), category: stringValue("category") || "Идея", storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", kind: stringValue("kind") === "note" ? "note" : "idea" }, ...prev.notes] }));
+      undoMeta = { targetCollection: "notes", createdRecordId: createdId };
+      onDataChange(prev => ({ ...prev, notes: [{ id: createdId, title: stringValue("title"), text: stringValue("text"), category: stringValue("category") || "Идея", storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : "", kind: stringValue("kind") === "note" ? "note" : "idea" }, ...prev.notes] }));
     } else if (name === "update_note") {
       const id = stringValue("id");
-      if (!data.notes.some(item => item.id === id)) { setError("Не удалось найти заметку для изменения. Ничего не сохранено."); return; }
-      onDataChange(prev => ({ ...prev, notes: prev.notes.map(item => item.id === id ? { ...item, title: stringValue("title") || item.title, text: stringValue("text") || item.text, category: stringValue("category") || item.category, storyId: args.storyId === undefined ? item.storyId : (prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : ""), kind: stringValue("kind") === "note" ? "note" : stringValue("kind") === "idea" ? "idea" : item.kind } : item) }));
+      const before = data.notes.find(item => item.id === id);
+      if (!before) { setError("Не удалось найти заметку для изменения. Ничего не сохранено."); return; }
+      const after = { ...before, title: stringValue("title") || before.title, text: stringValue("text") || before.text, category: stringValue("category") || before.category, storyId: args.storyId === undefined ? before.storyId : (data.stories.some(story => story.id === stringValue("storyId")) ? stringValue("storyId") : ""), kind: stringValue("kind") === "note" ? "note" as const : stringValue("kind") === "idea" ? "idea" as const : before.kind };
+      undoMeta = { targetCollection: "notes", targetId: id, beforeSnapshot: before, afterSnapshot: after };
+      onDataChange(prev => ({ ...prev, notes: prev.notes.map(item => item.id === id ? after : item) }));
     }
     onDataChange(prev => ({ ...prev, auditLog: [...(prev.auditLog ?? []), { id: `audit-${Date.now()}`, storyId: activeChat?.storyId || undefined, actor: "assistant", action: `ai.${name}`, targetType: "assistant-action", summary: `Автор подтвердил действие ИИ: ${name}`, createdAt: new Date().toISOString() }] }));
-    if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, status: "approved", reviewedAt: new Date().toISOString() } : item) }));
+    if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, ...undoMeta, status: "approved", reviewedAt: new Date().toISOString() } : item) }));
     setPendingAction(null);
 
   }
