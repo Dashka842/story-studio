@@ -92,8 +92,8 @@ export default function AIOrchestration({ data, storyId, universeId, onDataChang
       const response = await fetch(WORKER + "/api/health", { method: "GET" });
       const payload = await response.json();
       if (!response.ok || !payload.ok || !payload.keyConfigured) throw new Error(payload.error || "Worker доступен, но Gemini API key не настроен.");
-      setHealth({ status: "ok", message: `Worker доступен · ${payload.model} · ключ настроен`, latency: Date.now() - started });
-      onDataChange(prev => ({ ...prev, auditLog: [...(prev.auditLog ?? []), { id: makeId(), storyId: storyId ?? undefined, actor: "system", action: "ai.health.check", summary: "Проверка Gemini Worker успешна", createdAt: new Date().toISOString() }] }));
+      setHealth({ status: "ok", message: `Worker доступен · провайдеры: ${(payload.providers ?? [payload.provider]).filter(Boolean).join(", ")} · ключи настроены`, latency: Date.now() - started });
+      onDataChange(prev => ({ ...prev, auditLog: [...(prev.auditLog ?? []), { id: makeId(), storyId: storyId ?? undefined, actor: "system", action: "ai.health.check", summary: "Проверка AI Worker успешна", createdAt: new Date().toISOString() }] }));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Не удалось проверить Worker.";
       setHealth({ status: "error", message });
@@ -121,7 +121,7 @@ export default function AIOrchestration({ data, storyId, universeId, onDataChang
         const prompt = `ЗАДАЧА АВТОРА:\n${retryGoal}\n\nЭТАП: ${step.title}\nИНСТРУКЦИЯ ЭТАПА: ${step.instruction}\n\n${previousReports ? "ОТЧЁТЫ ПРЕДЫДУЩИХ СПЕЦИАЛИСТОВ (проверяй их, не принимай на веру):\n" + previousReports.slice(-18000) : "Это первый этап. Проведи независимый анализ."}\n\nФОРМАТ ОТВЕТА:\n1. Выводы с уровнем уверенности.\n2. Конкретные основания из материалов книги (названия/ID).\n3. Проблемы и их приоритет.\n4. Варианты исправления. Не изменяй материалы и не выдавай гипотезы за канон.`;
         const response = await fetch(WORKER + "/api/chat", {
           method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-          body: JSON.stringify({ messages: [{ role: "user", content: prompt }], studioContext: { ...context, mode: "advisor", profile: profile.id, profileInstructions: profile.instructions, allowedActions: [], generation: { temperature: 0.35, maxOutputTokens: 3072 } } }),
+          body: JSON.stringify({ provider: data.aiSettings?.provider ?? "auto", messages: [{ role: "user", content: prompt }], studioContext: { ...context, mode: "advisor", profile: profile.id, profileInstructions: profile.instructions, allowedActions: [], generation: { temperature: 0.35, maxOutputTokens: 3072 } } }),
         });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(payload.error || `Ошибка ИИ на этапе «${step.title}» (HTTP ${response.status}).`);
