@@ -73,8 +73,8 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
       systemHeader.slice(0, 1200),
       systemRules.slice(0, 5200),
       'Формат ответа обязателен: верни один корректный JSON-объект без Markdown строго с полями "reply" (строка) и "action" (объект или null). Не добавляй текст до или после JSON.',
-      bookContext ? "Контекст книги и материалов (справочно, не пересказывай целиком):\\n" + bookContext : ""
-    ].filter(Boolean).join("\\n\\n").slice(0, 17000);
+      bookContext ? "Контекст книги и материалов (справочно, не пересказывай целиком):\n" + bookContext : ""
+    ].filter(Boolean).join("\n\n").slice(0, 17000);
     // Groq previously received only the final user message, so it forgot the
     // conversation even though the browser sent the full recent chat history.
     // Keep the newest turns first within a bounded free-tier token budget.
@@ -88,7 +88,7 @@ async function callProvider(provider, env, systemPrompt, messages, imageParts, g
       if (textLimit <= 0) break;
       const content = String(message?.content || "").slice(0, textLimit);
       const attachment = isLatest ? String(message?.attachmentText || "").slice(0, Math.min(2500, Math.max(0, historyBudget - content.length))) : "";
-      const combined = [content, attachment].filter(Boolean).join("\\n\\n");
+      const combined = [content, attachment].filter(Boolean).join("\n\n");
       if (combined) {
         groqMessages.unshift({ role: message.role === "assistant" ? "assistant" : "user", content: combined });
         historyBudget -= combined.length;
