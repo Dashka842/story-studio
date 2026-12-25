@@ -104,6 +104,7 @@ const DB_NAME = "story-studio-local";
 const DB_VERSION = 1;
 const STORE_NAME = "workspace";
 const WORKSPACE_KEY = "main";
+let workspaceWriteQueue: Promise<void> = Promise.resolve();
 
 function openWorkspaceDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -165,7 +166,9 @@ export async function saveDataAsync(data: StudioData): Promise<SaveResult> {
     const normalized = { ...data, schemaVersion: CURRENT_SCHEMA_VERSION };
     const bytes = new Blob([JSON.stringify(normalized)]).size;
     db = await openWorkspaceDb();
-    await writeWorkspace(db, normalized);
+    const write = workspaceWriteQueue.then(() => writeWorkspace(db!, normalized));
+    workspaceWriteQueue = write.catch(() => undefined);
+    await write;
     try {
       localStorage.setItem(KEY, JSON.stringify(normalized));
     } catch {
