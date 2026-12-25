@@ -11,7 +11,7 @@ import AssetsLibrary from "./AssetsLibrary";
 import StudioWorkspace from "./StudioWorkspace";
 import ImportExportStudio from "./ImportExportStudio";
 import PreviewTestingStudio from "./PreviewTestingStudio";
-import type { StudioData, Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
+import type { StudioData, Character, CustomEntityField, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
 import { exportBackup, exportRecoveryCopy, hasRecoveryCopy, loadData, loadDataAsync, parseBackup, saveDataAsync } from "./storage";
 import { loadWorkspacePreferences, saveWorkspacePreferences } from "./workspaceState";
 import WorkspaceSettings from "./WorkspaceSettings";
