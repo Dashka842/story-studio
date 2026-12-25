@@ -79,32 +79,35 @@ export default function App() {
   const selectedStoryUniverses = (data.universes ?? []).filter(item => item.storyId === selectedStory?.id);
   const canonUniverseId = selectedStoryUniverses.find(item => item.kind === "canon")?.id ?? "";
   const activeUniverseId = selectedStoryUniverses.some(item => item.id === selectedStory?.activeUniverseId) ? selectedStory!.activeUniverseId! : canonUniverseId;
+  const activeUniverse = selectedStoryUniverses.find(item => item.id === activeUniverseId);
+  const activeBaseUniverseId = activeUniverse?.kind === "alternate" ? (activeUniverse.parentUniverseId ?? activeUniverse.id) : canonUniverseId;
   const selectedStoryCharacters = selectedStory ? data.characters.filter(item => item.storyId === selectedStory.id && (
     item.universeId === activeUniverseId ||
-    (!item.universeId && activeUniverseId === canonUniverseId) ||
-    (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) &&
+    (!item.universeId && activeUniverseId === activeBaseUniverseId && activeBaseUniverseId === canonUniverseId) ||
+    (activeUniverseId !== activeBaseUniverseId && (item.universeId === activeBaseUniverseId || (!item.universeId && activeBaseUniverseId === canonUniverseId)) &&
       !(data.characters ?? []).some(override => override.universeId === activeUniverseId && override.baseCharacterId === item.id))
   )).map(item => item.baseCharacterId ? { ...item, id: item.baseCharacterId, sourceRecordId: item.id } : item) : [];
   const selectedStoryEntities = selectedStory ? (data.entities ?? []).filter(item => item.storyId === selectedStory.id && (
     item.universeId === activeUniverseId ||
-    (activeUniverseId === canonUniverseId && !item.universeId) ||
-    (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) &&
+    (!item.universeId && activeUniverseId === activeBaseUniverseId && activeBaseUniverseId === canonUniverseId) ||
+    (activeUniverseId !== activeBaseUniverseId && (item.universeId === activeBaseUniverseId || (!item.universeId && activeBaseUniverseId === canonUniverseId)) &&
       !(data.entities ?? []).some(override => override.universeId === activeUniverseId && override.baseEntityId === item.id))
   )).map(item => item.baseEntityId ? { ...item, id: item.baseEntityId, sourceRecordId: item.id } : item).filter(item => !item.archived) : [];
   const selectedStoryRelations = selectedStory ? (data.relations ?? []).filter(item => item.storyId === selectedStory.id && (
     item.universeId === activeUniverseId ||
-    (activeUniverseId === canonUniverseId && !item.universeId) ||
-    (activeUniverseId !== canonUniverseId && (item.universeId === canonUniverseId || !item.universeId) &&
+    (!item.universeId && activeUniverseId === activeBaseUniverseId && activeBaseUniverseId === canonUniverseId) ||
+    (activeUniverseId !== activeBaseUniverseId && (item.universeId === activeBaseUniverseId || (!item.universeId && activeBaseUniverseId === canonUniverseId)) &&
       !(data.relations ?? []).some(override => override.universeId === activeUniverseId && override.baseRelationId === item.id))
   )).map(item => item.baseRelationId ? { ...item, id: item.baseRelationId, sourceRecordId: item.id } : item) : [];
   const selectedStoryUniverseStats = selectedStoryUniverses.map(universe => {
     const countRecords = <T extends { id: string; storyId: string; universeId?: string }>(records: T[], baseId: (record: T) => string | undefined) => {
       const own = records.filter(item => item.storyId === selectedStory?.id && item.universeId === universe.id);
-      const canon = records.filter(item => item.storyId === selectedStory?.id && (item.universeId === canonUniverseId || (!item.universeId && universe.id === canonUniverseId)));
+      const baseUniverseId = universe.kind === "alternate" ? (universe.parentUniverseId ?? universe.id) : canonUniverseId;
+      const canon = records.filter(item => item.storyId === selectedStory?.id && (item.universeId === baseUniverseId || (!item.universeId && baseUniverseId === canonUniverseId)));
       const overrides = own.filter(item => Boolean(baseId(item)));
       const localOnly = own.filter(item => !baseId(item));
       const broken = overrides.filter(item => !canon.some(base => base.id === baseId(item)));
-      const inherited = universe.id === canonUniverseId ? 0 : canon.filter(base => !overrides.some(item => baseId(item) === base.id)).length;
+      const inherited = universe.id === baseUniverseId ? 0 : canon.filter(base => !overrides.some(item => baseId(item) === base.id)).length;
       return { total: universe.id === canonUniverseId ? canon.length : inherited + own.length, inherited, overrides: overrides.length, localOnly: localOnly.length, broken: broken.length };
     };
     const characters = countRecords(data.characters, item => item.baseCharacterId);
