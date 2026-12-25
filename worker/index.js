@@ -1,6 +1,6 @@
 const ALLOWED_ORIGIN = "https://dashka842.github.io";
 const GEMINI_MODEL = "gemini-3.8-flash";
-const MAX_BODY_BYTES = 1_000_000;
+const MAX_BODY_BYTES = 2_500_000;
 
 function corsHeaders(origin) {
   return {
@@ -31,11 +31,18 @@ export default {
       if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return json({ error: "Request is too large." }, 413, origin);
       const input = JSON.parse(raw);
       if (!Array.isArray(input.messages) || !input.messages.length || !input.studioContext) return json({ error: "Invalid chat payload." }, 400, origin);
-      const messages = input.messages.slice(-16).map(message => ({
+      const attachments = Array.isArray(input.studioContext.attachments) ? input.studioContext.attachments.slice(0, 6) : [];
+      const imageParts = attachments.filter(item => typeof item.dataUrl === "string" && /^data:image\/(png|jpeg|webp);base64,/i.test(item.dataUrl)).slice(0, 2).map(item => {
+        const match = item.dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/i);
+        return match ? { inlineData: { mimeType: match[1], data: match[2] } } : null;
+      }).filter(Boolean);
+      const attachmentText = attachments.filter(item => typeof item.textContent === "string").map(item => "\n\n[Файл: " + String(item.name || "материал").slice(0,120) + "]\n" + item.textContent.slice(0,20000)).join("").slice(0,80000);
+      const safeContext = { ...input.studioContext, attachments: attachments.map(item => ({ id: item.id, name: item.name, mimeType: item.mimeType, textContent: item.textContent?.slice(0,20000) })) };
+      const messages = input.messages.slice(-16).map((message, index, list) => ({
         role: message?.role === "assistant" ? "model" : "user",
-        parts: [{ text: String(message?.content || "").slice(0, 20000) }],
+        parts: [{ text: String(message?.content || "").slice(0, 20000) + (index === list.length - 1 ? attachmentText : "") }, ...(index === list.length - 1 && message?.role !== "assistant" ? imageParts : [])],
       }));
-      const context = JSON.stringify(input.studioContext).slice(0, 180000);
+      const context = JSON.stringify(safeContext).slice(0, 180000);
       const requestedActions = Array.isArray(input.studioContext.allowedActions) ? input.studioContext.allowedActions.filter(name => ["propose_memory", "create_character", "update_character", "create_note", "update_note"].includes(name)) : [];
       const generation = input.studioContext.generation && typeof input.studioContext.generation === "object" ? input.studioContext.generation : {};
       const temperature = Math.max(0, Math.min(1.5, Number(generation.temperature ?? 0.75)));
