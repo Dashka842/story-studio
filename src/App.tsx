@@ -7,7 +7,8 @@ import {
 } from "lucide-react";
 import Assistant from "./Assistant";
 import AIWorkbench from "./AIWorkbench";
-import AssetsLibrary from "./AssetsLibrary";\nimport StudioWorkspace from "./StudioWorkspace";
+import AssetsLibrary from "./AssetsLibrary";
+import StudioWorkspace from "./StudioWorkspace";
 import type { Character, EntityFieldTemplate, EntityTypeDefinition, KnowledgeEntity, Note, PlotChoice, PlotScene, PlotVariable, Relation, RelationshipMapLayout, Story, TimelineEvent, CalendarDefinition, Universe, MaterialRevision, TextComment, AuditEntry } from "./types";
 import { loadData, saveData } from "./storage";
 
@@ -17,7 +18,8 @@ const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] =
   { id: "overview", label: "Обзор", icon: LayoutDashboard },
   { id: "stories", label: "Истории", icon: BookOpen },
   { id: "characters", label: "Персонажи", icon: Users },
-  { id: "plot", label: "Сюжет и ветвления", icon: GitBranch },\n  { id: "studio", label: "Визуальная студия", icon: PanelsTopLeft },
+  { id: "plot", label: "Сюжет и ветвления", icon: GitBranch },
+  { id: "studio", label: "Визуальная студия", icon: PanelsTopLeft },
   { id: "world", label: "Энциклопедия мира", icon: Globe2 },
   { id: "ideas", label: "Идеи и заметки", icon: Lightbulb },
   { id: "commonIdeas", label: "Общие идеи", icon: Sparkles },
@@ -616,7 +618,8 @@ export default function App() {
           {section === "commonIdeas" && <Ideas notes={data.notes.filter(n => !n.storyId && n.kind === "idea")} stories={data.stories} onNew={() => { setEditingNote({ id: "", title: "", text: "", category: "Идея", storyId: "", kind: "idea" }); setModal("note"); }} onEdit={openNote}/>}
           {section === "commonNotes" && <Ideas notes={data.notes.filter(n => !n.storyId && n.kind !== "idea")} stories={data.stories} onNew={() => { setEditingNote({ id: "", title: "", text: "", category: "Заметка", storyId: "", kind: "note" }); setModal("note"); }} onEdit={openNote}/>}
           {section === "trash" && <TrashPage entries={data.trash} onRestore={entry => setData(prev => { const payload = entry.payload as any; const next = { ...prev, trash: prev.trash.filter(x => x.id !== entry.id) }; if (entry.type === "story") next.stories = [payload, ...prev.stories]; else if (entry.type === "character") next.characters = [payload, ...prev.characters]; else next.notes = [payload, ...prev.notes]; return next; })} onPermanentDelete={id => setData(prev => { const entry = prev.trash.find(x => x.id === id); return { ...prev, trash: prev.trash.filter(x => x.id !== id), ...(entry?.type === "story" ? { characters: prev.characters.map(x => x.storyId === (entry.payload as Story).id ? { ...x, storyId: "" } : x), notes: prev.notes.map(x => x.storyId === (entry.payload as Story).id ? { ...x, storyId: "" } : x) } : {}) }; })}/>}
-          {section === "studio" && <StudioWorkspace data={data} storyId={selectedStoryId ?? data.stories[0]?.id ?? null} onDataChange={setData} onNewNote={() => openNote()} onEditNote={openNote}/> }\n          {section === "plot" && <PlotEditor stories={data.stories} scenes={data.scenes ?? []} choices={data.choices ?? []} selectedStoryId={selectedStoryId} onStoryChange={setSelectedStoryId} onNewScene={() => { if (selectedStoryId) openScene(); }} onEditScene={openScene} onDeleteScene={deleteScene} onNewChoice={sceneId => openChoice(sceneId)} onEditChoice={(sceneId, choice) => openChoice(sceneId, choice)} variables={(data.plotVariables ?? []).filter(variable => variable.storyId === selectedStoryId)} onSaveVariables={variables => setData(prev => { const keys = new Set(variables.map(variable => variable.key)); return { ...prev, plotVariables: [...(prev.plotVariables ?? []).filter(variable => variable.storyId !== selectedStoryId), ...variables], choices: (prev.choices ?? []).map(choice => ({ ...choice, conditions: choice.conditions.filter(condition => !("path" in condition) || keys.has(condition.path.replace(/^variables\\./, ""))), effects: choice.effects.filter(effect => keys.has(effect.variable)) })) }; })}/>}
+          {section === "studio" && <StudioWorkspace data={data} storyId={selectedStoryId ?? data.stories[0]?.id ?? null} onDataChange={setData} onNewNote={() => openNote()} onEditNote={openNote}/> }
+          {section === "plot" && <PlotEditor stories={data.stories} scenes={data.scenes ?? []} choices={data.choices ?? []} selectedStoryId={selectedStoryId} onStoryChange={setSelectedStoryId} onNewScene={() => { if (selectedStoryId) openScene(); }} onEditScene={openScene} onDeleteScene={deleteScene} onNewChoice={sceneId => openChoice(sceneId)} onEditChoice={(sceneId, choice) => openChoice(sceneId, choice)} variables={(data.plotVariables ?? []).filter(variable => variable.storyId === selectedStoryId)} onSaveVariables={variables => setData(prev => { const keys = new Set(variables.map(variable => variable.key)); return { ...prev, plotVariables: [...(prev.plotVariables ?? []).filter(variable => variable.storyId !== selectedStoryId), ...variables], choices: (prev.choices ?? []).map(choice => ({ ...choice, conditions: choice.conditions.filter(condition => !("path" in condition) || keys.has(condition.path.replace(/^variables\\./, ""))), effects: choice.effects.filter(effect => keys.has(effect.variable)) })) }; })}/>}
           {section === "world" && <Placeholder icon={Globe2} title="Энциклопедия мира" description="Собирай в одном месте страны, города, правила магии, исторические события и локации." detail="Раздел будет связан с историями и персонажами."/>}
           {section === "assets" && <AssetsLibrary data={data} storyId={selectedStoryId ?? data.stories[0]?.id ?? null} onDataChange={setData}/>}
           {section === "assistant" && <Assistant data={data} onDataChange={setData}/>}
@@ -1384,7 +1387,9 @@ function TextEditor({ scenes, comments, onSave, onAddComment, onSetCommentStatus
         <Field label="Название сцены"><input value={title} onChange={event => { setTitle(event.target.value); setDirty(true); }} onBlur={() => { if (dirty && selected) { onSave({ ...selected, title: title.trim() || selected.title, body, format }); setDirty(false); } }}/></Field>
       </div>
       <div className="editor-toolbar editor-tools">
-        <button type="button" onClick={() => insertText("**","**")}>Жирный</button><button type="button" onClick={() => insertText("*","*")}>Курсив</button><button type="button" onClick={() => insertText("\n— ","")}>Реплика</button><button type="button" onClick={() => insertText("# ","")}>Заголовок</button><button type="button" onClick={() => insertText("\n- ","")}>Список</button>
+        <button type="button" onClick={() => insertText("**","**")}>Жирный</button><button type="button" onClick={() => insertText("*","*")}>Курсив</button><button type="button" onClick={() => insertText("
+— ","")}>Реплика</button><button type="button" onClick={() => insertText("# ","")}>Заголовок</button><button type="button" onClick={() => insertText("
+- ","")}>Список</button>
         <Field label="Найти"><input value={findText} onChange={event => setFindText(event.target.value)} placeholder="Фрагмент текста"/></Field>
         <Field label="Заменить на"><input value={replaceText} onChange={event => setReplaceText(event.target.value)} placeholder="Новый текст"/></Field>
         <button type="button" className="secondary-button" disabled={!findText} onClick={replaceAll}>Заменить всё</button>
