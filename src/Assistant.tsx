@@ -137,12 +137,16 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
     const selectedIds = aiSettings.contextMaterialIds ?? [];
     const storyUniverseId = story?.activeUniverseId ?? (data.universes ?? []).find(item => item.storyId === story?.id && item.kind === "canon")?.id;
     const bookMaterials = story ? collectContextMaterials(data, story.id, storyUniverseId) : [];
-    const selectedContext = story ? selectContextMaterials(bookMaterials, effectivePrompt, selectedIds, 24) : [];
+    const rankedContext = story ? selectContextMaterials(bookMaterials, effectivePrompt, selectedIds, 24) : [];
+    const activeScene = (data.scenes ?? []).find(item => item.id === activeChat.activeSceneId && item.storyId === activeChat.storyId && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId));
+    const activeSceneMaterial = activeScene ? bookMaterials.find(item => item.id === activeScene.id) : undefined;
+    const selectedContext = activeSceneMaterial && !rankedContext.some(item => item.id === activeSceneMaterial.id) ? [activeSceneMaterial, ...rankedContext].slice(0, 24) : rankedContext;
     const contextIds = new Set(selectedContext.map(item => item.id));
     const includeMaterial = (id: string) => !story || contextIds.has(id);
     const studioContext = {
       selectedStory: story ? { title: story.title, genre: story.genre, description: story.description } : null,
       activeUniverseId: storyUniverseId,
+      activeScene: activeScene ? { id: activeScene.id, title: activeScene.title, chapter: activeScene.chapter, format: activeScene.format, status: activeScene.status } : null,
       mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: [activeProfile?.instructions, aiSettings.profileInstructions].filter(Boolean).join("\n\n"), allowedActions: activeProfile?.allowedActions ?? [], generation: { temperature: aiSettings.temperature ?? 0.75, maxOutputTokens: aiSettings.maxOutputTokens ?? 4096 },
       stories: activeChat.storyId ? data.stories.filter(item => item.id === activeChat.storyId) : data.stories,
       characters: data.characters.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id) && (!storyUniverseId || !item.universeId || item.universeId === storyUniverseId)),
@@ -282,6 +286,9 @@ export default function Assistant({ data, onDataChange }: { data: StudioData; on
             <select aria-label="Книга для контекста" value={activeChat?.storyId ?? ""} onChange={e => activeChat && onDataChange(prev => ({ ...prev, chats: prev.chats.map(chat => chat.id === activeChat.id ? { ...chat, storyId: e.target.value } : chat) }))}>
               <option value="">Все книги / общий контекст</option>{data.stories.map(story => <option key={story.id} value={story.id}>{story.title}</option>)}
             </select>
+            {activeChat?.storyId && <select aria-label="Активная сцена" value={activeChat.activeSceneId ?? ""} onChange={e => activeChat && onDataChange(prev => ({ ...prev, chats: prev.chats.map(chat => chat.id === activeChat.id ? { ...chat, activeSceneId: e.target.value || undefined } : chat) }))}>
+              <option value="">Без активной сцены</option>{(data.scenes ?? []).filter(scene => scene.storyId === activeChat.storyId).map(scene => <option key={scene.id} value={scene.id}>{scene.chapter ? scene.chapter + " · " : ""}{scene.title}</option>)}
+            </select>}
             <button className={`assistant-settings-trigger ${settingsOpen ? "active" : ""}`} onClick={() => setSettingsOpen(value => !value)} aria-expanded={settingsOpen}><Sparkles size={14}/> Настройки ИИ</button>
           </div>
           <div className="writer-tool-strip" aria-label="Инструменты писателя">
