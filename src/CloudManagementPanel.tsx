@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Archive, Clock3, HardDrive, Laptop, RefreshCw, RotateCcw, ShieldCheck, Smartphone, Trash2 } from "lucide-react";
 import type { StudioData } from "./types";
+import { parseBackup } from "./storage";
 import {
   createCloudCheckpoint, getBackupPreferences, getCloudHealth, getCloudStorageUsage,
   listCloudDevices, listCloudRevisions, revokeCloudDevice, restoreCloudCheckpoint,
@@ -58,6 +59,7 @@ export default function CloudManagementPanel({ userId, onRestore }: Props) {
     if(!window.confirm("Восстановить всю мастерскую на состояние от "+dateLabel(item.created_at)+"? Текущая версия останется в истории.")) return;
     setLoading(true);
     try {
+      parseBackup(item.workspace);
       await restoreCloudCheckpoint(item.id);
       const { fetchCloudWorkspaceSnapshot, setCloudRevision } = await import("./cloud");
       const { data: session } = await (await import("./cloud")).supabase!.auth.getSession();
@@ -73,6 +75,7 @@ export default function CloudManagementPanel({ userId, onRestore }: Props) {
     if(!window.confirm("Восстановить только эту книгу и связанные материалы? Остальные книги останутся без изменений.")) return;
     setLoading(true);
     try {
+      parseBackup(item.workspace);
       const { loadDataAsync } = await import("./storage");
       const current = await loadDataAsync();
       await onRestore(mergeStoryBackup(current,item.workspace,storyId));
@@ -106,7 +109,7 @@ export default function CloudManagementPanel({ userId, onRestore }: Props) {
       </div>
       <article className="cloud-management-section"><h3><Clock3 size={15}/> История изменений и восстановление</h3>{revisions.length===0?<p>История пока пуста. Создай первую точку восстановления.</p>:revisions.map(item=><div className="cloud-revision" key={item.id}><div><strong>{item.label || (item.revision_kind==="scheduled"?"Автоматическая копия":item.revision_kind==="manual"?"Ручная точка":item.revision_kind==="restore"?"Восстановление":"Изменение облака")}</strong><small>{dateLabel(item.created_at)} · {bytesLabel(item.size_bytes)}</small></div><div className="cloud-revision-actions"><button className="cloud-secondary" disabled={loading} onClick={()=>void restoreWhole(item)}>Вся мастерская</button><select aria-label="Выбрать книгу для восстановления" defaultValue="" onChange={e=>{const id=e.target.value;if(id)void restoreBook(item,id);e.currentTarget.value="";}} disabled={loading}><option value="">Восстановить книгу…</option>{item.workspace.stories.map(story=><option key={story.id} value={story.id}>{story.title}</option>)}</select></div></div>)}</article>
       <article className="cloud-management-section"><h3><Laptop size={15}/> Устройства и сессии приложения</h3><p>Здесь показаны браузеры, которые подключались к мастерской. Отключённое устройство завершит доступ при следующей проверке соединения; завершить все токены Supabase можно через выход на всех устройствах.</p><button className="cloud-secondary" disabled={loading} onClick={async()=>{if(!window.confirm("Завершить все сеансы Supabase, включая текущий? Потребуется войти снова на устройствах."))return;setLoading(true);const {error}=await supabase!.auth.signOut({scope:"global"});if(error)setMessage(error.message);setLoading(false);}}>Завершить все сеансы</button>{devices.map(device=><div className="cloud-device" key={device.id}><div><strong>{device.device_name} {device.device_key===currentKey?"· Это устройство":""}</strong><small>Последняя активность: {dateLabel(device.last_seen)}{device.revoked_at?" · Отключено":""}</small></div>{device.device_key!==currentKey && !device.revoked_at && <button className="cloud-secondary" disabled={loading} onClick={()=>void removeDevice(device)}><Trash2 size={13}/> Отключить</button>}</div>)}</article>
-      <article className="cloud-management-section"><h3><ShieldCheck size={15}/> Диагностика и восстановление после сбоев</h3><p>{health ? "Проверка выполнена: "+dateLabel(String(health.checked_at)) : "Диагностика ещё не запускалась."}</p>{health && <div className="cloud-health-grid">{Object.entries(health).filter(([key])=>key.endsWith("_available")||key==="workspace_available").map(([key,value])=><span key={key}>{String(key).replace(/_/g," ")}: {value?"доступно":"недоступно"}</span>)}</div>}<p>Проверяются наличие мастерской, таблиц истории, расписания и реестра устройств. Целостность содержимого дополнительно контролируется при чтении и восстановлении JSON.</p></article>
+      <article className="cloud-management-section"><h3><ShieldCheck size={15}/> Диагностика и восстановление после сбоев</h3><p>{health ? "Проверка выполнена: "+dateLabel(String(health.checked_at)) : "Диагностика ещё не запускалась."}</p>{health && <div className="cloud-health-grid">{Object.entries(health).filter(([key])=>key.endsWith("_available")||key==="workspace_payload_valid"||key==="workspace_rls_enabled").map(([key,value])=><span key={key}>{String(key).replace(/_/g," ")}: {value?"доступно":"недоступно"}</span>)}</div>}<p>Проверяются наличие мастерской, таблиц истории, расписания и реестра устройств. Целостность содержимого дополнительно контролируется при чтении и восстановлении JSON.</p></article>
     </div>}
   </section>;
 }
