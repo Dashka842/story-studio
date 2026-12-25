@@ -119,6 +119,15 @@ export default function App() {
   }, [data, storageReady]);
 
   useEffect(() => {
+    const applyRemoteWorkspace = (event: Event) => {
+      const detail = (event as CustomEvent<{ workspace?: typeof data }>).detail;
+      if (detail?.workspace) setData(detail.workspace);
+    };
+    window.addEventListener("story-studio-remote-workspace", applyRemoteWorkspace);
+    return () => window.removeEventListener("story-studio-remote-workspace", applyRemoteWorkspace);
+  }, []);
+
+  useEffect(() => {
     saveWorkspacePreferences({ selectedStoryId, librarySection, bookSections });
   }, [selectedStoryId, librarySection, bookSections]);
 

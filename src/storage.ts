@@ -161,7 +161,7 @@ export async function loadDataAsync(): Promise<StudioData> {
 }
 
 /** Writes the full workspace to IndexedDB; localStorage remains a best-effort recovery fallback. */
-export async function saveDataAsync(data: StudioData): Promise<SaveResult> {
+export async function saveDataAsync(data: StudioData, options: { syncCloud?: boolean } = {}): Promise<SaveResult> {
   let db: IDBDatabase | undefined;
   try {
     const normalized = { ...data, schemaVersion: CURRENT_SCHEMA_VERSION };
@@ -176,7 +176,7 @@ export async function saveDataAsync(data: StudioData): Promise<SaveResult> {
       // IndexedDB is the primary store and is not affected by localStorage quota failures.
     }
     try {
-      await writeCloudWorkspace(normalized);
+      if (options.syncCloud !== false) await writeCloudWorkspace(normalized);
     } catch (cloudError) {
       // Keep the local save successful; CloudWorkspace displays the sync warning.
       console.warn("Story Studio: локальные данные сохранены, облачная синхронизация не завершилась.", cloudError);
