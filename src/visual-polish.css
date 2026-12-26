@@ -686,3 +686,10 @@
  .character-template-settings summary{align-items:flex-start;flex-wrap:wrap}
  .character-template-settings summary small{width:100%;margin-left:0}
 }
+
+.modal.modal-character .character-template-settings select{min-height:40px;padding:9px 12px;border-radius:9px}
+.modal.modal-character.layout-theme-light select option,.layout-theme-light .modal.modal-character select option{background:#fff;color:#292d39}
+.character-card-open{display:flex;width:100%;min-width:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.character-card-open .character-card-content{width:100%;min-width:0}
+.character-card-open:focus-visible{outline:2px solid var(--ui-accent,#a78bfa);outline-offset:3px}
+.character-card-open:hover{transform:translateY(-2px)}
