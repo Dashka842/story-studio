@@ -1071,7 +1071,7 @@ function BookWorkspace({ initialTab = "overview", onTabChange, story, activeUniv
       {notes.length ? <div className="notes-grid">{notes.map((item,index) => <button className={`note-card note-${index%3}`} key={item.id} onClick={() => onEditNote(item)}><div className="note-meta"><span>{item.category}</span><FileText size={16}/></div><h3>{item.title}</h3><p>{item.text || "Нет текста"}</p></button>)}</div> : <EmptyState title="Пока нет заметок" text="Добавь идею, вопрос или черновик для этой книги."/>}
     </section>}
 
-    {tab === "plot" && <section className="book-tab-content"><PlotGraph storyId={story.id} scenes={scenes} choices={choices} variables={plotVariables} onNewScene={onNewScene} onEditScene={onEditScene} onNewChoice={onNewChoice} onEditChoice={onEditChoice} onUpdateScene={onUpdateScene} onAskAI={onOpenAssistant}/></section>}
+    {tab === "plot" && <section className="book-tab-content"><PlotGraph storyId={story.id} scenes={scenes} choices={choices} variables={plotVariables} comments={comments} revisions={revisions} onNewScene={onNewScene} onEditScene={onEditScene} onNewChoice={onNewChoice} onEditChoice={onEditChoice} onUpdateScene={onUpdateScene} onAskAI={onOpenAssistant}/></section>}
 
     {tab === "editor" && <TextEditor scenes={scenes} comments={comments} onSave={onUpdateScene} onAddComment={onAddComment} onSetCommentStatus={onSetCommentStatus}/>}
     {tab === "history" && <RevisionHistory revisions={revisions} auditLog={auditLog} onRestore={onRestoreRevision}/>}
