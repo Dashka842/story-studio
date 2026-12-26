@@ -113,6 +113,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [pendingAction, setPendingAction] = useState<{ name: string; args: Record<string, unknown>; proposalId?: string } | null>(null);
+  const [selectedBatchCharacterIds, setSelectedBatchCharacterIds] = useState<string[]>([]);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editingText, setEditingText] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -178,7 +179,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       selectedStory: story ? { title: story.title, genre: story.genre, description: story.description } : null,
       activeUniverseId: storyUniverseId,
       activeScene: activeScene ? { id: activeScene.id, title: activeScene.title, chapter: activeScene.chapter, format: activeScene.format, status: activeScene.status } : null,
-      mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: [activeProfile?.instructions, aiSettings.profileInstructions, "Если автор явно просит изменить существующий материал книги или создать запись, подготовь структурированное предложение действия для поддерживаемых типов. Если автор просит создать шаблон персонажа, предложи create_character_template с названием, описанием, стандартными подписями и массивом пользовательских полей; не придумывай значения персонажа. Шаблон должен соответствовать задаче и контексту книги. Для персонажей разрешено создавать новые пользовательские поля: передавай customFields как массив объектов {name,type,value,options?}; поддерживаемые type: text, longText, number, date, boolean, select. Если автор просит создать или спроектировать шаблон персонажа, используй create_character_template с name, description, fields (массив {name,type,options?}), standardFieldLabels, hiddenStandardFields, fieldOrder, fieldTabs (массив {id,name}) и fieldTabAssignments (объект ключ поля → id вкладки). Шаблон должен задавать структуру полей, а не придумывать биографии или значения. Создавай шаблон только по явной просьбе автора; он сохраняется в выбранной книге после подтверждения. При обновлении передавай только новые/изменённые customFields; приложение объединит их с существующими по имени и сохранит остальные. Не выдумывай значения и не меняй неизвестные факты. Для изменения используй точный id из контекста. Не меняй канон без явного указания. Любое изменение сначала показывается автору в предпросмотре и применяется только после подтверждения."].filter(Boolean).join("\n\n"), allowedActions: aiSettings.mode === "executor" ? ["propose_memory", "create_character", "update_character", "create_character_template", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"] : [], generation: { temperature: aiSettings.temperature ?? 0.75, maxOutputTokens: aiSettings.maxOutputTokens ?? 4096 },
+      mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: [activeProfile?.instructions, aiSettings.profileInstructions, "Если автор явно просит изменить существующий материал книги или создать запись, подготовь структурированное предложение действия для поддерживаемых типов. Если автор просит согласованно изменить нескольких существующих персонажей одной книги, предложи одно действие update_characters с args.updates — массивом объектов, каждый объект содержит точный id и только изменяемые поля; не создавай отдельные одиночные действия. Если автор просит создать шаблон персонажа, предложи create_character_template с названием, описанием, стандартными подписями и массивом пользовательских полей; не придумывай значения персонажа. Шаблон должен соответствовать задаче и контексту книги. Для персонажей разрешено создавать новые пользовательские поля: передавай customFields как массив объектов {name,type,value,options?}; поддерживаемые type: text, longText, number, date, boolean, select. Если автор просит создать или спроектировать шаблон персонажа, используй create_character_template с name, description, fields (массив {name,type,options?}), standardFieldLabels, hiddenStandardFields, fieldOrder, fieldTabs (массив {id,name}) и fieldTabAssignments (объект ключ поля → id вкладки). Шаблон должен задавать структуру полей, а не придумывать биографии или значения. Создавай шаблон только по явной просьбе автора; он сохраняется в выбранной книге после подтверждения. При обновлении передавай только новые/изменённые customFields; приложение объединит их с существующими по имени и сохранит остальные. Не выдумывай значения и не меняй неизвестные факты. Для изменения используй точный id из контекста. Не меняй канон без явного указания. Любое изменение сначала показывается автору в предпросмотре и применяется только после подтверждения."].filter(Boolean).join("\n\n"), allowedActions: aiSettings.mode === "executor" ? ["propose_memory", "create_character", "update_character", "update_characters", "create_character_template", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"] : [], generation: { temperature: aiSettings.temperature ?? 0.75, maxOutputTokens: aiSettings.maxOutputTokens ?? 4096 },
       stories: activeChat.storyId ? data.stories.filter(item => item.id === activeChat.storyId) : data.stories,
       characterTemplates: (data.characterTemplates ?? []).filter(item => !activeChat.storyId || item.storyId === activeChat.storyId),
       characters: data.characters.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id) && inContextUniverse(item)),
@@ -214,7 +215,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       proposedAction = payload.action ?? null;
       if (!reply.trim()) throw new Error("Помощник вернул пустой ответ.");
       updateMessages(activeChat.id, [...next, { role: "assistant", content: reply }], activeChat.title === "Новый диалог" ? effectivePrompt.slice(0, 42) : undefined);
-      if (proposedAction && typeof proposedAction.name === "string" && proposedAction.args && typeof proposedAction.args === "object") { const proposalId = "proposal-" + Date.now(); const labels: Record<string,string> = { propose_memory: "Предложить запись памяти", create_character: "Создать персонажа", update_character: "Изменить персонажа", create_character_template: "Создать шаблон персонажа", create_note: "Создать заметку", update_note: "Изменить заметку", create_scene: "Создать сцену", update_scene: "Изменить сцену", create_timeline_event: "Создать событие хронологии", update_timeline_event: "Изменить событие хронологии" }; onDataChange(prev => ({ ...prev, aiActionHistory: [{ id: proposalId, storyId: activeChat.storyId || undefined, chatId: activeChat.id, name: proposedAction!.name, args: proposedAction!.args, status: "proposed", createdAt: new Date().toISOString(), summary: labels[proposedAction!.name] ?? proposedAction!.name }, ...(prev.aiActionHistory ?? [])] })); setPendingAction({ ...proposedAction, proposalId }); }
+      if (proposedAction && typeof proposedAction.name === "string" && proposedAction.args && typeof proposedAction.args === "object") { const proposalId = "proposal-" + Date.now(); const labels: Record<string,string> = { propose_memory: "Предложить запись памяти", create_character: "Создать персонажа", update_character: "Изменить персонажа", update_characters: "Изменить нескольких персонажей", create_character_template: "Создать шаблон персонажа", create_note: "Создать заметку", update_note: "Изменить заметку", create_scene: "Создать сцену", update_scene: "Изменить сцену", create_timeline_event: "Создать событие хронологии", update_timeline_event: "Изменить событие хронологии" }; onDataChange(prev => ({ ...prev, aiActionHistory: [{ id: proposalId, storyId: activeChat.storyId || undefined, chatId: activeChat.id, name: proposedAction!.name, args: proposedAction!.args, status: "proposed", createdAt: new Date().toISOString(), summary: labels[proposedAction!.name] ?? proposedAction!.name }, ...(prev.aiActionHistory ?? [])] })); setPendingAction({ ...proposedAction, proposalId }); setSelectedBatchCharacterIds(proposedAction.name === "update_characters" && Array.isArray(proposedAction.args.updates) ? proposedAction.args.updates.map((item: { id?: string }) => String(item.id ?? "")).filter(Boolean) : []); }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         setError(timedOut ? `ИИ не ответил за ${Math.round(timeoutMs / 1000)} секунд. Твоё сообщение сохранено — можно повторить запрос.` : "Генерация остановлена. Твоё сообщение сохранено.");
@@ -258,6 +259,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
   function rejectPendingAction() {
     if (!pendingAction) return;
     if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, args: pendingAction.args, status: "rejected", reviewedAt: new Date().toISOString() } : item) }));
+    setSelectedBatchCharacterIds([]);
     if (activeChat) updateMessages(activeChat.id, [...messages, { role: "assistant", content: "Предложение изменений отклонено. Материалы книги не менялись." }]);
     setPendingAction(null);
   }
@@ -266,7 +268,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
     if (!pendingAction) return;
     if ((data.aiSettings?.mode ?? "coauthor") === "advisor") { setError("В режиме «Советник» изменения запрещены. Переключи режим, если хочешь применить предложение."); setPendingAction(null); return; }
     const { name, args } = pendingAction;
-    if (!["propose_memory", "create_character", "update_character", "create_character_template", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"].includes(name)) { setError("Это действие не входит в разрешённый список. Ничего не изменено."); setPendingAction(null); return; }
+    if (!["propose_memory", "create_character", "update_character", "update_characters", "create_character_template", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"].includes(name)) { setError("Это действие не входит в разрешённый список. Ничего не изменено."); setPendingAction(null); return; }
     if ((data.aiSettings?.confirmationLevel ?? "important") === "all" || name.startsWith("update_")) { if (!confirm("Подтвердить изменение материалов Story Studio?")) return; }
     const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
     if ((name === "create_character" || name === "update_character") && typeof args.customFields === "string") {
@@ -303,6 +305,45 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       const after = { ...before, name: stringValue("name") || before.name, role: stringValue("role") || before.role, traits: stringValue("traits") || before.traits, notes: stringValue("biography") || stringValue("notes") || before.notes, appearance: args.appearance === undefined ? before.appearance : stringValue("appearance"), biography: args.biography === undefined ? before.biography : stringValue("biography"), goals: args.goals === undefined ? before.goals : stringValue("goals"), fears: args.fears === undefined ? before.fears : stringValue("fears"), secrets: args.secrets === undefined ? before.secrets : stringValue("secrets"), customFields: args.customFields === undefined ? before.customFields : normalizeCharacterCustomFields(args.customFields, before.customFields ?? []) };
       undoMeta = { targetCollection: "characters", targetId: id, beforeSnapshot: before, afterSnapshot: after };
       onDataChange(prev => ({ ...prev, characters: prev.characters.map(item => item.id === id ? after : item) }));
+    } else if (name === "update_characters") {
+      const rawUpdates = Array.isArray(args.updates) ? args.updates : [];
+      const updates = rawUpdates.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)) && selectedBatchCharacterIds.includes(String((item as Record<string, unknown>).id ?? "")));
+      if (!updates.length) { setError("Выбери хотя бы одного персонажа для изменения."); return; }
+      if (!activeChat?.storyId) { setError("Для массового редактирования выбери конкретную книгу в заголовке чата."); return; }
+      const allowedFields = new Set(["name","role","traits","notes","biography","appearance","goals","fears","secrets","customFields"]);
+      const seenIds = new Set<string>();
+      const changes: Array<{ before: typeof data.characters[number]; after: typeof data.characters[number] }> = [];
+      for (const update of updates) {
+        const id = typeof update.id === "string" ? update.id : "";
+        if (!id || seenIds.has(id)) { setError("В предложении есть пустой или повторяющийся ID персонажа. Ничего не изменено."); return; }
+        seenIds.add(id);
+        if (Object.keys(update).some(key => key !== "id" && !allowedFields.has(key))) { setError("Предложение содержит неподдерживаемые поля. Ничего не изменено."); return; }
+        const before = data.characters.find(item => item.id === id && item.storyId === activeChat.storyId);
+        if (!before) { setError("Один из персонажей не найден в выбранной книге. Ничего не изменено."); return; }
+        if (isInheritedCanonRecord(before)) { setError(`Персонаж «${before.name}» наследуется из канона. Создай его версию в текущей альтернативе перед изменением.`); return; }
+        const after = { ...before };
+        for (const field of allowedFields) {
+          if (!Object.prototype.hasOwnProperty.call(update, field)) continue;
+          const value = update[field];
+          if (field === "customFields") {
+            let parsed = value;
+            if (typeof parsed === "string") { try { parsed = JSON.parse(parsed); } catch { setError(`Не удалось прочитать пользовательские поля персонажа «${before.name}».`); return; } }
+            if (!Array.isArray(parsed)) { setError(`Пользовательские поля персонажа «${before.name}» должны быть массивом.`); return; }
+            after.customFields = normalizeCharacterCustomFields(parsed, before.customFields ?? []);
+          } else if (typeof value === "string") {
+            if (field === "biography") { after.biography = value; after.notes = value; }
+            else if (field === "notes") after.notes = value;
+            else (after as unknown as Record<string, unknown>)[field] = value;
+          } else {
+            setError(`Поле «${field}» персонажа «${before.name}» должно быть текстом.`);
+            return;
+          }
+        }
+        changes.push({ before, after });
+      }
+      if (!changes.length) { setError("Не удалось подготовить ни одного изменения."); return; }
+      undoMeta = { targetCollection: "characters", targetId: changes.map(item => item.before.id).join(","), beforeSnapshot: changes.map(item => item.before), afterSnapshot: changes.map(item => item.after) };
+      onDataChange(prev => ({ ...prev, characters: prev.characters.map(item => changes.find(change => change.before.id === item.id)?.after ?? item) }));
     } else if (name === "create_character_template") {
       const templateName = stringValue("name").trim();
       if (!templateName) { setError("Для шаблона персонажа нужно название."); return; }
@@ -360,7 +401,8 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
     }
     onDataChange(prev => ({ ...prev, auditLog: [...(prev.auditLog ?? []), { id: `audit-${Date.now()}`, storyId: activeChat?.storyId || undefined, actor: "assistant", action: `ai.${name}`, targetType: "assistant-action", summary: `Автор подтвердил действие ИИ: ${name}`, createdAt: new Date().toISOString() }] }));
     if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, args: pendingAction.args, ...undoMeta, status: "approved", reviewedAt: new Date().toISOString() } : item) }));
-    if (activeChat) updateMessages(activeChat.id, [...messages, { role: "assistant", content: name === "propose_memory" ? "Предложение памяти добавлено в раздел памяти и ожидает отдельного подтверждения. Остальные материалы не менялись." : "Изменения применены: " + name + ". Проверь обновлённую запись в соответствующем разделе книги." }]);
+    if (activeChat) updateMessages(activeChat.id, [...messages, { role: "assistant", content: name === "propose_memory" ? "Предложение памяти добавлено в раздел памяти и ожидает отдельного подтверждения. Остальные материалы не менялись." : name === "update_characters" ? `Изменения применены к ${selectedBatchCharacterIds.length} персонажам. Проверь их карточки и связи в книге.` : "Изменения применены: " + name + ". Проверь обновлённую запись в соответствующем разделе книги." }]);
+    setSelectedBatchCharacterIds([]);
     setPendingAction(null);
 
   }
@@ -443,7 +485,22 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
               </header>
               <p className="assistant-action-dialog-intro">Ниже показано, что именно ИИ хочет изменить. Слева — текущее содержимое, справа — новая версия. Можешь отредактировать её. Пока не нажмёшь «Применить», книга не изменится.</p>
               <div className="assistant-action-dialog-body">
-                {Object.entries(pendingAction.args).map(([key,value]) => {
+                {pendingAction.name === "update_characters" && Array.isArray(pendingAction.args.updates) ? pendingAction.args.updates.map((rawUpdate, index) => {
+                  const update = rawUpdate as Record<string, unknown>;
+                  const character = data.characters.find(item => item.id === String(update.id ?? ""));
+                  const fieldLabels: Record<string,string> = { name:"Имя", role:"Роль", traits:"Черты", biography:"Биография", notes:"Заметки", appearance:"Внешность", goals:"Цели", fears:"Страхи", secrets:"Секреты", customFields:"Пользовательские поля (JSON)" };
+                  return <div className="assistant-action-change assistant-batch-character" key={String(update.id ?? index)}>
+                    <label className="assistant-batch-character-select"><input type="checkbox" checked={selectedBatchCharacterIds.includes(String(update.id ?? ""))} onChange={event => setSelectedBatchCharacterIds(current => event.target.checked ? [...current, String(update.id)] : current.filter(id => id !== String(update.id)))}/><strong>{character?.name ?? "Персонаж не найден"}</strong><small>{character?.role ?? "Проверь ID"}</small></label>
+                    {Object.entries(update).filter(([key]) => key !== "id").map(([key,value]) => {
+                      const oldValue = character ? (character as unknown as Record<string, unknown>)[key] : undefined;
+                      const proposedValue = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+                      return <div className="assistant-action-change-columns" key={key}>
+                        <div><span>{fieldLabels[key] ?? key} · СЕЙЧАС</span><pre>{oldValue === undefined || oldValue === null || oldValue === "" ? "—" : typeof oldValue === "string" ? oldValue : JSON.stringify(oldValue, null, 2)}</pre></div>
+                        <label><span>ПРЕДЛАГАЕТ ИИ</span><textarea rows={Math.min(8,Math.max(3,proposedValue.split("\n").length))} value={proposedValue} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, updates: (current.args.updates as Record<string, unknown>[]).map((item, itemIndex) => itemIndex === index ? { ...item, [key]: event.target.value } : item) } } : current)}/></label>
+                      </div>;
+                    })}
+                  </div>;
+                }) : Object.entries(pendingAction.args).map(([key,value]) => {
                   const actionName = pendingAction.name;
                   const target = actionName.endsWith("_character") ? data.characters.find(item => item.id === pendingAction.args.id)
                     : actionName.endsWith("_note") ? data.notes.find(item => item.id === pendingAction.args.id)
@@ -462,8 +519,9 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
                 })}
               </div>
               <footer className="assistant-action-dialog-footer">
+                {pendingAction.name === "update_characters" && <span>Выбрано: {selectedBatchCharacterIds.length} из {(pendingAction.args.updates as unknown[]).length}</span>}
                 <button className="secondary-button" onClick={rejectPendingAction}>Отклонить</button>
-                <button className="primary-button" onClick={applyPendingAction}>Применить изменения</button>
+                <button className="primary-button" onClick={applyPendingAction} disabled={pendingAction.name === "update_characters" && selectedBatchCharacterIds.length === 0}>Применить изменения</button>
               </footer>
             </section>
           </div>}
