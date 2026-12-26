@@ -522,7 +522,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
                       const proposedValue = typeof value === "string" ? value : JSON.stringify(value, null, 2);
                       return <div className="assistant-action-change-columns" key={key}>
                         <div><span>{fieldLabels[key] ?? key} · СЕЙЧАС</span><pre>{oldValue === undefined || oldValue === null || oldValue === "" ? "—" : typeof oldValue === "string" ? oldValue : JSON.stringify(oldValue, null, 2)}</pre></div>
-                        <label><span>ПРЕДЛАГАЕТ ИИ</span><textarea rows={Math.min(8,Math.max(3,proposedValue.split("\n").length))} value={proposedValue} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, updates: (current.args.updates as Record<string, unknown>[]).map((item, itemIndex) => itemIndex === index ? { ...item, [key]: event.target.value } : item) } } : current)}/></label>
+                        <label><span>ПРЕДЛАГАЕТ ИИ</span><textarea rows={Math.min(8,Math.max(3,proposedValue.split("\n").length))} value={proposedValue} onChange={event => setPendingAction(current => { if (!current) return current; const collectionKey = current.name === "create_characters" ? "characters" : "updates"; const items = (current.args[collectionKey] as Record<string, unknown>[]) ?? []; return { ...current, args: { ...current.args, [collectionKey]: items.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: event.target.value } : item) } }; })}/></label>
                       </div>;
                     })}
                   </div>;
