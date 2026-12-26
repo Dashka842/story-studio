@@ -554,8 +554,9 @@ export default function App() {
       ...prev,
       chats: [{
         id,
-        title: `Обсуждение: ${selectedStory.title}`,
+        title: sceneId ? `Сцена: ${(prev.scenes ?? []).find(scene => scene.id === sceneId)?.title ?? selectedStory.title}` : `Обсуждение: ${selectedStory.title}`,
         storyId: selectedStory.id,
+        activeSceneId: sceneId,
         updatedAt: new Date().toISOString(),
         messages: [{ role: "assistant", content: `Это диалог по книге «${selectedStory.title}». Я буду учитывать материалы именно этой истории.` }]
       }, ...prev.chats]
