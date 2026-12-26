@@ -108,7 +108,7 @@ export type UniverseOverride = {
 };
 export type PlotScene = {
   id: string; storyId: string; universeId?: string; /** Canonical scene this alternate version overrides. */ baseSceneId?: string; originRecordId?: string; title: string; body: string;
-  format: "prose" | "script" | "interactive"; order: number; chapter?: string; isEnding?: boolean;
+  format: "prose" | "script" | "interactive"; order: number; chapter?: string; isEnding?: boolean; graphPosition?: { x: number; y: number };
   status: "draft" | "ready" | "archived"; tags: string[]; createdAt: string; updatedAt: string;
 };
 export type PlotVariable = {
