@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, Bot, ChevronDown, ChevronRight, CirclePlus, GitBranch, Plus, Search, ShieldCheck, Sparkles, Target, ZoomIn, ZoomOut } from "lucide-react";
-import type { PlotChoice, PlotScene, PlotVariable } from "./types";
+import type { MaterialRevision, PlotChoice, PlotScene, PlotVariable, TextComment } from "./types";
 import "./PlotGraph.css";
 
 type Props = {
@@ -14,6 +14,8 @@ type Props = {
   onEditChoice: (sceneId: string, choice: PlotChoice) => void;
   onUpdateScene: (scene: PlotScene) => void;
   onAskAI: (sceneId?: string) => void;
+  comments: TextComment[];
+  revisions: MaterialRevision[];
 };
 
 const NODE_W = 270;
@@ -21,7 +23,7 @@ const NODE_H = 142;
 const GAP_X = 150;
 const GAP_Y = 58;
 
-export default function PlotGraph({ storyId, scenes, choices, variables, onNewScene, onEditScene, onNewChoice, onEditChoice, onUpdateScene, onAskAI }: Props) {
+export default function PlotGraph({ storyId, scenes, choices, variables, onNewScene, onEditScene, onNewChoice, onEditChoice, onUpdateScene, onAskAI, comments, revisions }: Props) {
   const activeScenes = useMemo(() => scenes.filter(scene => scene.storyId === storyId && scene.status !== "archived").sort((a,b) => a.order-b.order), [scenes, storyId]);
   const sceneMap = useMemo(() => new Map(activeScenes.map(scene => [scene.id, scene])), [activeScenes]);
   const activeChoices = useMemo(() => choices.filter(choice => sceneMap.has(choice.sceneId)), [choices, sceneMap]);
@@ -163,7 +165,7 @@ export default function PlotGraph({ storyId, scenes, choices, variables, onNewSc
         </div>
       </div>
       <div className="plot-graph-inspector">
-        {selected ? <><div><small>ВЫБРАННАЯ СЦЕНА</small><h3>{selected.title}</h3><p>{selected.chapter||"Без главы"} · {selected.isEnding?"Концовка":selected.status==="ready"?"Готово":"Черновик"}</p><p className="plot-graph-inspector-body">{selected.body?.trim()||"Текст сцены пока не написан."}</p></div><div className="plot-graph-inspector-links"><strong>Входящие переходы</strong>{activeChoices.filter(choice=>choice.targetSceneId===selected.id).map(choice=><button key={choice.id} onClick={()=>onEditChoice(choice.sceneId,choice)}><b>{choice.label||"Без названия"}</b><span>← {sceneMap.get(choice.sceneId)?.title??"Неизвестная сцена"}</span></button>)}{!activeChoices.some(choice=>choice.targetSceneId===selected.id)&&<small>Пока нет входящих переходов.</small>}<strong>Исходящие переходы</strong>{activeChoices.filter(choice=>choice.sceneId===selected.id).map(choice=><button key={choice.id} onClick={()=>onEditChoice(selected.id,choice)}><b>{choice.label||"Без названия"}</b><span>→ {sceneMap.get(choice.targetSceneId??"")?.title??"Переход не задан"}</span><small>{choice.conditions.length?`${choice.conditions.length} условий`: "Без условий"} · {choice.effects.length?`${choice.effects.length} последствий`:"Без последствий"}</small></button>)}<button className="plot-graph-add-choice" onClick={()=>onNewChoice(selected.id)}><Plus size={14}/> Добавить выбор</button></div><div className="plot-graph-inspector-actions"><button className="secondary-button" onClick={()=>onAskAI(selected.id)}><Sparkles size={14}/> Обсудить с ИИ</button><button className="primary-button" onClick={()=>onEditScene(selected)}>Открыть редактор сцены</button></div></> : <p>Выбери узел на поле, чтобы увидеть его текст и входящие/исходящие переходы.</p>}
+        {selected ? <><div><small>ВЫБРАННАЯ СЦЕНА</small><h3>{selected.title}</h3><p>{selected.chapter||"Без главы"} · {selected.isEnding?"Концовка":selected.status==="ready"?"Готово":"Черновик"}</p><p className="plot-graph-inspector-body">{selected.body?.trim()||"Текст сцены пока не написан."}</p></div><div className="plot-graph-inspector-links"><strong>Входящие переходы</strong>{activeChoices.filter(choice=>choice.targetSceneId===selected.id).map(choice=><button key={choice.id} onClick={()=>onEditChoice(choice.sceneId,choice)}><b>{choice.label||"Без названия"}</b><span>← {sceneMap.get(choice.sceneId)?.title??"Неизвестная сцена"}</span></button>)}{!activeChoices.some(choice=>choice.targetSceneId===selected.id)&&<small>Пока нет входящих переходов.</small>}<strong>Исходящие переходы</strong>{activeChoices.filter(choice=>choice.sceneId===selected.id).map(choice=><button key={choice.id} onClick={()=>onEditChoice(selected.id,choice)}><b>{choice.label||"Без названия"}</b><span>→ {sceneMap.get(choice.targetSceneId??"")?.title??"Переход не задан"}</span><small>{choice.conditions.length?`${choice.conditions.length} условий`: "Без условий"} · {choice.effects.length?`${choice.effects.length} последствий`:"Без последствий"}</small></button>)}<button className="plot-graph-add-choice" onClick={()=>onNewChoice(selected.id)}><Plus size={14}/> Добавить выбор</button></div><div className="plot-graph-inspector-meta"><div><strong>Комментарии · {comments.filter(comment=>comment.sceneId===selected.id).length}</strong>{comments.filter(comment=>comment.sceneId===selected.id).slice(-3).map(comment=><p key={comment.id}><span>{comment.status==="open"?"Открыт":comment.status==="resolved"?"Решён":"Отклонён"}:</span> {comment.body}</p>)}{!comments.some(comment=>comment.sceneId===selected.id)&&<small>Комментариев к сцене пока нет.</small>}</div><div><strong>История · {revisions.filter(revision=>revision.collection==="scenes"&&revision.recordId===selected.id).length} изменений</strong>{revisions.filter(revision=>revision.collection==="scenes"&&revision.recordId===selected.id).slice(-3).reverse().map(revision=><p key={revision.id}>{revision.reason||"Изменение сцены"} · {new Date(revision.createdAt).toLocaleString("ru-RU")}</p>)}</div></div><div className="plot-graph-inspector-actions"><button className="secondary-button" onClick={()=>onAskAI(selected.id)}><Sparkles size={14}/> Обсудить с ИИ</button><button className="primary-button" onClick={()=>onEditScene(selected)}>Открыть редактор сцены</button></div></> : <p>Выбери узел на поле, чтобы увидеть его текст и входящие/исходящие переходы.</p>}
       </div>
       <section className="plot-graph-audit">
         <button className="plot-graph-audit-toggle" onClick={()=>setShowAudit(value=>!value)}>{showAudit?<ChevronDown size={16}/>:<ChevronRight size={16}/>}<span><ShieldCheck size={16}/> Проверка структуры</span><b className={audit.some(item=>item.kind==="error")?"has-errors":""}>{audit.length?audit.length+" замечаний":"Проблем не найдено"}</b></button>
