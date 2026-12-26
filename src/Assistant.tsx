@@ -344,7 +344,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       if (!activeChat?.storyId) { setError("Для массового создания выбери конкретную книгу в заголовке чата."); return; }
       if (selected.some(item => !item || typeof item !== "object" || Array.isArray(item))) { setError("Предложение содержит некорректную карточку. Ничего не создано."); return; }
       const allowedFields = new Set(["name","role","traits","biography","notes","appearance","goals","fears","secrets","customFields"]);
-      const created = [];
+      const created: StudioData["characters"] = [];
       for (const raw of selected) {
         const item = raw as Record<string, unknown>;
         if (Object.keys(item).some(key => !allowedFields.has(key)) || typeof item.name !== "string" || !item.name.trim()) { setError("У каждого нового персонажа должно быть имя, а поля должны быть поддерживаемыми. Ничего не создано."); return; }
