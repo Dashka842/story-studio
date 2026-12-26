@@ -271,15 +271,55 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
     if (!["propose_memory", "create_character", "create_characters", "update_character", "update_characters", "create_character_template", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"].includes(name)) { setError("Это действие не входит в разрешённый список. Ничего не изменено."); setPendingAction(null); return; }
     if ((data.aiSettings?.confirmationLevel ?? "important") === "all" || name.startsWith("update_")) { if (!confirm("Подтвердить изменение материалов Story Studio?")) return; }
     const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
-    if ((name === "create_character" || name === "update_character") && typeof args.customFields === "string") {
-      try {
-        const parsed = JSON.parse(args.customFields);
-        if (!Array.isArray(parsed)) throw new Error("Ожидается массив полей.");
-        args.customFields = parsed;
-      } catch {
-        setError("Не удалось прочитать пользовательские поля. Проверь JSON в предпросмотре; изменения не применены.");
-        return;
+    const parseJsonValue = (value: unknown, label: string): unknown => {
+      if (typeof value !== "string") return value;
+      try { return JSON.parse(value); }
+      catch { throw new Error("Не удалось прочитать поле «" + label + "». Проверь JSON в предпросмотре; изменения не применены."); }
+    };
+    try {
+      if (name === "create_character" || name === "update_character") {
+        if (args.customFields !== undefined) {
+          args.customFields = parseJsonValue(args.customFields, "Пользовательские поля");
+          if (!Array.isArray(args.customFields)) throw new Error("Пользовательские поля должны быть JSON-массивом.");
+        }
       }
+      if (name === "create_characters" && Array.isArray(args.characters)) {
+        args.characters = args.characters.map((raw, index) => {
+          if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+          const item = { ...(raw as Record<string, unknown>) };
+          if (item.customFields !== undefined) {
+            item.customFields = parseJsonValue(item.customFields, "Пользовательские поля персонажа " + (index + 1));
+            if (!Array.isArray(item.customFields)) throw new Error("Пользовательские поля персонажа " + (index + 1) + " должны быть JSON-массивом.");
+          }
+          return item;
+        });
+      }
+      if (name === "update_characters" && Array.isArray(args.updates)) {
+        args.updates = args.updates.map((raw, index) => {
+          if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+          const item = { ...(raw as Record<string, unknown>) };
+          if (item.customFields !== undefined) {
+            item.customFields = parseJsonValue(item.customFields, "Пользовательские поля персонажа " + (index + 1));
+            if (!Array.isArray(item.customFields)) throw new Error("Пользовательские поля персонажа " + (index + 1) + " должны быть JSON-массивом.");
+          }
+          return item;
+        });
+      }
+      if (name === "create_character_template") {
+        for (const key of ["fields", "fieldTabs", "fieldOrder", "hiddenStandardFields"]) {
+          if (args[key] !== undefined) args[key] = parseJsonValue(args[key], key);
+        }
+        for (const key of ["standardFieldLabels", "fieldTabAssignments"]) {
+          if (args[key] !== undefined) args[key] = parseJsonValue(args[key], key);
+        }
+        if (args.fields !== undefined && !Array.isArray(args.fields)) throw new Error("Список полей шаблона должен быть JSON-массивом.");
+        if (args.fieldTabs !== undefined && !Array.isArray(args.fieldTabs)) throw new Error("Вкладки шаблона должны быть JSON-массивом.");
+        if (args.standardFieldLabels !== undefined && (typeof args.standardFieldLabels !== "object" || args.standardFieldLabels === null || Array.isArray(args.standardFieldLabels))) throw new Error("Подписи стандартных полей должны быть JSON-объектом.");
+        if (args.fieldTabAssignments !== undefined && (typeof args.fieldTabAssignments !== "object" || args.fieldTabAssignments === null || Array.isArray(args.fieldTabAssignments))) throw new Error("Распределение полей по вкладкам должно быть JSON-объектом.");
+      }
+    } catch (parseError) {
+      setError(parseError instanceof Error ? parseError.message : "Не удалось разобрать структурированные поля. Изменения не применены.");
+      return;
     }
     const createdId = "ai-record-" + Date.now();
     const activeStoryForAction = data.stories.find(item => item.id === activeChat?.storyId);
@@ -539,7 +579,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
                     <h3>{labels[key] ?? key}</h3>
                     <div className="assistant-action-change-columns">
                       <div><span>СЕЙЧАС</span><pre>{oldValue === undefined || oldValue === null || oldValue === "" ? (target ? "—" : "Новая запись") : typeof oldValue === "string" ? oldValue : JSON.stringify(oldValue, null, 2)}</pre></div>
-                      <label><span>ПРЕДЛАГАЕТ ИИ</span>{(typeof value === "string" && key !== "id") || key === "customFields" ? <textarea rows={Math.min(12,Math.max(4,(typeof value === "string" ? value : JSON.stringify(value,null,2)).split("\n").length))} value={typeof value === "string" ? value : JSON.stringify(value,null,2)} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : <pre>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>}</label>
+                      <label><span>ПРЕДЛАГАЕТ ИИ</span>{(typeof value === "string" && key !== "id") || key === "customFields" || (pendingAction.name === "create_character_template" && ["fields","fieldTabs","fieldOrder","hiddenStandardFields","standardFieldLabels","fieldTabAssignments"].includes(key)) ? <textarea rows={Math.min(12,Math.max(4,(typeof value === "string" ? value : JSON.stringify(value,null,2)).split("\n").length))} value={typeof value === "string" ? value : JSON.stringify(value,null,2)} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : <pre>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>}</label>
                     </div>
                   </div>;
                 })}
