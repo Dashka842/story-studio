@@ -75,14 +75,28 @@ export default function PlotGraph({ storyId, scenes, choices, variables, onNewSc
       } else {
         issues.push({id:"missing-"+choice.id,kind:"error",title:"Переход ведёт в отсутствующую сцену",detail:choice.label,sceneId:choice.sceneId});
       }
-      choice.conditions.forEach(condition => {
-        if ("path" in condition) {
-          const key = condition.path.replace(/^variables\./,"");
-          if (!variables.some(variable => variable.key === key)) issues.push({id:"condition-"+choice.id+"-"+key,kind:"error",title:"Условие использует неизвестную переменную",detail:key,sceneId:choice.sceneId});
-        }
+      const directConditions = choice.conditions.filter((condition): condition is Extract<typeof condition,{path:string}> => "path" in condition);
+      const byVariable = new Map<string, Array<{op:string;value:unknown}>>();
+      directConditions.forEach(condition => {
+        const key = condition.path.replace(/^variables\./,"");
+        const variable = variables.find(item => item.key === key);
+        if (!variable) issues.push({id:"condition-"+choice.id+"-"+key,kind:"error",title:"Условие использует неизвестную переменную",detail:key,sceneId:choice.sceneId});
+        else if (["gt","gte","lt","lte"].includes(condition.op) && variable.valueType !== "number") issues.push({id:"condition-type-"+choice.id+"-"+key,kind:"error",title:"Числовое сравнение применяется не к числу",detail:key,sceneId:choice.sceneId});
+        const list = byVariable.get(key) ?? [];
+        list.push({op:condition.op,value:condition.value});
+        byVariable.set(key,list);
+      });
+      byVariable.forEach((conditions,key) => {
+        const equals = conditions.filter(item=>item.op==="eq");
+        const notEquals = conditions.filter(item=>item.op==="neq");
+        const conflictingEquals = equals.some((item,index)=>equals.slice(index+1).some(other=>other.value!==item.value));
+        const excludedEquals = equals.some(item=>notEquals.some(other=>other.value===item.value));
+        if(conflictingEquals||excludedEquals) issues.push({id:"contradiction-"+choice.id+"-"+key,kind:"error",title:"Противоречивые условия выбора",detail:key,sceneId:choice.sceneId});
       });
       choice.effects.forEach(effect => {
-        if (!variables.some(variable => variable.key === effect.variable)) issues.push({id:"effect-"+choice.id+"-"+effect.variable,kind:"error",title:"Последствие меняет неизвестную переменную",detail:effect.variable,sceneId:choice.sceneId});
+        const variable = variables.find(item => item.key === effect.variable);
+        if (!variable) issues.push({id:"effect-"+choice.id+"-"+effect.variable,kind:"error",title:"Последствие меняет неизвестную переменную",detail:effect.variable,sceneId:choice.sceneId});
+        else if ((["add","subtract"].includes(effect.operation) && variable.valueType !== "number") || (effect.operation==="toggle" && variable.valueType!=="boolean") || (["append","remove"].includes(effect.operation) && variable.valueType!=="text")) issues.push({id:"effect-type-"+choice.id+"-"+effect.variable,kind:"error",title:"Последствие не соответствует типу переменной",detail:effect.variable,sceneId:choice.sceneId});
       });
     });
     while(queue.length) {
@@ -92,10 +106,20 @@ export default function PlotGraph({ storyId, scenes, choices, variables, onNewSc
         if (!reachable.has(target)) { reachable.add(target); queue.push(target); }
       });
     }
+    const reachesEnding = new Set(activeScenes.filter(scene=>scene.isEnding).map(scene=>scene.id));
+    const reverseQueue = [...reachesEnding];
+    while(reverseQueue.length) {
+      const target = reverseQueue.shift()!;
+      activeChoices.filter(choice=>choice.targetSceneId===target).forEach(choice=>{
+        if(!reachesEnding.has(choice.sceneId)){reachesEnding.add(choice.sceneId);reverseQueue.push(choice.sceneId);}
+      });
+    }
+    if(!reachesEnding.has(root.id)) issues.push({id:"no-ending-path",kind:"warning",title:"Из начала истории нельзя достичь концовки",detail:"Проверь, ведут ли основные ветки к финалу.",sceneId:root.id});
     activeScenes.forEach(scene => {
       if (scene.id !== root.id && !reachable.has(scene.id)) issues.push({id:"unreachable-"+scene.id,kind:"error",title:"Сцена недостижима",detail:scene.title,sceneId:scene.id});
       if ((incoming.get(scene.id) ?? 0) === 0 && scene.id !== root.id) issues.push({id:"orphan-"+scene.id,kind:"warning",title:"Нет входящих переходов",detail:scene.title,sceneId:scene.id});
       if (!scene.isEnding && (outgoing.get(scene.id) ?? 0) === 0) issues.push({id:"deadend-"+scene.id,kind:"warning",title:"Ветка обрывается без концовки",detail:scene.title,sceneId:scene.id});
+      if (!scene.isEnding && !reachesEnding.has(scene.id) && (outgoing.get(scene.id) ?? 0) > 0) issues.push({id:"no-ending-"+scene.id,kind:"warning",title:"Из сцены нет пути к концовке",detail:scene.title,sceneId:scene.id});
     });
     return issues;
   }, [activeScenes, activeChoices, variables]);
