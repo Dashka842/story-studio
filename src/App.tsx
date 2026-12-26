@@ -1047,7 +1047,7 @@ function BookWorkspace({ initialTab = "overview", onTabChange, story, activeUniv
         <button onClick={() => changeTab("relations")}><GitBranch size={19}/><strong>{relations.length}</strong><span>Связей</span></button>
         <button onClick={() => changeTab("plot")}><PanelsTopLeft size={19}/><strong>{scenes.length}</strong><span>Сцен</span></button>
         <button onClick={() => changeTab("timeline")}><Clock3 size={19}/><strong>{timelineEvents.length}</strong><span>Событий</span></button>
-        <button onClick={onOpenAssistant}><Bot size={19}/><strong>ИИ</strong><span>Открыть помощника</span></button>
+        <button onClick={() => onOpenAssistant()}><Bot size={19}/><strong>ИИ</strong><span>Открыть помощника</span></button>
       </div>
       <div className="book-columns">
         <section className="panel book-panel">
