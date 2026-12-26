@@ -1092,19 +1092,10 @@ function BookWorkspace({ initialTab = "overview", onTabChange, story, activeUniv
 
 type CharacterCardBlock = "portrait" | "role" | "name" | "traits" | "custom";
 const DEFAULT_CHARACTER_CARD_ORDER: CharacterCardBlock[] = ["portrait","role","name","traits","custom"];
-function CharacterCard({ character, index, onOpen, onSaveLayout }: { character: Character; index: number; onOpen: () => void; onSaveLayout: (layout: { order: string[]; hidden: string[] }) => void }) {
-  const [editingLayout, setEditingLayout] = useState(false);
+function CharacterCard({ character, index, onOpen }: { character: Character; index: number; onOpen: () => void; onSaveLayout?: (layout: { order: string[]; hidden: string[] }) => void }) {
   const layout = character.cardLayout ?? { order: DEFAULT_CHARACTER_CARD_ORDER, hidden: [] };
   const order = [...layout.order.filter(key => DEFAULT_CHARACTER_CARD_ORDER.includes(key as CharacterCardBlock)), ...DEFAULT_CHARACTER_CARD_ORDER.filter(key => !layout.order.includes(key))];
   const hidden = new Set(layout.hidden);
-  const labels: Record<CharacterCardBlock,string> = { portrait: "Портрет", role: "Роль", name: "Имя", traits: "Краткое описание", custom: "Пользовательские поля" };
-  const move = (key: string, direction: -1 | 1) => {
-    const next = [...order], position = next.indexOf(key), target = position + direction;
-    if (target < 0 || target >= next.length) return;
-    [next[position], next[target]] = [next[target], next[position]];
-    onSaveLayout({ order: next, hidden: [...hidden] });
-  };
-  const toggle = (key: string, visible: boolean) => onSaveLayout({ order, hidden: visible ? [...hidden].filter(item => item !== key) : [...hidden, key] });
   const renderBlock = (key: string) => {
     if (hidden.has(key)) return null;
     if (key === "portrait") return <div className={`character-monogram mono-${index%4}`} style={character.avatarImage ? { backgroundImage: `url(${character.avatarImage})`, backgroundSize: "cover", backgroundPosition: "center", color: "transparent" } : undefined}>{character.avatarImage ? null : character.name.split(" ").map(part => part[0]).slice(0,2).join("")}</div>;
@@ -1114,25 +1105,12 @@ function CharacterCard({ character, index, onOpen, onSaveLayout }: { character: 
     if (key === "custom") return <div className="character-card-custom-fields">{character.customFields?.filter(field=>field.name.trim()).slice(0,5).map(field=><span className="character-custom-preview" key={field.id}><b>{field.name}:</b> {field.type==="boolean"?(field.value?"Да":"Нет"):String(field.value??"—")}</span>)}</div>;
     return null;
   };
-  return <article className={`character-card character-card-surface ${editingLayout ? "is-layout-editing" : ""}`}>
-    <div className="character-card-content" onClick={editingLayout ? undefined : onOpen} role={editingLayout ? undefined : "button"} tabIndex={editingLayout ? -1 : 0} onKeyDown={event => { if (!editingLayout && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onOpen(); } }}>
+  return <button type="button" className="character-card character-card-surface character-card-open" onClick={onOpen}>
+    <div className="character-card-content">
       {order.map(key => <div className={`character-card-block character-card-block-${key}`} key={key}>{renderBlock(key)}</div>)}
-      {!editingLayout && <ArrowUpRight className="character-arrow" size={16}/>}
+      <ArrowUpRight className="character-arrow" size={16}/>
     </div>
-    <div className="character-card-toolbar">
-      <button type="button" className={editingLayout ? "primary-button" : "secondary-button"} onClick={() => setEditingLayout(value => !value)}>{editingLayout ? "Готово" : "Настроить карточку"}</button>
-      {editingLayout && <button type="button" className="secondary-button" onClick={onOpen}>Шаблон и поля</button>}
-    </div>
-    {editingLayout && <div className="character-card-layout-panel">
-      <b>Состав и порядок блоков</b>
-      <p>Настройка влияет только на отображение этой карточки, не меняя данные персонажа.</p>
-      {order.map((key,position) => <div className="character-card-layout-row" key={key}>
-        <label><input type="checkbox" checked={!hidden.has(key)} onChange={event => toggle(key,event.target.checked)}/><span>{labels[key as CharacterCardBlock]}</span></label>
-        <div><button type="button" disabled={position===0} onClick={() => move(key,-1)} aria-label={`Переместить ${labels[key as CharacterCardBlock]} выше`}>↑</button><button type="button" disabled={position===order.length-1} onClick={() => move(key,1)} aria-label={`Переместить ${labels[key as CharacterCardBlock]} ниже`}>↓</button></div>
-      </div>)}
-      <button type="button" className="secondary-button character-card-template-link" onClick={onOpen}>Изменить шаблон и поля</button>
-    </div>}
-  </article>;
+  </button>;
 }
 
 function calendarYearStartOrdinal(calendar: CalendarDefinition, yearIndex: number): number {
