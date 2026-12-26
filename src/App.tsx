@@ -923,7 +923,7 @@ export default function App() {
         </div>
       </main>
 
-      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter?.id ? "Редактировать персонажа" : "Новый персонаж") : modal === "note" ? (editingNote?.id ? "Редактировать заметку" : "Новая заметка") : modal === "entity" ? (editingEntity?.id ? "Редактировать материал мира" : "Новый материал мира") : (modal === "scene" ? (editingScene?.id ? "Редактировать сцену" : "Новая сцена") : modal === "choice" ? (editingChoice?.id ? "Редактировать выбор" : "Новый выбор") : modal === "timelineEvent" ? (editingTimelineEvent?.id ? "Редактировать событие" : "Новое событие") : modal === "calendar" ? (editingCalendar?.id ? "Редактировать календарь" : "Новый календарь") : (editingRelation?.id ? "Редактировать связь" : "Новая связь"))} onClose={closeModal}>
+      {modal && <Modal title={modal === "story" ? (editingStory ? "Редактировать историю" : "Новая история") : modal === "character" ? (editingCharacter?.id ? "Карточка персонажа" : "Новый персонаж") : modal === "note" ? (editingNote?.id ? "Редактировать заметку" : "Новая заметка") : modal === "entity" ? (editingEntity?.id ? "Редактировать материал мира" : "Новый материал мира") : (modal === "scene" ? (editingScene?.id ? "Редактировать сцену" : "Новая сцена") : modal === "choice" ? (editingChoice?.id ? "Редактировать выбор" : "Новый выбор") : modal === "timelineEvent" ? (editingTimelineEvent?.id ? "Редактировать событие" : "Новое событие") : modal === "calendar" ? (editingCalendar?.id ? "Редактировать календарь" : "Новый календарь") : (editingRelation?.id ? "Редактировать связь" : "Новая связь"))} onClose={closeModal}>
         {modal === "story" && <StoryForm initial={editingStory} onSave={saveStory} onCancel={closeModal} onDelete={editingStory ? () => deleteStory(editingStory.id) : undefined}/>}
         {modal === "character" && <CharacterForm initial={editingCharacter} stories={data.stories} templates={(data.characterTemplates ?? []).filter(template => template.storyId === (selectedStoryId ?? editingCharacter?.storyId ?? data.stories[0]?.id))} onSaveTemplate={saveCharacterTemplate} activeUniverseId={section === "book" ? activeUniverseId : ""} canonUniverseId={section === "book" ? canonUniverseId : ""} activeUniverseName={selectedStoryUniverses.find(item => item.id === activeUniverseId)?.name ?? "Канон"} onSave={saveCharacter} onCancel={closeModal} onDelete={editingCharacter ? () => deleteCharacter((editingCharacter.sourceRecordId ?? editingCharacter.id)) : undefined}/>}
         {modal === "note" && <NoteForm initial={editingNote} stories={data.stories} onSave={saveNote} onCancel={closeModal} onDelete={editingNote?.id ? () => deleteNote(editingNote.id) : undefined}/>}
@@ -2073,7 +2073,7 @@ function StoryForm({ initial, onSave, onCancel, onDelete }: { initial: Story|nul
     <div className="form-actions">{onDelete && <button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить</button></div>
   </form>;
 }
-function CharacterForm({ initial, stories, templates, onSaveTemplate, activeUniverseId, canonUniverseId, activeUniverseName, onSave, onCancel, onDelete }: { initial: Character|null; stories: Story[]; templates: CharacterTemplate[]; onSaveTemplate: (template: Omit<CharacterTemplate,"id">)=>void; activeUniverseId: string; canonUniverseId: string; activeUniverseName: string; onSave: (v: Omit<Character,"id">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
+function CharacterEditorForm({ initial, stories, templates, onSaveTemplate, activeUniverseId, canonUniverseId, activeUniverseName, onSave, onCancel, onDelete }: { initial: Character|null; stories: Story[]; templates: CharacterTemplate[]; onSaveTemplate: (template: Omit<CharacterTemplate,"id">)=>void; activeUniverseId: string; canonUniverseId: string; activeUniverseName: string; onSave: (v: Omit<Character,"id">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
   const isAlternateUniverse = Boolean(activeUniverseId && activeUniverseId !== canonUniverseId);
   const [scope,setScope]=useState<"shared"|"local">(() => initial?.baseCharacterId ? "local" : isAlternateUniverse && initial?.universeId !== activeUniverseId ? "shared" : isAlternateUniverse ? "local" : "shared");
   const [name,setName]=useState(initial?.name??"");
@@ -2154,12 +2154,14 @@ function CharacterForm({ initial, stories, templates, onSaveTemplate, activeUniv
     universeId: isAlternateUniverse && scope === "local" ? activeUniverseId : (canonUniverseId || undefined),
     baseCharacterId: isAlternateUniverse && scope === "local" ? (initial?.baseCharacterId ?? (initial?.id && initial.universeId !== activeUniverseId ? initial.id : undefined)) : undefined
   });}} className="form-body character-form">
-    <div className="character-form-toolbar">
-      <div className="character-template-picker"><label>Шаблон персонажа</label><div><select value={templateChoice} onChange={e=>{const found=templates.find(item=>item.id===e.target.value);if(found)applyTemplate(found);else setTemplateChoice("");}}><option value="">Без шаблона</option>{templates.map(template=><option key={template.id} value={template.id}>{template.name}</option>)}</select>{templateChoice&&<button type="button" className="secondary-button" onClick={()=>{const found=templates.find(item=>item.id===templateChoice);if(found){setTemplateName(found.name);setTemplateDescription(found.description??"");setTemplateMessage("Измени название или описание и сохрани обновлённый шаблон.");}}}>Сохранить как…</button>}</div></div>
-      <span className="character-form-hint">Создавай вкладки под свою структуру. Любое поле, кроме имени и роли, можно удалить.</span>
-    </div>
-    <section className="character-form-section character-form-identity">
-      <div className="character-editor-tabs">{fieldTabs.map(tab=><div className={"character-editor-tab "+(activeFieldTab===tab.id?"active":"")} key={tab.id}><input aria-label="Название вкладки" value={tab.name} onFocus={()=>setActiveFieldTab(tab.id)} onChange={e=>renameTab(tab.id,e.target.value)}/>{fieldTabs.length>1&&<button type="button" className="character-tab-remove" title="Удалить вкладку" onClick={()=>removeTab(tab.id)}>×</button>}</div>)}<div className="character-editor-add-tab"><input value={newTabName} onChange={e=>setNewTabName(e.target.value)} placeholder="Новая вкладка"/><button type="button" className="secondary-button" onClick={addTab} disabled={!newTabName.trim()}>+</button></div></div>
+    <details className="character-template-settings">
+      <summary><span>Настройки шаблона и структуры</span><small>Применить шаблон, настроить вкладки и поля</small></summary>
+      <div className="character-template-settings-body">
+        <div className="character-template-picker"><label>Шаблон персонажа</label><div><select value={templateChoice} onChange={e=>{const found=templates.find(item=>item.id===e.target.value);if(found)applyTemplate(found);else setTemplateChoice("");}}><option value="">Без шаблона</option>{templates.map(template=><option key={template.id} value={template.id}>{template.name}</option>)}</select>{templateChoice&&<button type="button" className="secondary-button" onClick={()=>{const found=templates.find(item=>item.id===templateChoice);if(found){setTemplateName(found.name);setTemplateDescription(found.description??"");setTemplateMessage("Измени название или описание и сохрани обновлённый шаблон.");}}}>Сохранить как…</button>}</div></div>
+        <p className="character-form-hint">Вкладки разделяют поля профиля. Любое поле, кроме имени и роли, можно удалить или перенести в другую вкладку.</p>
+      </div>
+    </details>
+    
       <div className="character-form-section-heading"><div><b>Профиль</b><small>Имя, роль, портрет и принадлежность к истории</small></div></div>
       <div className="character-form-identity-grid">
         <div className="character-form-portrait-row"><ImageField label="Портрет персонажа" value={avatarImage} onChange={setAvatarImage} shape="avatar" hint="Портрет будет виден в карточках и связях."/></div>
@@ -2170,9 +2172,9 @@ function CharacterForm({ initial, stories, templates, onSaveTemplate, activeUniv
           {isAlternateUniverse && <Field label="Где существует персонаж"><select value={scope} onChange={e=>setScope(e.target.value as "shared"|"local")}><option value="shared">Общий — канон и все альтернативы</option><option value="local">Только эта альтернатива: {activeUniverseName}</option></select><small className="field-hint">{scope==="shared"?"Изменения будут видны во всех вселенных.":"Будет создана отдельная версия. Канонический персонаж останется без изменений."}</small></Field>}
         </div>
       </div>
-    </section>
+    </section>}
     <section className="character-form-section">
-      <div className="character-form-section-heading"><div><b>Поля персонажа</b><small>Стандартные и собственные характеристики — в одной сетке.</small></div><button type="button" className="secondary-button" onClick={addCustomField}><Plus size={14}/> Добавить поле</button></div>
+      <div className="character-form-section-heading"><div><b>Поля вкладки</b><small>Стандартные и собственные характеристики — в одной сетке.</small></div><button type="button" className="secondary-button" onClick={addCustomField}><Plus size={14}/> Добавить поле</button></div>
       <details className="character-field-settings"><summary>Вернуть или переименовать стандартные поля</summary><div className="character-field-settings-list">{Object.entries(standard).map(([key,field])=><div key={key}><label><input type="checkbox" checked={!hiddenFields.includes(key)} onChange={e=>setHiddenFields(current=>e.target.checked?current.filter(item=>item!==key):[...current,key])}/><input aria-label={"Название поля "+field.label} value={fieldLabels[key]??field.label} onChange={e=>setFieldLabels(current=>({...current,[key]:e.target.value}))}/></label></div>)}</div></details>
       
       <div className="character-unified-fields">{visibleOrder.filter(key=>(standard[key]?!hiddenFields.includes(key):customFields.some(field=>"custom:"+field.id===key))&&(fieldTabAssignments[key]??"profile")===activeFieldTab).map((key,index)=>{
@@ -2192,6 +2194,53 @@ function CharacterForm({ initial, stories, templates, onSaveTemplate, activeUniv
     <div className="form-actions">{onDelete&&<button type="button" className="secondary-button danger-button" onClick={onDelete}><Trash2 size={14}/> Удалить</button>}<button type="button" className="secondary-button" onClick={onCancel}>Отмена</button><button className="primary-button"><Save size={15}/> Сохранить персонажа</button></div>
   </form>;
 }
+
+function CharacterProfileView({ character, stories, onEdit, onDelete }: { character: Character; stories: Story[]; onEdit: () => void; onDelete?: () => void }) {
+  const tabs = character.fieldTabs?.length ? character.fieldTabs : [{id:"profile",name:"Профиль"},{id:"personality",name:"Характер"},{id:"story",name:"История"}];
+  const [activeTab,setActiveTab] = useState(tabs[0]?.id ?? "profile");
+  const story = stories.find(item=>item.id===character.storyId);
+  const standard:Record<string,{label:string;value:string}> = {
+    appearance:{label:character.fieldLabels?.appearance??"Внешность",value:character.appearance??""},
+    traits:{label:character.fieldLabels?.traits??"Характер и личность",value:character.traits??""},
+    biography:{label:character.fieldLabels?.biography??"Биография",value:character.biography??character.notes??""},
+    goals:{label:character.fieldLabels?.goals??"Цели и мотивация",value:character.goals??""},
+    fears:{label:character.fieldLabels?.fears??"Страхи и уязвимости",value:character.fears??""},
+    secrets:{label:character.fieldLabels?.secrets??"Секреты",value:character.secrets??""}
+  };
+  const order=[...(character.fieldOrder??Object.keys(standard)),...Object.keys(standard).filter(key=>!(character.fieldOrder??[]).includes(key)),...(character.customFields??[]).map(field=>"custom:"+field.id)];
+  const fields=order.filter((key,index)=>order.indexOf(key)===index).flatMap(key=>{
+    if(standard[key]) {
+      const field=standard[key];
+      if((character.hiddenStandardFields??[]).includes(key)||!field.value.trim()||(character.fieldTabAssignments?.[key]??"profile")!==activeTab)return [];
+      return [{id:key,label:field.label,value:field.value}];
+    }
+    const custom=(character.customFields??[]).find(field=>"custom:"+field.id===key);
+    if(!custom||!custom.name.trim()||(character.fieldTabAssignments?.[key]??"profile")!==activeTab)return [];
+    const value=custom.type==="boolean"?(custom.value?"Да":"Нет"):String(custom.value??"");
+    if(!value.trim())return [];
+    return [{id:custom.id,label:custom.name,value}];
+  });
+  const initials=character.name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("");
+  return <div className="character-profile-view">
+    <section className="character-profile-hero">
+      <div className="character-profile-avatar">{character.avatarImage?<img src={character.avatarImage} alt={character.name}/>:<span>{initials||"?"}</span>}</div>
+      <div className="character-profile-heading"><span className="character-profile-eyebrow">ПЕРСОНАЖ</span><h2>{character.name||"Без имени"}</h2><p>{character.role||"Роль не указана"}</p><div className="character-profile-meta">{story&&<span>{story.title}</span>}{character.universeId&&<span>Версия персонажа</span>}</div></div>
+      <button type="button" className="primary-button character-profile-edit" onClick={onEdit}>Редактировать</button>
+    </section>
+    <nav className="character-profile-tabs" aria-label="Разделы профиля">{tabs.map(tab=><button type="button" key={tab.id} className={activeTab===tab.id?"active":""} onClick={()=>setActiveTab(tab.id)}>{tab.name}</button>)}</nav>
+    <section className="character-profile-content">
+      {fields.length ? <div className="character-profile-fields">{fields.map(field=><article className="character-profile-field" key={field.id}><h3>{field.label}</h3><p>{field.value}</p></article>)}</div> : <div className="character-profile-empty"><span>✦</span><b>Здесь пока тихо</b><p>В этом разделе ещё нет заполненных характеристик.</p><button type="button" className="secondary-button" onClick={onEdit}>Добавить информацию</button></div>}
+    </section>
+    {onDelete&&<div className="character-profile-footer"><button type="button" className="secondary-button danger-button" onClick={onDelete}>Удалить персонажа</button></div>}
+  </div>;
+}
+
+function CharacterForm(props: { initial: Character|null; stories: Story[]; templates: CharacterTemplate[]; onSaveTemplate: (template: Omit<CharacterTemplate,"id">)=>void; activeUniverseId: string; canonUniverseId: string; activeUniverseName: string; onSave: (v: Omit<Character,"id">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
+  const [editing,setEditing]=useState(!props.initial);
+  if(props.initial&&!editing) return <CharacterProfileView character={props.initial} stories={props.stories} onEdit={()=>setEditing(true)} onDelete={props.onDelete}/>;
+  return <CharacterEditorForm {...props} onCancel={()=>{if(props.initial)setEditing(false);else props.onCancel();}}/>;
+}
+
 function NoteForm({ initial, stories, onSave, onCancel, onDelete }: { initial: Note|null; stories: Story[]; onSave: (v: Omit<Note,"id">)=>void; onCancel: ()=>void; onDelete?: () => void }) {
   const [title,setTitle]=useState(initial?.title??"");
   const [category,setCategory]=useState(initial?.category??"Идея");
