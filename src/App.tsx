@@ -1070,10 +1070,7 @@ function BookWorkspace({ initialTab = "overview", onTabChange, story, activeUniv
       {notes.length ? <div className="notes-grid">{notes.map((item,index) => <button className={`note-card note-${index%3}`} key={item.id} onClick={() => onEditNote(item)}><div className="note-meta"><span>{item.category}</span><FileText size={16}/></div><h3>{item.title}</h3><p>{item.text || "Нет текста"}</p></button>)}</div> : <EmptyState title="Пока нет заметок" text="Добавь идею, вопрос или черновик для этой книги."/>}
     </section>}
 
-    {tab === "plot" && <section className="book-tab-content">
-      <div className="section-title-row"><div><h2>Сцены и главы</h2><p>Собирай текст истории по отдельным сценам. Начни с черновика и дополняй его позже.</p></div><button className="primary-button" onClick={onNewScene}><Plus size={15}/> Новая сцена</button></div>
-      {scenes.length ? <div className="notes-grid">{[...scenes].sort((a,b) => a.order - b.order).map((scene,index) => <button className={`note-card note-${index%3}`} key={scene.id} onClick={() => onEditScene(scene)}><div className="note-meta"><span>{scene.format === "prose" ? "Проза" : scene.format === "script" ? "Сценарий" : "Интерактивная сцена"}</span><span>{scene.status === "ready" ? "Готово" : "Черновик"}</span></div><h3>{scene.title}</h3><p>{scene.body || "Текст сцены пока не добавлен."}</p></button>)}</div> : <EmptyState title="Сюжет пока пуст" text="Создай первую сцену или главу — она появится в мастерской этой книги."/>}
-    </section>}
+    {tab === "plot" && <section className="book-tab-content"><PlotGraph storyId={story.id} scenes={scenes} choices={choices} variables={plotVariables} onNewScene={onNewScene} onEditScene={onEditScene} onNewChoice={onNewChoice} onEditChoice={onEditChoice} onUpdateScene={onUpdateScene} onAskAI={onOpenAssistant}/></section>}
 
     {tab === "editor" && <TextEditor scenes={scenes} comments={comments} onSave={onUpdateScene} onAddComment={onAddComment} onSetCommentStatus={onSetCommentStatus}/>}
     {tab === "history" && <RevisionHistory revisions={revisions} auditLog={auditLog} onRestore={onRestoreRevision}/>}
