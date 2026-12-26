@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, Bot, ChevronDown, ChevronRight, CirclePlus, GitBranch, Plus, Search, ShieldCheck, Sparkles, Target, ZoomIn, ZoomOut } from "lucide-react";
-import type { PlotChoice, PlotScene, PlotVariable } from "./types";
+import type { MaterialRevision, PlotChoice, PlotScene, PlotVariable, TextComment } from "./types";
 import "./PlotGraph.css";
 
 type Props = {
@@ -14,6 +14,8 @@ type Props = {
   onEditChoice: (sceneId: string, choice: PlotChoice) => void;
   onUpdateScene: (scene: PlotScene) => void;
   onAskAI: (sceneId?: string) => void;
+  comments: TextComment[];
+  revisions: MaterialRevision[];
 };
 
 const NODE_W = 270;
@@ -21,7 +23,7 @@ const NODE_H = 142;
 const GAP_X = 150;
 const GAP_Y = 58;
 
-export default function PlotGraph({ storyId, scenes, choices, variables, onNewScene, onEditScene, onNewChoice, onEditChoice, onUpdateScene, onAskAI }: Props) {
+export default function PlotGraph({ storyId, scenes, choices, variables, onNewScene, onEditScene, onNewChoice, onEditChoice, onUpdateScene, onAskAI, comments, revisions }: Props) {
   const activeScenes = useMemo(() => scenes.filter(scene => scene.storyId === storyId && scene.status !== "archived").sort((a,b) => a.order-b.order), [scenes, storyId]);
   const sceneMap = useMemo(() => new Map(activeScenes.map(scene => [scene.id, scene])), [activeScenes]);
   const activeChoices = useMemo(() => choices.filter(choice => sceneMap.has(choice.sceneId)), [choices, sceneMap]);
@@ -73,14 +75,28 @@ export default function PlotGraph({ storyId, scenes, choices, variables, onNewSc
       } else {
         issues.push({id:"missing-"+choice.id,kind:"error",title:"Переход ведёт в отсутствующую сцену",detail:choice.label,sceneId:choice.sceneId});
       }
-      choice.conditions.forEach(condition => {
-        if ("path" in condition) {
-          const key = condition.path.replace(/^variables\./,"");
-          if (!variables.some(variable => variable.key === key)) issues.push({id:"condition-"+choice.id+"-"+key,kind:"error",title:"Условие использует неизвестную переменную",detail:key,sceneId:choice.sceneId});
-        }
+      const directConditions = choice.conditions.filter((condition): condition is Extract<typeof condition,{path:string}> => "path" in condition);
+      const byVariable = new Map<string, Array<{op:string;value:unknown}>>();
+      directConditions.forEach(condition => {
+        const key = condition.path.replace(/^variables\./,"");
+        const variable = variables.find(item => item.key === key);
+        if (!variable) issues.push({id:"condition-"+choice.id+"-"+key,kind:"error",title:"Условие использует неизвестную переменную",detail:key,sceneId:choice.sceneId});
+        else if (["gt","gte","lt","lte"].includes(condition.op) && variable.valueType !== "number") issues.push({id:"condition-type-"+choice.id+"-"+key,kind:"error",title:"Числовое сравнение применяется не к числу",detail:key,sceneId:choice.sceneId});
+        const list = byVariable.get(key) ?? [];
+        list.push({op:condition.op,value:condition.value});
+        byVariable.set(key,list);
+      });
+      byVariable.forEach((conditions,key) => {
+        const equals = conditions.filter(item=>item.op==="eq");
+        const notEquals = conditions.filter(item=>item.op==="neq");
+        const conflictingEquals = equals.some((item,index)=>equals.slice(index+1).some(other=>other.value!==item.value));
+        const excludedEquals = equals.some(item=>notEquals.some(other=>other.value===item.value));
+        if(conflictingEquals||excludedEquals) issues.push({id:"contradiction-"+choice.id+"-"+key,kind:"error",title:"Противоречивые условия выбора",detail:key,sceneId:choice.sceneId});
       });
       choice.effects.forEach(effect => {
-        if (!variables.some(variable => variable.key === effect.variable)) issues.push({id:"effect-"+choice.id+"-"+effect.variable,kind:"error",title:"Последствие меняет неизвестную переменную",detail:effect.variable,sceneId:choice.sceneId});
+        const variable = variables.find(item => item.key === effect.variable);
+        if (!variable) issues.push({id:"effect-"+choice.id+"-"+effect.variable,kind:"error",title:"Последствие меняет неизвестную переменную",detail:effect.variable,sceneId:choice.sceneId});
+        else if ((["add","subtract"].includes(effect.operation) && variable.valueType !== "number") || (effect.operation==="toggle" && variable.valueType!=="boolean") || (["append","remove"].includes(effect.operation) && variable.valueType!=="text")) issues.push({id:"effect-type-"+choice.id+"-"+effect.variable,kind:"error",title:"Последствие не соответствует типу переменной",detail:effect.variable,sceneId:choice.sceneId});
       });
     });
     while(queue.length) {
@@ -90,10 +106,20 @@ export default function PlotGraph({ storyId, scenes, choices, variables, onNewSc
         if (!reachable.has(target)) { reachable.add(target); queue.push(target); }
       });
     }
+    const reachesEnding = new Set(activeScenes.filter(scene=>scene.isEnding).map(scene=>scene.id));
+    const reverseQueue = [...reachesEnding];
+    while(reverseQueue.length) {
+      const target = reverseQueue.shift()!;
+      activeChoices.filter(choice=>choice.targetSceneId===target).forEach(choice=>{
+        if(!reachesEnding.has(choice.sceneId)){reachesEnding.add(choice.sceneId);reverseQueue.push(choice.sceneId);}
+      });
+    }
+    if(!reachesEnding.has(root.id)) issues.push({id:"no-ending-path",kind:"warning",title:"Из начала истории нельзя достичь концовки",detail:"Проверь, ведут ли основные ветки к финалу.",sceneId:root.id});
     activeScenes.forEach(scene => {
       if (scene.id !== root.id && !reachable.has(scene.id)) issues.push({id:"unreachable-"+scene.id,kind:"error",title:"Сцена недостижима",detail:scene.title,sceneId:scene.id});
       if ((incoming.get(scene.id) ?? 0) === 0 && scene.id !== root.id) issues.push({id:"orphan-"+scene.id,kind:"warning",title:"Нет входящих переходов",detail:scene.title,sceneId:scene.id});
       if (!scene.isEnding && (outgoing.get(scene.id) ?? 0) === 0) issues.push({id:"deadend-"+scene.id,kind:"warning",title:"Ветка обрывается без концовки",detail:scene.title,sceneId:scene.id});
+      if (!scene.isEnding && !reachesEnding.has(scene.id) && (outgoing.get(scene.id) ?? 0) > 0) issues.push({id:"no-ending-"+scene.id,kind:"warning",title:"Из сцены нет пути к концовке",detail:scene.title,sceneId:scene.id});
     });
     return issues;
   }, [activeScenes, activeChoices, variables]);
@@ -146,14 +172,14 @@ export default function PlotGraph({ storyId, scenes, choices, variables, onNewSc
               const from=positions[choice.sceneId],to=positions[choice.targetSceneId!];if(!from||!to)return null;
               const x1=from.x+NODE_W,y1=from.y+NODE_H/2,x2=to.x,y2=to.y+NODE_H/2,mid=(x1+x2)/2;
               const label=[choice.label,choice.conditions.length?`Условий: ${choice.conditions.length}`:"",choice.effects.length?`Последствий: ${choice.effects.length}`:""].filter(Boolean).join(" · ");
-              return <g key={choice.id}><path d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`} fill="none" stroke="#9582d0" strokeWidth="2" markerEnd="url(#plot-arrow)"/><text x={mid} y={(y1+y2)/2-9} className="plot-graph-edge-label">{label.length>48?label.slice(0,45)+"…":label}</text></g>;
+              return <g key={choice.id} className="plot-graph-edge" role="button" tabIndex={0} aria-label={`Редактировать переход: ${choice.label}`} onClick={()=>onEditChoice(choice.sceneId,choice)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();onEditChoice(choice.sceneId,choice);}}}><path d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`} fill="none" stroke="#9582d0" strokeWidth="2" markerEnd="url(#plot-arrow)"/><path d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`} fill="none" stroke="transparent" strokeWidth="18" className="plot-graph-edge-hit"/><text x={mid} y={(y1+y2)/2-9} className="plot-graph-edge-label">{label.length>64?label.slice(0,61)+"…":label}</text></g>;
             })}
           </svg>
           {activeScenes.filter(scene=>visibleIds.has(scene.id)).map(scene=>{
             const p=positions[scene.id]??{x:0,y:0};
             const outgoing=activeChoices.filter(choice=>choice.sceneId===scene.id);
             const issues=audit.filter(item=>item.sceneId===scene.id);
-            return <article key={scene.id} className={`plot-graph-node ${scene.isEnding?"is-ending":""} ${selectedId===scene.id?"is-selected":""} ${issues.some(item=>item.kind==="error")?"has-error":""}`} style={{left:p.x,top:p.y,width:NODE_W,minHeight:NODE_H}} onPointerDown={event=>beginDrag(event,scene)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+            return <article key={scene.id} role="button" tabIndex={0} aria-label={`Выбрать сцену ${scene.title}`} onDoubleClick={()=>onEditScene(scene)} onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();onEditScene(scene);}}} className={`plot-graph-node ${scene.isEnding?"is-ending":""} ${selectedId===scene.id?"is-selected":""} ${issues.some(item=>item.kind==="error")?"has-error":""}`} style={{left:p.x,top:p.y,width:NODE_W,minHeight:NODE_H}} onPointerDown={event=>beginDrag(event,scene)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
               <div className="plot-graph-node-top"><span>{scene.chapter||"Без главы"}</span>{scene.isEnding&&<b>КОНЦОВКА</b>}</div>
               <h3>{scene.title}</h3><p>{scene.body?.replace(/\s+/g," ").slice(0,112)||"Текст сцены пока не добавлен."}{scene.body?.length>112?"…":""}</p>
               <div className="plot-graph-node-bottom"><span>{outgoing.length} переходов</span><div><button title="Добавить выбор" onClick={()=>onNewChoice(scene.id)}><CirclePlus size={14}/></button><button title="Открыть сцену" onClick={()=>onEditScene(scene)}><ChevronRight size={15}/></button></div></div>
@@ -163,7 +189,7 @@ export default function PlotGraph({ storyId, scenes, choices, variables, onNewSc
         </div>
       </div>
       <div className="plot-graph-inspector">
-        {selected ? <><div><small>ВЫБРАННАЯ СЦЕНА</small><h3>{selected.title}</h3><p>{selected.chapter||"Без главы"} · {selected.isEnding?"Концовка":selected.status==="ready"?"Готово":"Черновик"}</p></div><div className="plot-graph-inspector-links">{activeChoices.filter(choice=>choice.sceneId===selected.id).map(choice=><button key={choice.id} onClick={()=>onEditChoice(selected.id,choice)}><b>{choice.label}</b><span>→ {sceneMap.get(choice.targetSceneId??"")?.title??"Переход не задан"}</span></button>)}<button className="plot-graph-add-choice" onClick={()=>onNewChoice(selected.id)}><Plus size={14}/> Добавить выбор</button></div><button className="secondary-button" onClick={()=>onEditScene(selected)}>Открыть редактор сцены</button></> : <p>Выбери узел на поле, чтобы увидеть его переходы и открыть редактор.</p>}
+        {selected ? <><div><small>ВЫБРАННАЯ СЦЕНА</small><h3>{selected.title}</h3><p>{selected.chapter||"Без главы"} · {selected.isEnding?"Концовка":selected.status==="ready"?"Готово":"Черновик"}</p><p className="plot-graph-inspector-body">{selected.body?.trim()||"Текст сцены пока не написан."}</p></div><div className="plot-graph-inspector-links"><strong>Входящие переходы</strong>{activeChoices.filter(choice=>choice.targetSceneId===selected.id).map(choice=><button key={choice.id} onClick={()=>onEditChoice(choice.sceneId,choice)}><b>{choice.label||"Без названия"}</b><span>← {sceneMap.get(choice.sceneId)?.title??"Неизвестная сцена"}</span></button>)}{!activeChoices.some(choice=>choice.targetSceneId===selected.id)&&<small>Пока нет входящих переходов.</small>}<strong>Исходящие переходы</strong>{activeChoices.filter(choice=>choice.sceneId===selected.id).map(choice=><button key={choice.id} onClick={()=>onEditChoice(selected.id,choice)}><b>{choice.label||"Без названия"}</b><span>→ {sceneMap.get(choice.targetSceneId??"")?.title??"Переход не задан"}</span><small>{choice.conditions.length?`${choice.conditions.length} условий`: "Без условий"} · {choice.effects.length?`${choice.effects.length} последствий`:"Без последствий"}</small></button>)}<button className="plot-graph-add-choice" onClick={()=>onNewChoice(selected.id)}><Plus size={14}/> Добавить выбор</button></div><div className="plot-graph-inspector-meta"><div><strong>Комментарии · {comments.filter(comment=>comment.sceneId===selected.id).length}</strong>{comments.filter(comment=>comment.sceneId===selected.id).slice(-3).map(comment=><p key={comment.id}><span>{comment.status==="open"?"Открыт":comment.status==="resolved"?"Решён":"Отклонён"}:</span> {comment.body}</p>)}{!comments.some(comment=>comment.sceneId===selected.id)&&<small>Комментариев к сцене пока нет.</small>}</div><div><strong>История · {revisions.filter(revision=>revision.collection==="scenes"&&revision.recordId===selected.id).length} изменений</strong>{revisions.filter(revision=>revision.collection==="scenes"&&revision.recordId===selected.id).slice(-3).reverse().map(revision=><p key={revision.id}>{revision.reason||"Изменение сцены"} · {new Date(revision.createdAt).toLocaleString("ru-RU")}</p>)}</div></div><div className="plot-graph-inspector-actions"><button className="secondary-button" onClick={()=>onAskAI(selected.id)}><Sparkles size={14}/> Обсудить с ИИ</button><button className="primary-button" onClick={()=>onEditScene(selected)}>Открыть редактор сцены</button></div></> : <p>Выбери узел на поле, чтобы увидеть его текст и входящие/исходящие переходы.</p>}
       </div>
       <section className="plot-graph-audit">
         <button className="plot-graph-audit-toggle" onClick={()=>setShowAudit(value=>!value)}>{showAudit?<ChevronDown size={16}/>:<ChevronRight size={16}/>}<span><ShieldCheck size={16}/> Проверка структуры</span><b className={audit.some(item=>item.kind==="error")?"has-errors":""}>{audit.length?audit.length+" замечаний":"Проблем не найдено"}</b></button>
