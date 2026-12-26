@@ -179,10 +179,10 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       selectedStory: story ? { title: story.title, genre: story.genre, description: story.description } : null,
       activeUniverseId: storyUniverseId,
       activeScene: activeScene ? { id: activeScene.id, title: activeScene.title, chapter: activeScene.chapter, format: activeScene.format, status: activeScene.status } : null,
-      mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: [activeProfile?.instructions, aiSettings.profileInstructions, "Если автор явно просит изменить существующий материал книги или создать запись, подготовь структурированное предложение действия для поддерживаемых типов. Если автор просит согласованно изменить нескольких существующих персонажей одной книги, предложи одно действие update_characters с args.updates — массивом объектов, каждый объект содержит точный id и только изменяемые поля; не создавай отдельные одиночные действия. Если автор просит создать шаблон персонажа, предложи create_character_template с названием, описанием, стандартными подписями и массивом пользовательских полей; не придумывай значения персонажа. Шаблон должен соответствовать задаче и контексту книги. Для персонажей разрешено создавать новые пользовательские поля: передавай customFields как массив объектов {name,type,value,options?}; поддерживаемые type: text, longText, number, date, boolean, select. Если автор просит создать или спроектировать шаблон персонажа, используй create_character_template с name, description, fields (массив {name,type,options?}), standardFieldLabels, hiddenStandardFields, fieldOrder, fieldTabs (массив {id,name}) и fieldTabAssignments (объект ключ поля → id вкладки). Шаблон должен задавать структуру полей, а не придумывать биографии или значения. Создавай шаблон только по явной просьбе автора; он сохраняется в выбранной книге после подтверждения. При обновлении передавай только новые/изменённые customFields; приложение объединит их с существующими по имени и сохранит остальные. Не выдумывай значения и не меняй неизвестные факты. Для изменения используй точный id из контекста. Не меняй канон без явного указания. Любое изменение сначала показывается автору в предпросмотре и применяется только после подтверждения."].filter(Boolean).join("\n\n"), allowedActions: aiSettings.mode === "executor" ? ["propose_memory", "create_character", "update_character", "update_characters", "create_character_template", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"] : [], generation: { temperature: aiSettings.temperature ?? 0.75, maxOutputTokens: aiSettings.maxOutputTokens ?? 4096 },
+      mode: aiSettings.mode, profile: aiSettings.profile, profileInstructions: [activeProfile?.instructions, aiSettings.profileInstructions, "Если автор явно просит изменить существующий материал книги или создать запись, подготовь структурированное предложение действия для поддерживаемых типов. Если автор просит согласованно изменить нескольких существующих персонажей одной книги, предложи одно действие update_characters с args.updates — массивом объектов, каждый объект содержит точный id и только изменяемые поля; не создавай отдельные одиночные действия. Если автор просит создать шаблон персонажа, предложи create_character_template с названием, описанием, стандартными подписями и массивом пользовательских полей; не придумывай значения персонажа. Шаблон должен соответствовать задаче и контексту книги. Для персонажей разрешено создавать новые пользовательские поля: передавай customFields как массив объектов {name,type,value,options?}; поддерживаемые type: text, longText, number, date, boolean, select. Если автор просит создать или спроектировать шаблон персонажа, используй create_character_template с name, description, fields (массив {name,type,options?}), standardFieldLabels, hiddenStandardFields, fieldOrder, fieldTabs (массив {id,name}) и fieldTabAssignments (объект ключ поля → id вкладки). Шаблон должен задавать структуру полей, а не придумывать биографии или значения. Создавай шаблон только по явной просьбе автора; он сохраняется в выбранной книге после подтверждения. При обновлении передавай только новые/изменённые customFields; приложение объединит их с существующими по имени и сохранит остальные. Не выдумывай значения и не меняй неизвестные факты. Для изменения используй точный id из контекста. Не меняй канон без явного указания. Любое изменение сначала показывается автору в предпросмотре и применяется только после подтверждения."].filter(Boolean).join("\n\n"), allowedActions: aiSettings.mode === "advisor" ? [] : ["propose_memory", "create_character", "create_characters", "update_character", "update_characters", "create_character_template", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"], generation: { temperature: aiSettings.temperature ?? 0.75, maxOutputTokens: aiSettings.maxOutputTokens ?? 4096 },
       stories: activeChat.storyId ? data.stories.filter(item => item.id === activeChat.storyId) : data.stories,
       characterTemplates: (data.characterTemplates ?? []).filter(item => !activeChat.storyId || item.storyId === activeChat.storyId),
-      characters: data.characters.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id) && inContextUniverse(item)),
+      characters: data.characters.filter(item => (activeChat.storyId ? item.storyId === activeChat.storyId : includeMaterial(item.id)) && inContextUniverse(item)),
       notes: data.notes.filter(item => (!activeChat.storyId || item.storyId === activeChat.storyId || !item.storyId) && includeMaterial(item.id)),
       entities: (data.entities ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && !item.archived && includeMaterial(item.id) && inContextUniverse(item)),
       scenes: (data.scenes ?? []).filter(item => Boolean(activeChat.storyId) && item.storyId === activeChat.storyId && includeMaterial(item.id) && inContextUniverse(item)),
@@ -215,7 +215,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       proposedAction = payload.action ?? null;
       if (!reply.trim()) throw new Error("Помощник вернул пустой ответ.");
       updateMessages(activeChat.id, [...next, { role: "assistant", content: reply }], activeChat.title === "Новый диалог" ? effectivePrompt.slice(0, 42) : undefined);
-      if (proposedAction && typeof proposedAction.name === "string" && proposedAction.args && typeof proposedAction.args === "object") { const proposalId = "proposal-" + Date.now(); const labels: Record<string,string> = { propose_memory: "Предложить запись памяти", create_character: "Создать персонажа", update_character: "Изменить персонажа", update_characters: "Изменить нескольких персонажей", create_character_template: "Создать шаблон персонажа", create_note: "Создать заметку", update_note: "Изменить заметку", create_scene: "Создать сцену", update_scene: "Изменить сцену", create_timeline_event: "Создать событие хронологии", update_timeline_event: "Изменить событие хронологии" }; onDataChange(prev => ({ ...prev, aiActionHistory: [{ id: proposalId, storyId: activeChat.storyId || undefined, chatId: activeChat.id, name: proposedAction!.name, args: proposedAction!.args, status: "proposed", createdAt: new Date().toISOString(), summary: labels[proposedAction!.name] ?? proposedAction!.name }, ...(prev.aiActionHistory ?? [])] })); setPendingAction({ ...proposedAction, proposalId }); setSelectedBatchCharacterIds(proposedAction.name === "update_characters" && Array.isArray(proposedAction.args.updates) ? proposedAction.args.updates.map((item: { id?: string }) => String(item.id ?? "")).filter(Boolean) : []); }
+      if (proposedAction && typeof proposedAction.name === "string" && proposedAction.args && typeof proposedAction.args === "object") { const proposalId = "proposal-" + Date.now(); const labels: Record<string,string> = { propose_memory: "Предложить запись памяти", create_character: "Создать персонажа", create_characters: "Создать нескольких персонажей", update_character: "Изменить персонажа", update_characters: "Изменить нескольких персонажей", create_character_template: "Создать шаблон персонажа", create_note: "Создать заметку", update_note: "Изменить заметку", create_scene: "Создать сцену", update_scene: "Изменить сцену", create_timeline_event: "Создать событие хронологии", update_timeline_event: "Изменить событие хронологии" }; onDataChange(prev => ({ ...prev, aiActionHistory: [{ id: proposalId, storyId: activeChat.storyId || undefined, chatId: activeChat.id, name: proposedAction!.name, args: proposedAction!.args, status: "proposed", createdAt: new Date().toISOString(), summary: labels[proposedAction!.name] ?? proposedAction!.name }, ...(prev.aiActionHistory ?? [])] })); setPendingAction({ ...proposedAction, proposalId }); setSelectedBatchCharacterIds((proposedAction.name === "update_characters" && Array.isArray(proposedAction.args.updates) ? proposedAction.args.updates.map((item: { id?: string }) => String(item.id ?? "")).filter(Boolean) : proposedAction.name === "create_characters" && Array.isArray(proposedAction.args.characters) ? proposedAction.args.characters.map((_, index: number) => String(index)) : [])); }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         setError(timedOut ? `ИИ не ответил за ${Math.round(timeoutMs / 1000)} секунд. Твоё сообщение сохранено — можно повторить запрос.` : "Генерация остановлена. Твоё сообщение сохранено.");
@@ -268,18 +268,58 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
     if (!pendingAction) return;
     if ((data.aiSettings?.mode ?? "coauthor") === "advisor") { setError("В режиме «Советник» изменения запрещены. Переключи режим, если хочешь применить предложение."); setPendingAction(null); return; }
     const { name, args } = pendingAction;
-    if (!["propose_memory", "create_character", "update_character", "update_characters", "create_character_template", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"].includes(name)) { setError("Это действие не входит в разрешённый список. Ничего не изменено."); setPendingAction(null); return; }
+    if (!["propose_memory", "create_character", "create_characters", "update_character", "update_characters", "create_character_template", "create_note", "update_note", "create_scene", "update_scene", "create_timeline_event", "update_timeline_event"].includes(name)) { setError("Это действие не входит в разрешённый список. Ничего не изменено."); setPendingAction(null); return; }
     if ((data.aiSettings?.confirmationLevel ?? "important") === "all" || name.startsWith("update_")) { if (!confirm("Подтвердить изменение материалов Story Studio?")) return; }
     const stringValue = (key: string) => typeof args[key] === "string" ? String(args[key]) : "";
-    if ((name === "create_character" || name === "update_character") && typeof args.customFields === "string") {
-      try {
-        const parsed = JSON.parse(args.customFields);
-        if (!Array.isArray(parsed)) throw new Error("Ожидается массив полей.");
-        args.customFields = parsed;
-      } catch {
-        setError("Не удалось прочитать пользовательские поля. Проверь JSON в предпросмотре; изменения не применены.");
-        return;
+    const parseJsonValue = (value: unknown, label: string): unknown => {
+      if (typeof value !== "string") return value;
+      try { return JSON.parse(value); }
+      catch { throw new Error("Не удалось прочитать поле «" + label + "». Проверь JSON в предпросмотре; изменения не применены."); }
+    };
+    try {
+      if (name === "create_character" || name === "update_character") {
+        if (args.customFields !== undefined) {
+          args.customFields = parseJsonValue(args.customFields, "Пользовательские поля");
+          if (!Array.isArray(args.customFields)) throw new Error("Пользовательские поля должны быть JSON-массивом.");
+        }
       }
+      if (name === "create_characters" && Array.isArray(args.characters)) {
+        args.characters = args.characters.map((raw, index) => {
+          if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+          const item = { ...(raw as Record<string, unknown>) };
+          if (item.customFields !== undefined) {
+            item.customFields = parseJsonValue(item.customFields, "Пользовательские поля персонажа " + (index + 1));
+            if (!Array.isArray(item.customFields)) throw new Error("Пользовательские поля персонажа " + (index + 1) + " должны быть JSON-массивом.");
+          }
+          return item;
+        });
+      }
+      if (name === "update_characters" && Array.isArray(args.updates)) {
+        args.updates = args.updates.map((raw, index) => {
+          if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+          const item = { ...(raw as Record<string, unknown>) };
+          if (item.customFields !== undefined) {
+            item.customFields = parseJsonValue(item.customFields, "Пользовательские поля персонажа " + (index + 1));
+            if (!Array.isArray(item.customFields)) throw new Error("Пользовательские поля персонажа " + (index + 1) + " должны быть JSON-массивом.");
+          }
+          return item;
+        });
+      }
+      if (name === "create_character_template") {
+        for (const key of ["fields", "fieldTabs", "fieldOrder", "hiddenStandardFields"]) {
+          if (args[key] !== undefined) args[key] = parseJsonValue(args[key], key);
+        }
+        for (const key of ["standardFieldLabels", "fieldTabAssignments"]) {
+          if (args[key] !== undefined) args[key] = parseJsonValue(args[key], key);
+        }
+        if (args.fields !== undefined && !Array.isArray(args.fields)) throw new Error("Список полей шаблона должен быть JSON-массивом.");
+        if (args.fieldTabs !== undefined && !Array.isArray(args.fieldTabs)) throw new Error("Вкладки шаблона должны быть JSON-массивом.");
+        if (args.standardFieldLabels !== undefined && (typeof args.standardFieldLabels !== "object" || args.standardFieldLabels === null || Array.isArray(args.standardFieldLabels))) throw new Error("Подписи стандартных полей должны быть JSON-объектом.");
+        if (args.fieldTabAssignments !== undefined && (typeof args.fieldTabAssignments !== "object" || args.fieldTabAssignments === null || Array.isArray(args.fieldTabAssignments))) throw new Error("Распределение полей по вкладкам должно быть JSON-объектом.");
+      }
+    } catch (parseError) {
+      setError(parseError instanceof Error ? parseError.message : "Не удалось разобрать структурированные поля. Изменения не применены.");
+      return;
     }
     const createdId = "ai-record-" + Date.now();
     const activeStoryForAction = data.stories.find(item => item.id === activeChat?.storyId);
@@ -297,6 +337,32 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
       if (!stringValue("name").trim()) { setError("Не удалось создать персонажа: не указано имя."); return; }
       undoMeta = { targetCollection: "characters", createdRecordId: createdId };
       onDataChange(prev => ({ ...prev, characters: [{ id: createdId, name: stringValue("name"), role: stringValue("role"), universeId: activeStoryForAction?.activeUniverseId, storyId: prev.stories.some(s => s.id === stringValue("storyId")) ? stringValue("storyId") : activeChat?.storyId ?? "", traits: stringValue("traits"), notes: stringValue("biography") || stringValue("notes"), appearance: stringValue("appearance"), biography: stringValue("biography") || stringValue("notes"), goals: stringValue("goals"), fears: stringValue("fears"), secrets: stringValue("secrets"), customFields: normalizeCharacterCustomFields(args.customFields) }, ...prev.characters] }));
+    } else if (name === "create_characters") {
+      const rawCharacters = Array.isArray(args.characters) ? args.characters : [];
+      const selected = rawCharacters.filter((_, index) => selectedBatchCharacterIds.includes(String(index)));
+      if (!selected.length) { setError("Выбери хотя бы одного персонажа для создания."); return; }
+      if (!activeChat?.storyId) { setError("Для массового создания выбери конкретную книгу в заголовке чата."); return; }
+      if (selected.some(item => !item || typeof item !== "object" || Array.isArray(item))) { setError("Предложение содержит некорректную карточку. Ничего не создано."); return; }
+      const allowedFields = new Set(["name","role","traits","biography","notes","appearance","goals","fears","secrets","customFields"]);
+      const created: StudioData["characters"] = [];
+      for (const raw of selected) {
+        const item = raw as Record<string, unknown>;
+        if (Object.keys(item).some(key => !allowedFields.has(key)) || typeof item.name !== "string" || !item.name.trim()) { setError("У каждого нового персонажа должно быть имя, а поля должны быть поддерживаемыми. Ничего не создано."); return; }
+        if (["role","traits","biography","notes","appearance","goals","fears","secrets"].some(key => item[key] !== undefined && typeof item[key] !== "string")) { setError("Текстовые поля новых персонажей должны содержать текст. Ничего не создано."); return; }
+        let customFields: CustomEntityField[] = [];
+        if (item.customFields !== undefined) {
+          let parsed = item.customFields;
+          if (typeof parsed === "string") { try { parsed = JSON.parse(parsed); } catch { setError("Не удалось прочитать пользовательские поля одного из персонажей. Ничего не создано."); return; } }
+          if (!Array.isArray(parsed)) { setError("Пользовательские поля должны быть массивом. Ничего не создано."); return; }
+          customFields = normalizeCharacterCustomFields(parsed);
+        }
+        const id = "ai-record-" + Date.now() + "-" + created.length;
+        const biography = typeof item.biography === "string" ? item.biography : typeof item.notes === "string" ? item.notes : "";
+        created.push({ id, name: item.name.trim(), role: typeof item.role === "string" ? item.role : "", traits: typeof item.traits === "string" ? item.traits : "", notes: biography, biography, appearance: typeof item.appearance === "string" ? item.appearance : "", goals: typeof item.goals === "string" ? item.goals : "", fears: typeof item.fears === "string" ? item.fears : "", secrets: typeof item.secrets === "string" ? item.secrets : "", customFields, storyId: activeChat.storyId, universeId: activeStoryForAction?.activeUniverseId });
+      }
+      if (created.length !== selected.length) { setError("Не все карточки прошли проверку. Ничего не создано."); return; }
+      undoMeta = { targetCollection: "characters", createdRecordId: created.map(item => item.id).join(",") };
+      onDataChange(prev => ({ ...prev, characters: [...created, ...prev.characters] }));
     } else if (name === "update_character") {
       const id = stringValue("id");
       const before = data.characters.find(item => item.id === id);
@@ -401,7 +467,7 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
     }
     onDataChange(prev => ({ ...prev, auditLog: [...(prev.auditLog ?? []), { id: `audit-${Date.now()}`, storyId: activeChat?.storyId || undefined, actor: "assistant", action: `ai.${name}`, targetType: "assistant-action", summary: `Автор подтвердил действие ИИ: ${name}`, createdAt: new Date().toISOString() }] }));
     if (pendingAction.proposalId) onDataChange(prev => ({ ...prev, aiActionHistory: (prev.aiActionHistory ?? []).map(item => item.id === pendingAction.proposalId ? { ...item, args: pendingAction.args, ...undoMeta, status: "approved", reviewedAt: new Date().toISOString() } : item) }));
-    if (activeChat) updateMessages(activeChat.id, [...messages, { role: "assistant", content: name === "propose_memory" ? "Предложение памяти добавлено в раздел памяти и ожидает отдельного подтверждения. Остальные материалы не менялись." : name === "update_characters" ? `Изменения применены к ${selectedBatchCharacterIds.length} персонажам. Проверь их карточки и связи в книге.` : "Изменения применены: " + name + ". Проверь обновлённую запись в соответствующем разделе книги." }]);
+    if (activeChat) updateMessages(activeChat.id, [...messages, { role: "assistant", content: name === "propose_memory" ? "Предложение памяти добавлено в раздел памяти и ожидает отдельного подтверждения. Остальные материалы не менялись." : name === "create_characters" ? `Создано персонажей: ${selectedBatchCharacterIds.length}.` : name === "update_characters" ? `Изменения применены к ${selectedBatchCharacterIds.length} персонажам. Проверь их карточки и связи в книге.` : "Изменения применены: " + name + ". Проверь обновлённую запись в соответствующем разделе книги." }]);
     setSelectedBatchCharacterIds([]);
     setPendingAction(null);
 
@@ -485,18 +551,18 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
               </header>
               <p className="assistant-action-dialog-intro">Ниже показано, что именно ИИ хочет изменить. Слева — текущее содержимое, справа — новая версия. Можешь отредактировать её. Пока не нажмёшь «Применить», книга не изменится.</p>
               <div className="assistant-action-dialog-body">
-                {pendingAction.name === "update_characters" && Array.isArray(pendingAction.args.updates) ? pendingAction.args.updates.map((rawUpdate, index) => {
+                {(pendingAction.name === "update_characters" && Array.isArray(pendingAction.args.updates)) || (pendingAction.name === "create_characters" && Array.isArray(pendingAction.args.characters)) ? (pendingAction.name === "update_characters" ? pendingAction.args.updates as Record<string, unknown>[] : pendingAction.args.characters as Record<string, unknown>[]).map((rawUpdate, index) => {
                   const update = rawUpdate as Record<string, unknown>;
-                  const character = data.characters.find(item => item.id === String(update.id ?? ""));
+                  const character = pendingAction.name === "update_characters" ? data.characters.find(item => item.id === String(update.id ?? "")) : undefined;
                   const fieldLabels: Record<string,string> = { name:"Имя", role:"Роль", traits:"Черты", biography:"Биография", notes:"Заметки", appearance:"Внешность", goals:"Цели", fears:"Страхи", secrets:"Секреты", customFields:"Пользовательские поля (JSON)" };
                   return <div className="assistant-action-change assistant-batch-character" key={String(update.id ?? index)}>
-                    <label className="assistant-batch-character-select"><input type="checkbox" checked={selectedBatchCharacterIds.includes(String(update.id ?? ""))} onChange={event => setSelectedBatchCharacterIds(current => event.target.checked ? [...current, String(update.id)] : current.filter(id => id !== String(update.id)))}/><strong>{character?.name ?? "Персонаж не найден"}</strong><small>{character?.role ?? "Проверь ID"}</small></label>
+                    <label className="assistant-batch-character-select"><input type="checkbox" checked={selectedBatchCharacterIds.includes(pendingAction.name === "update_characters" ? String(update.id ?? "") : String(index))} onChange={event => { const key = pendingAction.name === "update_characters" ? String(update.id ?? "") : String(index); setSelectedBatchCharacterIds(current => event.target.checked ? [...current, key] : current.filter(id => id !== key)); }}/><strong>{character?.name ?? String(update.name ?? "Новый персонаж")}</strong><small>{character?.role ?? String(update.role ?? "Новая карточка")}</small></label>
                     {Object.entries(update).filter(([key]) => key !== "id").map(([key,value]) => {
                       const oldValue = character ? (character as unknown as Record<string, unknown>)[key] : undefined;
                       const proposedValue = typeof value === "string" ? value : JSON.stringify(value, null, 2);
                       return <div className="assistant-action-change-columns" key={key}>
                         <div><span>{fieldLabels[key] ?? key} · СЕЙЧАС</span><pre>{oldValue === undefined || oldValue === null || oldValue === "" ? "—" : typeof oldValue === "string" ? oldValue : JSON.stringify(oldValue, null, 2)}</pre></div>
-                        <label><span>ПРЕДЛАГАЕТ ИИ</span><textarea rows={Math.min(8,Math.max(3,proposedValue.split("\n").length))} value={proposedValue} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, updates: (current.args.updates as Record<string, unknown>[]).map((item, itemIndex) => itemIndex === index ? { ...item, [key]: event.target.value } : item) } } : current)}/></label>
+                        <label><span>ПРЕДЛАГАЕТ ИИ</span><textarea rows={Math.min(8,Math.max(3,proposedValue.split("\n").length))} value={proposedValue} onChange={event => setPendingAction(current => { if (!current) return current; const collectionKey = current.name === "create_characters" ? "characters" : "updates"; const items = (current.args[collectionKey] as Record<string, unknown>[]) ?? []; return { ...current, args: { ...current.args, [collectionKey]: items.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: event.target.value } : item) } }; })}/></label>
                       </div>;
                     })}
                   </div>;
@@ -513,15 +579,15 @@ export default function Assistant({ data, onDataChange, storyId = null }: { data
                     <h3>{labels[key] ?? key}</h3>
                     <div className="assistant-action-change-columns">
                       <div><span>СЕЙЧАС</span><pre>{oldValue === undefined || oldValue === null || oldValue === "" ? (target ? "—" : "Новая запись") : typeof oldValue === "string" ? oldValue : JSON.stringify(oldValue, null, 2)}</pre></div>
-                      <label><span>ПРЕДЛАГАЕТ ИИ</span>{(typeof value === "string" && key !== "id") || key === "customFields" ? <textarea rows={Math.min(12,Math.max(4,(typeof value === "string" ? value : JSON.stringify(value,null,2)).split("\n").length))} value={typeof value === "string" ? value : JSON.stringify(value,null,2)} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : <pre>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>}</label>
+                      <label><span>ПРЕДЛАГАЕТ ИИ</span>{(typeof value === "string" && key !== "id") || key === "customFields" || (pendingAction.name === "create_character_template" && ["fields","fieldTabs","fieldOrder","hiddenStandardFields","standardFieldLabels","fieldTabAssignments"].includes(key)) ? <textarea rows={Math.min(12,Math.max(4,(typeof value === "string" ? value : JSON.stringify(value,null,2)).split("\n").length))} value={typeof value === "string" ? value : JSON.stringify(value,null,2)} onChange={event => setPendingAction(current => current ? { ...current, args: { ...current.args, [key]: event.target.value } } : current)}/> : <pre>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>}</label>
                     </div>
                   </div>;
                 })}
               </div>
               <footer className="assistant-action-dialog-footer">
-                {pendingAction.name === "update_characters" && <span>Выбрано: {selectedBatchCharacterIds.length} из {(pendingAction.args.updates as unknown[]).length}</span>}
+                {(pendingAction.name === "update_characters" || pendingAction.name === "create_characters") && <span>Выбрано: {selectedBatchCharacterIds.length} из {((pendingAction.name === "update_characters" ? pendingAction.args.updates : pendingAction.args.characters) as unknown[]).length}</span>}
                 <button className="secondary-button" onClick={rejectPendingAction}>Отклонить</button>
-                <button className="primary-button" onClick={applyPendingAction} disabled={pendingAction.name === "update_characters" && selectedBatchCharacterIds.length === 0}>Применить изменения</button>
+                <button className="primary-button" onClick={applyPendingAction} disabled={(pendingAction.name === "update_characters" || pendingAction.name === "create_characters") && selectedBatchCharacterIds.length === 0}>Применить изменения</button>
               </footer>
             </section>
           </div>}
