@@ -2161,7 +2161,8 @@ function CharacterEditorForm({ initial, stories, templates, onSaveTemplate, acti
         <p className="character-form-hint">Вкладки разделяют поля профиля. Любое поле, кроме имени и роли, можно удалить или перенести в другую вкладку.</p>
       </div>
     </details>
-    
+    <div className="character-editor-tabs">{fieldTabs.map(tab=><div className={"character-editor-tab "+(activeFieldTab===tab.id?"active":"")} key={tab.id}><input aria-label="Название вкладки" value={tab.name} onFocus={()=>setActiveFieldTab(tab.id)} onChange={e=>renameTab(tab.id,e.target.value)}/>{fieldTabs.length>1&&<button type="button" className="character-tab-remove" title="Удалить вкладку" onClick={()=>removeTab(tab.id)}>×</button>}</div>)}<div className="character-editor-add-tab"><input value={newTabName} onChange={e=>setNewTabName(e.target.value)} placeholder="Новая вкладка"/><button type="button" className="secondary-button" onClick={addTab} disabled={!newTabName.trim()}>+</button></div></div>
+    {activeFieldTab===fieldTabs[0]?.id && <section className="character-form-section character-form-identity">
       <div className="character-form-section-heading"><div><b>Профиль</b><small>Имя, роль, портрет и принадлежность к истории</small></div></div>
       <div className="character-form-identity-grid">
         <div className="character-form-portrait-row"><ImageField label="Портрет персонажа" value={avatarImage} onChange={setAvatarImage} shape="avatar" hint="Портрет будет виден в карточках и связях."/></div>
